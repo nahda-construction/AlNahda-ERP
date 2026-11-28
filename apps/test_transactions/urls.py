@@ -19,6 +19,8 @@ urlpatterns = [
          views.transaction_detail, name="detail"),
     path("projects/<uuid:project_id>/transactions/<uuid:transaction_id>/print/",
          views.print_transaction, name="print"),
+    path("projects/<uuid:project_id>/transactions/<uuid:transaction_id>/export.xlsx",
+         views.export_excel, name="export_excel"),
     path("projects/<uuid:project_id>/transactions/<uuid:transaction_id>/approve/",
          views.approve_transaction, name="approve"),
     path("projects/<uuid:project_id>/transactions/<uuid:transaction_id>/attachments/<uuid:attachment_id>/",

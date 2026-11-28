@@ -16,7 +16,7 @@ from apps.access_control.policies import Action, is_internal_employee, projects_
 from apps.printing import client as print_client
 from apps.projects.models import Project, WorkNode
 
-from . import storage
+from . import excel, storage
 from .models import Attachment, AuditEvent, IdempotencyRecord, TestTransaction, TestTransactionLine
 
 
@@ -90,23 +90,61 @@ def transaction_lines(document):
     return list(document.lines.select_related("work_node").order_by("line_no"))
 
 
-def can_print_transaction(actor, document):
-    return document.status in PRINTABLE_STATUSES and projects_for(
-        actor, Action.PRINT_TEST_DOCUMENT,
-    ).filter(pk=document.project_id).exists()
-
-
-def print_transaction_pdf(*, actor, project_id, transaction_id):
-    document = get_transaction(actor=actor, project_id=project_id, transaction_id=transaction_id)
-    require_project(actor, project_id, Action.PRINT_TEST_DOCUMENT)
+def _require_document_print(actor, document):
+    require_project(actor, document.project_id, Action.PRINT_TEST_DOCUMENT)
     if document.status not in PRINTABLE_STATUSES:
         raise Http404
 
+
+def can_print_transaction(actor, document):
+    try:
+        _require_document_print(actor, document)
+    except (PermissionDenied, Http404):
+        return False
+    return True
+
+
+def _require_printable_transaction(*, actor, project_id, transaction_id):
+    document = get_transaction(actor=actor, project_id=project_id, transaction_id=transaction_id)
+    _require_document_print(actor, document)
+    return document
+
+
+def print_transaction_pdf(*, actor, project_id, transaction_id):
+    document = _require_printable_transaction(actor=actor, project_id=project_id, transaction_id=transaction_id)
     lines = transaction_lines(document)
     markup = render_to_string("test_transactions/transaction_print.html", {
         "document": document, "lines": lines, "total": total_amount(lines),
     })
     return document.document_no, print_client.render_pdf(markup)
+
+
+def export_transaction_excel(*, actor, project_id, transaction_id):
+    _require_printable_transaction(actor=actor, project_id=project_id, transaction_id=transaction_id)
+    # Read the header, project and ordered lines in one PostgreSQL statement.
+    # The left join also represents a document with no lines without a second read.
+    snapshot = list(visible_transactions(actor, project_id).filter(
+        pk=transaction_id, status__in=PRINTABLE_STATUSES,
+        project__in=projects_for(actor, Action.PRINT_TEST_DOCUMENT),
+    ).order_by("lines__line_no").values_list(
+        "document_no", "title", "project__name", "status",
+        "lines__line_no", "lines__work_node__name", "lines__description",
+        "lines__qty", "lines__unit_price", "lines__amount",
+    ))
+    if not snapshot:
+        raise Http404
+
+    reference, title, project, status = snapshot[0][:4]
+    lines = [
+        excel.ExportLine(work_node, description, quantity, unit_price, amount)
+        for _, _, _, _, line_no, work_node, description, quantity, unit_price, amount in snapshot
+        if line_no is not None
+    ]
+    return reference, excel.build_workbook(
+        reference=reference, title=title, project=project,
+        status="مسودة" if status == TestTransaction.Status.DRAFT else "معتمدة",
+        lines=lines, total=total_amount(lines),
+    )
 
 
 def get_attachment(*, actor, project_id, transaction_id, attachment_id):
