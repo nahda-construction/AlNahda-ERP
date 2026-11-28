@@ -1,4 +1,4 @@
-# حالة مشروع ERP في 28 نوفمبر 2026
+# حالة مشروع ERP في 29 نوفمبر 2026
 
 دُمجت دفعة S1-10 وS1-11 على `main` عند `a274aadbacd1a41a715d684ba6c3a3fca86d4603`. تخضع المتطلبات الوظيفية لمراجع Handover v1.6 وترتيب الحجية في `AGENTS.md`. [طلب السحب #15](https://github.com/nahda-construction/AlNahda-ERP/pull/15)
 
@@ -22,7 +22,7 @@
 | S1-11 | دُمجت واجهة Django Ninja الداخلية ووثائق OpenAPI المحمية وحفظ إيصال الإنشاء وعزل مضيف المالك المحاكى في الالتزام `254c14f`. [#15](https://github.com/nahda-construction/AlNahda-ERP/pull/15) |
 | S1-12 | دُمج نطاق Staging الآلي عبر [#19](https://github.com/nahda-construction/AlNahda-ERP/pull/19). القبول الميداني المشترك وA05 مؤجلان بقرار المالك. [سجل الأعمال المؤجلة](open_blockers.md#القبول-التشغيلي-المؤجل) |
 | S1-13 | دُمج النسخ والاستعادة الآليان عبر [#20](https://github.com/nahda-construction/AlNahda-ERP/pull/20) عند `1cbcc5b933868823896fda15d4a6a205e7285f51`. نجحت على `main` وظائف PostgreSQL 18 وطباعة S1-10 وStaging لـS1-12 والنسخ والاستعادة الاصطناعيان لـS1-13. الإغلاق الكامل معلّق حتى اعتماد المحضر المشترك ومحضر S1-AT-02. [فحوص main](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/46191714121) |
-| S1-14 | مراجعة 1 معروضة للاعتماد. تبعيات S1-01 وS1-02 وS1-10 متوفرة. يبدأ الفحص بعد إذن صريح وتحقق جاهزية المضيف المرشح وجهازي الاختبار. [البطاقة](reference/s1-14-office-host-assessment.md) |
+| S1-14 | أذن المالك باستكمال المراجعة 2 وإجراء الفحص ضمن نطاقها. أُعدت البطاقة والإجراءات وقالب المحضر. لا يتوفر وصول إلى مضيف المكتب والجهازين من جلسة التنفيذ الحالية؛ القبول الميداني معلّق بانتظار القياس. [البطاقة](reference/s1-14-office-host-assessment.md) · [إجراءات القياس](reference/s1-14-office-host-test-procedure.md) |
 
 اجتازت ERP-02 الاختبارات الـ66 على PostgreSQL 18.7، مع إثبات التهيئة والترقية والرجوع وفصل الأدوار في بيئتي Compose معزولتين. اجتاز `main` فحص PostgreSQL 18 بعد الدمج. [أدلة قبول الدفعة](https://github.com/nahda-construction/AlNahda-ERP/pull/9#issuecomment-7173434970) · [GitHub Actions بعد الدمج](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/45698042533/job/139500514695)
 
