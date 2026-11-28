@@ -4,3 +4,4 @@ psycopg[binary]==3.2.13
 gunicorn==25.1.0
 playwright==1.65.2
 django-ninja==1.8.0
+XlsxWriter==3.3.4

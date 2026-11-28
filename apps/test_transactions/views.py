@@ -12,7 +12,7 @@ from apps.access_control.policies import Action, projects_for
 from apps.printing.client import PdfBusy, PdfUnavailable
 from apps.projects.models import Project
 
-from . import services, storage
+from . import excel, services, storage
 from .forms import TransactionForm, TransactionLineFormSet
 from .models import TestTransaction
 
@@ -25,7 +25,7 @@ class TransactionRequestMiddleware:
         try:
             response = self.get_response(request)
             match = request.resolver_match
-            if match and match.func in (transaction_detail, download_attachment, print_transaction):
+            if match and match.func in (transaction_detail, download_attachment, print_transaction, export_excel):
                 response.headers["Cache-Control"] = "private, no-store"
             return response
         finally:
@@ -171,6 +171,29 @@ def print_transaction(request, project_id, transaction_id):
         )
     return HttpResponse(pdf, content_type="application/pdf", headers={
         "Content-Disposition": content_disposition_header(True, f"{reference}.pdf"),
+        "X-Content-Type-Options": "nosniff",
+    })
+
+
+@login_required
+@require_GET
+def export_excel(request, project_id, transaction_id):
+    try:
+        reference, workbook = services.export_transaction_excel(
+            actor=request.user, project_id=project_id, transaction_id=transaction_id,
+        )
+    except excel.ExcelRepresentationError:
+        return HttpResponse(
+            "تتجاوز بيانات المعاملة حدود التمثيل الآمن في Excel.",
+            status=422, content_type="text/plain; charset=utf-8",
+        )
+    except excel.ExcelGenerationError:
+        return HttpResponse(
+            "تعذّر إنشاء ملف Excel.",
+            status=500, content_type="text/plain; charset=utf-8",
+        )
+    return HttpResponse(workbook, content_type=excel.CONTENT_TYPE, headers={
+        "Content-Disposition": content_disposition_header(True, excel.attachment_name(reference)),
         "X-Content-Type-Options": "nosniff",
     })
 
