@@ -1,4 +1,5 @@
 """Fault-injection and independent-maintenance tests for the Staging capture."""
+from contextlib import nullcontext
 import errno
 import json
 import os
@@ -110,6 +111,43 @@ class CaptureMaintenanceTests(unittest.TestCase):
         self.assertEqual(self.operation.compose.mock_calls, [])
         self.assertFalse(self.operation.marker.exists())
 
+    def test_non_staging_writer_is_rejected_before_service_changes(self):
+        compose = self.operation.compose = Mock()
+        compose.container.return_value = {"Config": {"Env": ["DJANGO_SETTINGS_MODULE=config.settings"]}}
+        with patch.object(capture.shutil, "disk_usage", return_value=Mock(free=8192)):
+            with self.assertRaisesRegex(capture.CaptureError, "only for a live Staging"):
+                self.operation.prepare(self.cut_id)
+        compose.run.assert_not_called()
+        compose.docker.assert_not_called()
+        self.assertFalse(self.operation.marker.exists())
+
+    def test_completed_journal_recovers_before_and_after_directory_publication(self):
+        for already_published in (False, True):
+            with self.subTest(already_published=already_published):
+                self.cut_id = uuid4().hex
+                stage = self.owned_stage()
+                marker = self.marker(capture.process_info(os.getpid()), expired=True)
+                marker.update(
+                    project=self.operation.compose.project,
+                    status="Completed",
+                    writing_restored_at=capture.utc_now(),
+                )
+                manifest = {
+                    "cut_id": self.cut_id, "capture_state": "Finalized" if already_published else "Captured",
+                    "writing_restored_at": marker["writing_restored_at"],
+                }
+                capture.save_json(stage / "manifest.json", manifest)
+                target = self.operation.bundles / self.cut_id
+                if already_published:
+                    stage.rename(target)
+                capture.save_json(self.operation.marker, marker)
+                with patch.object(capture, "stop_worker") as stop, patch.object(self.operation, "reopen") as reopen:
+                    self.operation.watchdog()
+                stop.assert_not_called()
+                reopen.assert_not_called()
+                self.assertFalse(self.operation.marker.exists())
+                self.assertEqual(capture.read_json(target / "manifest.json")["capture_state"], "Finalized")
+
     def test_enospc_during_attachment_copy_never_finalizes_and_can_reopen(self):
         stage = self.owned_stage()
         identity = capture.process_info(os.getpid())
@@ -117,6 +155,8 @@ class CaptureMaintenanceTests(unittest.TestCase):
         marker.update(image={}, services={"web": {"id": "synthetic-web"}})
         capture.save_json(self.operation.marker, marker)
         compose = self.operation.compose = Mock()
+        compose.run.return_value = b""
+        compose.exported_snapshot.return_value = nullcontext("000001AB-1CDEF-1")
         compose.inspect.return_value = {"State": {"Running": False, "ExitCode": 0}}
         evidence = {
             "postgres": {"server_version_num": 180007},
@@ -125,6 +165,8 @@ class CaptureMaintenanceTests(unittest.TestCase):
         }
 
         def postgres(command, **kwargs):
+            if b"pg_catalog.pg_stat_activity" in (kwargs.get("input") or b""):
+                return b"0"
             if "pg_dump" in command:
                 kwargs["stdout"].write(b"PGDMP synthetic")
                 return None

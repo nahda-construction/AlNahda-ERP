@@ -27,6 +27,20 @@ RAW_MAX_AGE_SECONDS = 24 * 60 * 60
 KEY_PATTERN = re.compile(r"[0-9a-f]{32}\.pdf")
 SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
 BOOT_ID_PATH = Path("/proc/sys/kernel/random/boot_id")
+PSQL = 'exec psql -X -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f -'
+ACTIVE_HTTP = """
+from pathlib import Path
+for name in ("tcp", "tcp6"):
+    entries = Path("/proc/net") / name
+    if entries.is_file():
+        for line in entries.read_text().splitlines()[1:]:
+            _, local, remote, state, *_ = line.split()
+            if local.endswith(":1F40") and state in ("01", "08") and remote.split(":")[0] not in (
+                "0100007F", "00000000000000000000000001000000",
+            ):
+                print("active")
+                raise SystemExit
+"""
 
 DATABASE_EVIDENCE_SQL = r"""
 CREATE TEMP TABLE backup_counts (table_name text, row_count bigint);
@@ -194,6 +208,25 @@ class Compose:
             raise CaptureError("Container identity differs from the Staging project")
         return data
 
+    @contextmanager
+    def exported_snapshot(self, application_name):
+        command = [*self.command, "exec", "-T", "-e", f"PGAPPNAME={application_name}", "db", "sh", "-ec", PSQL]
+        with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
+            try:
+                process.stdin.write(b"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SELECT pg_export_snapshot();\n")
+                process.stdin.flush()
+                snapshot = process.stdout.readline().decode().strip()
+                if not re.fullmatch(r"[0-9a-fA-F]+-[0-9a-fA-F]+-[0-9]+", snapshot):
+                    raise CaptureError("PostgreSQL did not export a capture snapshot")
+                yield snapshot
+            finally:
+                process.stdin.close()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+
     def postgres(self, script, *, input=None, stdout=subprocess.PIPE, timeout=120, application_name=None):
         arguments = ["exec", "-T"]
         if application_name is not None:
@@ -264,11 +297,13 @@ class Capture:
             raise CaptureError("Insufficient configured free space for capture; writing remains available")
 
         services = {name: self.compose.container(name) for name in ("db", "printer", "web")}
+        if "DJANGO_SETTINGS_MODULE=config.staging_settings" not in services["web"]["Config"]["Env"]:
+            raise CaptureError("Capture is authorized only for a live Staging settings deployment")
         for name in ("db", "web"):
             state = services[name]["State"]
             if not state["Running"] or state.get("Health", {}).get("Status") != "healthy":
                 raise CaptureError(f"Staging {name} must be running and healthy before capture")
-        if self.compose.run("ps", "--status", "running", "-q", "migrate").strip():
+        if self.compose.run("--profile", "maintenance", "ps", "--status", "running", "-q", "migrate").strip():
             raise CaptureError("A database maintenance service is currently running")
 
         image_id = services["web"]["Image"]
@@ -296,15 +331,15 @@ class Capture:
         return {
             "cut_id": cut_id, "boot_id": boot_id(), "started_at": utc_now(),
             "cancel_monotonic": started + CANCEL_SECONDS, "end_monotonic": started + WINDOW_SECONDS,
-            "runner": process_info(os.getpid()), "status": "Capturing",
+            "runner": process_info(os.getpid()), "status": "Capturing", "stop_requested": False,
             "project": self.compose.project, "image": capture_image,
             "services": {name: {"id": data["Id"], "running": data["State"]["Running"]} for name, data in services.items()},
         }
 
-    def owned_stage(self, cut_id):
+    def owned_stage(self, cut_id, *, published=False):
         if not re.fullmatch(r"[0-9a-f]{32}", cut_id):
             raise CaptureError("Invalid capture attempt identifier")
-        stage = self.incomplete / cut_id
+        stage = (self.bundles if published else self.incomplete) / cut_id
         record = read_json(self.attempts / f"{cut_id}.json")
         info = stage.lstat()
         if (
@@ -356,8 +391,7 @@ class Capture:
             f"SELECT count(*) FROM pg_stat_activity WHERE {predicate};\n"
         )
         results = self.compose.postgres(
-            'exec psql -X -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f -',
-            input=statement.encode(), timeout=max(1, min(12, deadline - monotonic())),
+            PSQL, input=statement.encode(), timeout=max(1, min(12, deadline - monotonic())),
         ).splitlines()
         if not results or results[-1] != b"0":
             raise CaptureError("A tagged PostgreSQL capture session is still active")
@@ -372,7 +406,10 @@ class Capture:
             if self.compose.container(name)["Id"] != state["id"]:
                 raise CaptureError("Maintenance cannot reopen a different container")
         web = marker["services"]["web"]["id"]
-        if marker["status"] == "Cancelled" and self.compose.inspect(web)["State"]["Running"]:
+        if (
+            marker["status"] == "Cancelled" and marker.get("stop_requested")
+            and self.compose.inspect(web)["State"]["Running"]
+        ):
             # The Engine may still be delivering a stop after its original CLI has exited.
             self.compose.docker("stop", "--time", "5", web, timeout=max(1, min(20, deadline - monotonic())))
             if self.compose.inspect(web)["State"]["Running"]:
@@ -394,10 +431,39 @@ class Capture:
         self.reserve.unlink(missing_ok=True)
         fsync_directory(self.state)
 
+    def publish_completed(self, marker):
+        if marker["status"] != "Completed" or marker["project"] != self.compose.project:
+            raise CaptureError("Capture has no completed maintenance authorization")
+        cut_id = marker["cut_id"]
+        target = self.bundles / cut_id
+        published = target.exists() or target.is_symlink()
+        stage = self.owned_stage(cut_id, published=published)
+        manifest_path = stage / "manifest.json"
+        manifest = read_json(manifest_path)
+        if manifest["cut_id"] != cut_id or manifest["capture_state"] not in ("Captured", "Finalized"):
+            raise CaptureError("Completed capture and manifest differ")
+        if published:
+            if manifest["capture_state"] != "Finalized":
+                raise CaptureError("Published capture was not finalized")
+        else:
+            manifest["capture_state"] = "Finalized"
+            manifest["writing_restored_at"] = marker["writing_restored_at"]
+            save_json(manifest_path, manifest)
+            stage.rename(target)
+        fsync_directory(self.bundles)
+        fsync_directory(self.incomplete)
+        self.clear_marker()
+        return target
+
     def watchdog(self):
         with locked(self.state / "reopen.lock"):
             marker = self.read_marker()
             if marker is None:
+                return
+            if marker["status"] == "Completed":
+                if marker["boot_id"] != boot_id():
+                    self.reopen(marker)
+                self.publish_completed(marker)
                 return
             if marker["boot_id"] == boot_id() and marker["status"] == "Capturing" and (
                 monotonic() < marker["cancel_monotonic"] and same_process(marker["runner"])
@@ -409,6 +475,19 @@ class Capture:
             self.clear_marker()
             if not timely:
                 raise CaptureError("Writing returned after the Staging recovery window expired")
+
+    def require_quiescent_database(self, application_name):
+        if not re.fullmatch(r"s1-13:[0-9a-f]{32}", application_name):
+            raise CaptureError("Invalid capture application identity")
+        if self.compose.run("--profile", "maintenance", "ps", "--status", "running", "-q", "migrate").strip():
+            raise CaptureError("Database maintenance overlapped the capture window")
+        sql = (
+            "SELECT count(*) FROM pg_catalog.pg_stat_activity WHERE datname = current_database() "
+            "AND backend_type = 'client backend' AND pid <> pg_backend_pid() "
+            f"AND application_name <> '{application_name}';"
+        )
+        if self.compose.postgres(PSQL, input=sql.encode(), application_name=application_name).strip() != b"0":
+            raise CaptureError("Another database connection is active during the capture window")
 
     def worker(self, cut_id):
         # The parent creates a durable marker before this worker may stop web.
@@ -425,26 +504,44 @@ class Capture:
 
         stage = self.owned_stage(cut_id)
         container = marker["services"]["web"]["id"]
-        self.compose.run("stop", "--timeout", str(DRAIN_SECONDS), "web", timeout=DRAIN_SECONDS + 2)
+        drain_end = monotonic() + DRAIN_SECONDS
+        while self.compose.run("exec", "-T", "web", "python", "-c", ACTIVE_HTTP).strip():
+            if monotonic() >= drain_end:
+                raise CaptureError("Active web requests could not drain within the maintenance limit")
+            sleep(0.25)
+        remaining = int(drain_end - monotonic())
+        if remaining <= 0:
+            raise CaptureError("Web drain deadline expired")
+        with locked(self.state / "reopen.lock"):
+            active = self.read_marker()
+            if not active or active["cut_id"] != cut_id or active["status"] != "Capturing" or not same_process(active["runner"]):
+                raise CaptureError("Maintenance authorization was cancelled before stopping web")
+            active["stop_requested"] = True
+            save_json(self.marker, active)
+        self.compose.run("stop", "--timeout", str(remaining), "web", timeout=remaining + 2)
         state = self.compose.inspect(container)["State"]
-        if state["Running"] or state["ExitCode"] != 0:
+        if state["Running"] or state["ExitCode"] != 0 or state.get("OOMKilled"):
             raise CaptureError("Gunicorn did not drain successfully")
-        cut_at = utc_now()
         application_name = f"s1-13:{cut_id}"
-        evidence = json.loads(self.compose.postgres(
-            'exec psql -X -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f -',
-            input=DATABASE_EVIDENCE_SQL.encode(), application_name=application_name,
-        ))
-        if evidence["postgres"]["server_version_num"] // 10000 != 18:
-            raise CaptureError("Capture requires the approved PostgreSQL 18 release")
+        self.require_quiescent_database(application_name)
+        cut_at = utc_now()
         dump = stage / "postgres.dump"
-        with dump.open("xb") as writer:
-            self.compose.postgres(
-                'exec pg_dump -Fc --no-owner --no-privileges -U "$POSTGRES_USER" "$POSTGRES_DB"',
-                stdout=writer, timeout=CANCEL_SECONDS, application_name=application_name,
+        with self.compose.exported_snapshot(application_name) as snapshot:
+            sql = (
+                f"BEGIN ISOLATION LEVEL REPEATABLE READ; SET TRANSACTION SNAPSHOT '{snapshot}';\n"
+                + DATABASE_EVIDENCE_SQL + "\nCOMMIT;\n"
             )
-            writer.flush()
-            os.fsync(writer.fileno())
+            evidence = json.loads(self.compose.postgres(PSQL, input=sql.encode(), application_name=application_name))
+            if evidence["postgres"]["server_version_num"] // 10000 != 18:
+                raise CaptureError("Capture requires the approved PostgreSQL 18 release")
+            with dump.open("xb") as writer:
+                self.compose.postgres(
+                    f'exec pg_dump -Fc --no-owner --no-privileges --snapshot={snapshot} '
+                    '-U "$POSTGRES_USER" "$POSTGRES_DB"',
+                    stdout=writer, timeout=CANCEL_SECONDS, application_name=application_name,
+                )
+                writer.flush()
+                os.fsync(writer.fileno())
         with dump.open("rb") as reader:
             if reader.read(5) != b"PGDMP":
                 raise CaptureError("PostgreSQL custom archive was not created")
@@ -458,6 +555,7 @@ class Capture:
         fsync_directory(attachments)
         if evidence["counts"]["test_transactions_attachment"] != len(files) - 1:
             raise CaptureError("Committed attachment count differs from captured files")
+        self.require_quiescent_database(application_name)
         save_json(stage / "manifest.json", evidence | {
             "version": 1, "cut_id": cut_id, "cut_at": cut_at, "git_sha": self.config["git_sha"],
             "image": marker["image"], "files": files, "capture_state": "Captured",
@@ -501,17 +599,10 @@ class Capture:
                         stop_worker(active)
                         timely = self.reopen(active)
                         if valid and timely:
-                            stage = self.owned_stage(cut_id)
-                            manifest_path = stage / "manifest.json"
-                            manifest = read_json(manifest_path)
-                            manifest["capture_state"] = "Finalized"
-                            manifest["writing_restored_at"] = utc_now()
-                            save_json(manifest_path, manifest)
-                            target = self.bundles / cut_id
-                            stage.rename(target)
-                            fsync_directory(self.bundles)
-                            fsync_directory(self.incomplete)
-                            self.clear_marker()
+                            active["status"] = "Completed"
+                            active["writing_restored_at"] = utc_now()
+                            save_json(self.marker, active)
+                            self.publish_completed(active)
                         else:
                             self.clear_marker()
                             if not timely:
