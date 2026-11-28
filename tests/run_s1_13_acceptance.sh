@@ -16,7 +16,7 @@ compose() {
   local side=$1 project
   shift
   case "$side" in
-    origin) project=$origin ;;
+    origin) project=$origin; set -- -f "$repo/compose.staging.yaml" "$@" ;;
     target) project=$target ;;
     *) return 2 ;;
   esac
@@ -38,7 +38,7 @@ cleanup() {
   exit "$status"
 }
 
-python3 - "$scratch" <<'PY'
+python3 - "$scratch" "$origin" <<'PY'
 import socket
 import sys
 from pathlib import Path
@@ -55,6 +55,13 @@ with socket.socket() as first, socket.socket() as second:
             "ERP_WEB_DB_PASSWORD": token_hex(24), "ERP_DJANGO_SECRET_KEY": token_hex(32),
             "ERP_WEB_PORT": probe.getsockname()[1],
         }
+        if side == "origin":
+            values.update(
+                ERP_STAGING_APP_IMAGE=f"{sys.argv[2]}-erp-app",
+                ERP_STAGING_DB_IMAGE="postgres:18",
+                ERP_STAGING_INTERNAL_HOST="staff.s113.test",
+                ERP_STAGING_OWNER_HOST="owner.s113.test",
+            )
         (root / f"{side}.env").write_text("".join(f"{key}={value}\n" for key, value in values.items()))
 
 users = {"S1_12_PASSWORD_A": token_hex(24), "S1_12_PASSWORD_B": token_hex(24)}
@@ -104,13 +111,14 @@ SELECT format(
 SQL
 )
 
-if ! compose origin --progress plain build web > "$scratch/build.log" 2>&1; then
+if ! docker build --progress plain --tag "$origin-erp-app" "$repo" > "$scratch/build.log" 2>&1; then
   tail -80 "$scratch/build.log" >&2
   exit 1
 fi
 image=$(docker image inspect "$origin-erp-app" --format '{{.Id}}')
 docker image save -o "$scratch/offsite/app.tar" "$origin-erp-app"
 printf 'Synthetic source image ID: %s\n' "$image"
+docker pull postgres:18
 provision_database origin
 compose origin run --rm --no-deps -T migrate
 (
@@ -145,10 +153,11 @@ root = Path(workspace)
 capture = {
     "state": str(root / "backup-state"), "compose_dir": checkout,
     "compose_env": str(root / "origin.env"), "compose_project": origin,
-    "compose_files": [f"{checkout}/compose.yaml"], "git_sha": commit,
+    "compose_files": [f"{checkout}/compose.yaml", f"{checkout}/compose.staging.yaml"], "git_sha": commit,
     "image_reference": image, "minimum_free_bytes": 1024 * 1024,
 }
 restore = {
+    "scope": "isolated-staging",
     "project": target, "source_project": origin, "env_file": str(root / "target.env"),
     "state_dir": str(root / "restore-state"), "repository": str(root / "offsite/restic"),
     "password_file": str(root / "offsite/destination-password"), "app_image": image,
@@ -161,11 +170,15 @@ for name, config in (
 PY
 
 source_port=$(sed -n 's/^ERP_WEB_PORT=//p' "$scratch/origin.env")
+source_health() {
+  curl --silent --show-error --fail --max-time 8 -H 'Host: staff.s113.test' -H 'X-Forwarded-Proto: https' \
+    "http://127.0.0.1:$source_port/healthz/"
+}
 if python3 ops/backup/capture.py --config "$scratch/insufficient.json" capture; then
   echo 'Capture accepted a request with insufficient configured capacity' >&2
   exit 1
 fi
-curl --silent --show-error --fail --max-time 8 "http://127.0.0.1:$source_port/healthz/"
+source_health
 
 storage_key=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["storage_key"])' "$scratch/fixture.json")
 compose origin exec -T web python -c '
@@ -178,7 +191,7 @@ if python3 ops/backup/capture.py --config "$scratch/capture.json" capture; then
   echo 'Capture unexpectedly accepted a missing committed attachment' >&2
   exit 1
 fi
-curl --silent --show-error --fail --max-time 8 "http://127.0.0.1:$source_port/healthz/"
+source_health
 compose origin exec -T web python -c '
 import os, sys
 from pathlib import Path
@@ -205,10 +218,8 @@ print("Finalized PostgreSQL archive and committed attachment; orphan excluded")
 PY
 restic init
 restic --repo "$S1_13_DEST_REPOSITORY" --password-file "$S1_13_DEST_PASSWORD_FILE" init
-python3 ops/backup/staging.py --config "$scratch/capture.json" transfer
+python3 ops/backup/staging.py --config "$scratch/capture.json" --synthetic-verify transfer
 test ! -e "$bundle"
-restic check --read-data
-restic --repo "$S1_13_DEST_REPOSITORY" --password-file "$S1_13_DEST_PASSWORD_FILE" check --read-data
 python3 ops/backup/transport.py --state "$scratch/backup-state/transport" status > "$scratch/offsite/verified.json"
 verified=$(python3 - "$scratch/offsite/verified.json" <<'PY'
 import json
@@ -252,6 +263,17 @@ from tests.test_s1_13_backup import verify_restored_web
 
 verify_restored_web(int(sys.argv[1]), sys.argv[2], sys.argv[3])
 PY
+compose target exec -T web python manage.py shell --verbosity 0 -c '
+from apps.test_transactions.models import Attachment, AuditEvent, IdempotencyRecord, TestTransaction
+
+assert TestTransaction.objects.count() == 2
+draft = TestTransaction.objects.get(title="S1-13 authorized post-restore draft")
+assert draft.status == "DRAFT" and draft.lines.count() == 1
+assert Attachment.objects.filter(transaction=draft).count() == 1
+assert AuditEvent.objects.filter(test_transaction=draft, event_type="CREATED").count() == 1
+assert IdempotencyRecord.objects.filter(test_transaction=draft, status="COMPLETED", response_status=303).count() == 1
+print("Independent runtime connection verified the actual committed post-restore web form effects")
+'
 python3 - "$scratch/restore-result.json" "$loss_at" "$((SECONDS - restore_started))" <<'PY'
 import datetime
 import json

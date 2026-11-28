@@ -355,12 +355,13 @@ def seed_document():
 
 
 def verify_restored_web(port, fixture_file, print_file):
+    from html.parser import HTMLParser
     from http.cookiejar import CookieJar
     from urllib.error import HTTPError
     from urllib.parse import urlencode
     from urllib.request import HTTPCookieProcessor, HTTPRedirectHandler, Request, build_opener
 
-    from tests.s1_12_acceptance import ACCOUNTS, LOGIN, password, pdf_evidence
+    from tests.s1_12_acceptance import ACCOUNTS, LOGIN, PROJECTS, attachment_for, password, pdf_evidence
 
     class NoRedirect(HTTPRedirectHandler):
         def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -409,8 +410,50 @@ def verify_restored_web(port, fixture_file, print_file):
         status, _, content = guest.request(fixture[endpoint])
         assert status in (302, 401, 403, 404) and fixture["reference"].encode() not in content
         assert not content.startswith(b"%PDF-")
+
+    class HiddenInputs(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.values = {}
+
+        def handle_starttag(self, tag, attributes):
+            fields = dict(attributes)
+            if tag == "input" and fields.get("type") == "hidden" and "name" in fields:
+                self.values[fields["name"]] = fields.get("value", "")
+
+    _, project_id, node_id = PROJECTS["a"]
+    create = f"/employees/projects/{project_id}/transactions/new/"
+    status, _, form = employee.request(create)
+    assert status == 200
+    fields = HiddenInputs()
+    fields.feed(form.decode())
+    assert fields.values["csrfmiddlewaretoken"] and fields.values["idempotency_key"]
+    title = "S1-13 authorized post-restore draft"
+    fields.values.update({
+        "title": title, "lines-TOTAL_FORMS": "1", "lines-INITIAL_FORMS": "0",
+        "lines-0-work_node": node_id, "lines-0-description": "One line after restoration",
+        "lines-0-qty": "1.0000", "lines-0-unit_price": "2.5000",
+    })
+    boundary = "s113-synthetic-form-boundary"
+    chunks = [
+        f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode()
+        for key, value in fields.values.items()
+    ]
+    fresh_attachment = attachment_for("S1-13-post-restore")
+    chunks.append(
+        (f'--{boundary}\r\nContent-Disposition: form-data; name="attachment"; filename="{fresh_attachment["name"]}"\r\n'
+         'Content-Type: application/pdf\r\n\r\n').encode() + fresh_attachment["buffer"] + b"\r\n"
+    )
+    chunks.append(f"--{boundary}--\r\n".encode())
+    status, headers, _ = employee.request(create, b"".join(chunks), {
+        "Content-Type": f"multipart/form-data; boundary={boundary}",
+    })
+    assert status == 303 and headers["Location"]
+    status, _, reopened = Session("a").request(headers["Location"])
+    assert status == 200 and title.encode() in reopened
     print(json.dumps({
         "reference": fixture["reference"], "created_at": fixture["created_at"], "project_id": fixture["project_id"],
         "status": fixture["status"], "attachment_sha256": fixture["attachment_sha256"],
-        "restored_print": pdf_evidence(pdf, "a"), "owner_outside_project_denied": True, "anonymous_denied": True,
+        "restored_print": pdf_evidence(pdf, "a"), "other_project_denied": True, "anonymous_denied": True,
+        "authorized_write_committed": True, "new_document_location": headers["Location"],
     }))
