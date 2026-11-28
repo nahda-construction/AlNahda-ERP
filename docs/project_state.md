@@ -1,4 +1,4 @@
-# حالة مشروع ERP في 27 نوفمبر 2026
+# حالة مشروع ERP في 29 نوفمبر 2026
 
 دُمجت دفعة S1-10 وS1-11 على `main` عند `a274aadbacd1a41a715d684ba6c3a3fca86d4603`. تخضع المتطلبات الوظيفية لمراجع Handover v1.6 وترتيب الحجية في `AGENTS.md`. [طلب السحب #15](https://github.com/nahda-construction/AlNahda-ERP/pull/15)
 
@@ -20,6 +20,9 @@
 | S1-09 | دُمج اعتماد الصرف المتزامن بترتيب أقفال ثابت وإعادة التحقق من الصلاحية والمتاح في الالتزام `7b36098` عبر [#13](https://github.com/nahda-construction/AlNahda-ERP/pull/13). |
 | S1-10 | دُمجت الطباعة العربية الداخلية وعامل Chromium المعزول، مع قفل مشترك وتعافٍ بعد الفشل، في الالتزام `e8e4119`. يظهر اسم الشركة في المستند وفق قرار تأجيل الشعار المعتمد. [#15](https://github.com/nahda-construction/AlNahda-ERP/pull/15) |
 | S1-11 | دُمجت واجهة Django Ninja الداخلية ووثائق OpenAPI المحمية وحفظ إيصال الإنشاء وعزل مضيف المالك المحاكى في الالتزام `254c14f`. [#15](https://github.com/nahda-construction/AlNahda-ERP/pull/15) |
+| S1-12 | دُمج نطاق Staging الآلي عبر [#19](https://github.com/nahda-construction/AlNahda-ERP/pull/19). القبول الميداني المشترك وA05 مؤجلان بقرار المالك. [سجل الأعمال المؤجلة](open_blockers.md#القبول-التشغيلي-المؤجل) |
+| S1-13 | دُمج النسخ والاستعادة الآليان عبر [#20](https://github.com/nahda-construction/AlNahda-ERP/pull/20) عند `1cbcc5b933868823896fda15d4a6a205e7285f51`. نجحت على `main` وظائف PostgreSQL 18 وطباعة S1-10 وStaging لـS1-12 والنسخ والاستعادة الاصطناعيان لـS1-13. الإغلاق الكامل معلّق حتى اعتماد المحضر المشترك ومحضر S1-AT-02. [فحوص main](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/46191714121) |
+| S1-14 | أذن المالك باستكمال المراجعة 2 وإجراء الفحص ضمن نطاقها. أُعدت البطاقة والإجراءات وقالب المحضر. لا يتوفر وصول إلى مضيف المكتب والجهازين من جلسة التنفيذ الحالية؛ القبول الميداني معلّق بانتظار القياس. [البطاقة](reference/s1-14-office-host-assessment.md) · [إجراءات القياس](reference/s1-14-office-host-test-procedure.md) |
 
 اجتازت ERP-02 الاختبارات الـ66 على PostgreSQL 18.7، مع إثبات التهيئة والترقية والرجوع وفصل الأدوار في بيئتي Compose معزولتين. اجتاز `main` فحص PostgreSQL 18 بعد الدمج. [أدلة قبول الدفعة](https://github.com/nahda-construction/AlNahda-ERP/pull/9#issuecomment-7173434970) · [GitHub Actions بعد الدمج](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/45698042533/job/139500514695)
 
@@ -29,6 +32,6 @@
 
 اجتازت دفعة S1-10 وS1-11 على `main` بعد الدمج 135 اختبارًا على PostgreSQL 18.7 وفحوص Django والترحيلات والأسرار. في اختبار الطباعة سجّل Docker إنهاءً فعليًا بسبب نفاد الذاكرة عند حد 96 MiB. أعادت الطباعة `503` مع استمرار الويب وPostgreSQL، ثم نجحت عند استعادة حد 1 GiB. [فحص PostgreSQL](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/45943900808/job/140324108623) · [فحص الطباعة وذاكرة الحاوية](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/45943900808/job/140324108879)
 
-أُغلقت دفعة REF-01 وDOC-02 وRTM-01 وVER-01 في نطاقها التوثيقي بعد دمج [#17](https://github.com/nahda-construction/AlNahda-ERP/pull/17) عند `d9b2f083d95a12814980b8263f1fb058fc7afc9d` ونجاح فحص PostgreSQL 18 وقبول طباعة S1-10 عبر cgroups. راجع [سجل الإغلاق](https://github.com/nahda-construction/AlNahda-ERP/pull/17#issuecomment-7227945757) و[سجل القرارات](decisions_ledger.md) للتحفظات. التالية [S1-12 لتجربة Staging الداخلية عبر LAN](reference/s1-12-lan-staging-draft.md)، في مرحلة إعداد التصميم ومراجعته قبل عرض النطاق وإذن التنفيذ.
+أُغلقت دفعة REF-01 وDOC-02 وRTM-01 وVER-01 في نطاقها التوثيقي بعد دمج [#17](https://github.com/nahda-construction/AlNahda-ERP/pull/17) عند `d9b2f083d95a12814980b8263f1fb058fc7afc9d` ونجاح فحص PostgreSQL 18 وقبول طباعة S1-10 عبر cgroups. راجع [سجل الإغلاق](https://github.com/nahda-construction/AlNahda-ERP/pull/17#issuecomment-7227945757) و[سجل القرارات](decisions_ledger.md) للتحفظات.
 
 يسجل DEV-ENV-01 نجاح Docker من Ubuntu ونجاح تجربة إنشاء فرع محلي وحذفه باستخدام `--approve-for-me` وفق تقرير البيئة. أثبت تقرير البيئة السحابية تشغيل Compose وPostgreSQL 18.7 و30 اختباراً؛ تشغيل Docker داخل Codex المحلي ليس شرطاً للمسار السحابي الحالي. راجع [المتابعات](open_blockers.md).
