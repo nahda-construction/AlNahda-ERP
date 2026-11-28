@@ -509,16 +509,24 @@ class Capture:
             if monotonic() >= drain_end:
                 raise CaptureError("Active web requests could not drain within the maintenance limit")
             sleep(0.25)
-        remaining = int(drain_end - monotonic())
+        # End the Engine's grace period before Gunicorn's default worker SIGKILL deadline.
+        # A forced Engine stop is detected by the container's nonzero exit status.
+        runtime = self.compose.inspect(container)["Config"]
+        arguments = runtime.get("Cmd", []) + runtime.get("Env", [])
+        if any("graceful-timeout" in arg or "GUNICORN_CONFIG" in arg for arg in arguments):
+            raise CaptureError("Capture requires the approved Gunicorn drain configuration")
+        remaining = min(25, int(drain_end - monotonic()))
         if remaining <= 0:
             raise CaptureError("Web drain deadline expired")
         with locked(self.state / "reopen.lock"):
             active = self.read_marker()
             if not active or active["cut_id"] != cut_id or active["status"] != "Capturing" or not same_process(active["runner"]):
                 raise CaptureError("Maintenance authorization was cancelled before stopping web")
+            if self.compose.container("web")["Id"] != container:
+                raise CaptureError("Staging web changed during capture preparation")
             active["stop_requested"] = True
             save_json(self.marker, active)
-        self.compose.run("stop", "--timeout", str(remaining), "web", timeout=remaining + 2)
+        self.compose.docker("stop", "--time", str(remaining), container, timeout=remaining + 2)
         state = self.compose.inspect(container)["State"]
         if state["Running"] or state["ExitCode"] != 0 or state.get("OOMKilled"):
             raise CaptureError("Gunicorn did not drain successfully")
@@ -587,6 +595,7 @@ class Capture:
                     self.reserve.unlink(missing_ok=True)
                     raise
             succeeded = False
+            finalized = None
             try:
                 succeeded = runner.wait(timeout=max(1, marker["cancel_monotonic"] - monotonic())) == 0
             finally:
@@ -602,15 +611,14 @@ class Capture:
                             active["status"] = "Completed"
                             active["writing_restored_at"] = utc_now()
                             save_json(self.marker, active)
-                            self.publish_completed(active)
+                            finalized = self.publish_completed(active)
                         else:
                             self.clear_marker()
                             if not timely:
                                 raise CaptureError("Writing returned after the Staging recovery window expired")
-            target = self.bundles / cut_id
-            if not target.is_dir():
+            if finalized is None:
                 raise CaptureError("Capture cancelled or failed; no bundle was finalized")
-            return target
+            return finalized
 
 
 def main():

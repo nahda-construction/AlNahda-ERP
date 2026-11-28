@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 
+from capture import locked, read_json
 from transport import BackupError, Queue, Restic
 
 
@@ -42,6 +43,18 @@ def owns_bundle(bundle, attempts):
     )
 
 
+def eligible_bundles(bundles):
+    # Publication and clearing the maintenance journal are ordered under this lock.
+    # Release it before parsing manifests or calling Restic.
+    with locked(bundles.parent / "reopen.lock"):
+        marker_path = bundles.parent / "maintenance.json"
+        try:
+            active = read_json(marker_path)["cut_id"]
+        except FileNotFoundError:
+            active = None
+        return [bundle for bundle in sorted(bundles.iterdir()) if bundle.name != active]
+
+
 def handoff(queue, bundles):
     errors = 0
     if not bundles.exists():
@@ -58,7 +71,7 @@ def handoff(queue, bundles):
             continue
         shutil.rmtree(item)
     sync_directory(disposal)
-    for bundle in sorted(bundles.iterdir()):
+    for bundle in eligible_bundles(bundles):
         manifest_path = bundle / "manifest.json"
         if bundle.is_symlink() or manifest_path.is_symlink() or not manifest_path.is_file():
             continue

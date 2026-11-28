@@ -1,5 +1,6 @@
 """Fault-injection and independent-maintenance tests for the Staging capture."""
 from contextlib import nullcontext
+import importlib
 import errno
 import json
 import os
@@ -148,6 +149,18 @@ class CaptureMaintenanceTests(unittest.TestCase):
                 self.assertFalse(self.operation.marker.exists())
                 self.assertEqual(capture.read_json(target / "manifest.json")["capture_state"], "Finalized")
 
+    def test_transport_waits_until_completed_publication_is_reconciled(self):
+        with patch.object(sys, "path", [str(Path(capture.__file__).parent), *sys.path]):
+            staging = importlib.import_module("staging")
+        sealed = self.operation.bundles / self.cut_id
+        sealed.mkdir(mode=0o700)
+        previous = self.operation.bundles / uuid4().hex
+        previous.mkdir(mode=0o700)
+        capture.save_json(self.operation.marker, {"cut_id": self.cut_id, "status": "Completed"})
+        self.assertEqual(staging.eligible_bundles(self.operation.bundles), [previous])
+        self.operation.marker.unlink()
+        self.assertCountEqual(staging.eligible_bundles(self.operation.bundles), [sealed, previous])
+
     def test_enospc_during_attachment_copy_never_finalizes_and_can_reopen(self):
         stage = self.owned_stage()
         identity = capture.process_info(os.getpid())
@@ -157,7 +170,8 @@ class CaptureMaintenanceTests(unittest.TestCase):
         compose = self.operation.compose = Mock()
         compose.run.return_value = b""
         compose.exported_snapshot.return_value = nullcontext("000001AB-1CDEF-1")
-        compose.inspect.return_value = {"State": {"Running": False, "ExitCode": 0}}
+        compose.inspect.return_value = {"Config": {}, "State": {"Running": False, "ExitCode": 0}}
+        compose.container.return_value = {"Id": "synthetic-web"}
         evidence = {
             "postgres": {"server_version_num": 180007},
             "counts": {"test_transactions_attachment": 1},
