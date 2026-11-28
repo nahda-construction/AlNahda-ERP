@@ -1,6 +1,7 @@
 """Fault-injection and independent-maintenance tests for the Staging capture."""
-from contextlib import nullcontext
+from contextlib import nullcontext, redirect_stderr
 import importlib
+from io import StringIO
 import errno
 import json
 import os
@@ -160,6 +161,23 @@ class CaptureMaintenanceTests(unittest.TestCase):
         self.assertEqual(staging.eligible_bundles(self.operation.bundles), [previous])
         self.operation.marker.unlink()
         self.assertCountEqual(staging.eligible_bundles(self.operation.bundles), [sealed, previous])
+
+    def test_aged_finalized_plaintext_emits_alert_and_survives_encryption_failure(self):
+        with patch.object(sys, "path", [str(Path(capture.__file__).parent), *sys.path]):
+            staging = importlib.import_module("staging")
+        staged = self.owned_stage()
+        capture.save_json(staged / "manifest.json", {
+            "cut_id": self.cut_id, "capture_state": "Finalized", "cut_at": "2000-01-01T00:00:00+00:00",
+        })
+        sealed = self.operation.bundles / self.cut_id
+        staged.rename(sealed)
+        queue = Mock()
+        queue.capture.side_effect = staging.BackupError("synthetic encryption failure")
+        with redirect_stderr(StringIO()) as evidence:
+            self.assertEqual(staging.handoff(queue, self.operation.bundles), 1)
+        self.assertIn("retention alert", evidence.getvalue())
+        queue.capture.assert_called_once_with(sealed)
+        self.assertTrue(sealed.is_dir())
 
     def test_enospc_during_attachment_copy_never_finalizes_and_can_reopen(self):
         stage = self.owned_stage()

@@ -10,8 +10,8 @@ import shutil
 import subprocess
 import sys
 
-from capture import locked, read_json
-from transport import BackupError, Queue, Restic
+from capture import RAW_MAX_AGE_SECONDS, locked, read_json
+from transport import BackupError, Queue, Restic, now, parse_time
 
 
 def checked_directory(path):
@@ -80,6 +80,9 @@ def handoff(queue, bundles):
             if (manifest.get("capture_state") != "Finalized" or manifest.get("cut_id") != bundle.name
                     or not owns_bundle(bundle, attempts)):
                 raise BackupError("Backup handoff identity could not be verified")
+            if (now() - parse_time(manifest["cut_at"])).total_seconds() >= RAW_MAX_AGE_SECONDS:
+                print("S1-13 retention alert: finalized plaintext backup is at least 24 hours old",
+                      file=sys.stderr)
             job = queue.capture(bundle)
             if job["state"] in {"Pending", "Verified"}:
                 # Rename first so a kill during deletion cannot leave a partial handoff bundle.
