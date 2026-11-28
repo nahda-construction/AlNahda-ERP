@@ -49,7 +49,7 @@ class Workbook:
             "0": "General", "2": "0.00",
             **{fmt.attrib["numFmtId"]: fmt.attrib["formatCode"] for fmt in styles.findall("m:numFmts/m:numFmt", NS)},
         }
-        self.cell_formats = [style.attrib["numFmtId"] for style in styles.findall("m:cellXfs/m:xf", NS)]
+        self.cell_styles = styles.findall("m:cellXfs/m:xf", NS)
 
     @staticmethod
     def text_nodes(node):
@@ -67,8 +67,11 @@ class Workbook:
             return "number", Decimal(value)
         return kind, value
 
+    def cell_style(self, reference):
+        return self.cell_styles[int(self.cells[reference].get("s", "0"))]
+
     def display_format(self, reference):
-        return self.formats[self.cell_formats[int(self.cells[reference].get("s", "0"))]]
+        return self.formats[self.cell_style(reference).attrib["numFmtId"]]
 
 
 @override_settings(
@@ -192,6 +195,15 @@ class ExcelExportTests(TestCase):
         ])
         view = workbook.sheet.find("m:sheetViews/m:sheetView", NS)
         self.assertEqual(view.attrib["rightToLeft"], "1")
+        self.assertEqual(view.attrib["workbookViewId"], "0")
+        for reference in ("A1", "B1", "A6", "E6", "A7", "B7", "D11"):
+            alignment = workbook.cell_style(reference).find("m:alignment", NS)
+            self.assertEqual((alignment.get("horizontal"), alignment.get("readingOrder")), ("right", "2"))
+        reference_alignment = workbook.cell_style("B2").find("m:alignment", NS)
+        self.assertEqual(
+            (reference_alignment.get("horizontal"), reference_alignment.get("readingOrder")), ("right", "1"),
+        )
+        self.assertIsNone(workbook.cell_style("E7").find("m:alignment", NS))
         pane = view.find("m:pane", NS)
         self.assertEqual((pane.get("state"), pane.get("ySplit")), ("frozen", "6"))
         columns = workbook.sheet.findall("m:cols/m:col", NS)

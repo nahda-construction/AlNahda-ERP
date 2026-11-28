@@ -92,18 +92,21 @@ def _write_workbook(*, reference, title, project, status, lines, total):
             sheet.set_column("A:A", 30)
             sheet.set_column("B:B", 50)
             sheet.set_column("C:E", 19)
-            label = workbook.add_format({"bold": True})
-            header = workbook.add_format({"bold": True, "bg_color": "#E0E9E7", "border": 1})
-            narrative = workbook.add_format({"text_wrap": True, "valign": "top"})
+            arabic_text = {"align": "right", "reading_order": 2}
+            label = workbook.add_format({"bold": True, **arabic_text})
+            header = workbook.add_format({"bold": True, "bg_color": "#E0E9E7", "border": 1, **arabic_text})
+            narrative = workbook.add_format({"text_wrap": True, "valign": "top", **arabic_text})
+            reference_text = workbook.add_format({"align": "right", "reading_order": 1})
             quantity = workbook.add_format({"num_format": "0.0000"})
             money = workbook.add_format({"num_format": "0.00"})
             total_format = workbook.add_format({"num_format": "0.00", "bold": True, "top": 1})
 
-            for row, (name, value) in enumerate((
-                ("العنوان", title), ("المرجع", reference), ("المشروع", project), ("الحالة", status),
+            for row, (name, value, cell_format) in enumerate((
+                ("العنوان", title, narrative), ("المرجع", reference, reference_text),
+                ("المشروع", project, narrative), ("الحالة", status, narrative),
             )):
                 _write_text(sheet, row, 0, name, label)
-                _write_text(sheet, row, 1, value, narrative)
+                _write_text(sheet, row, 1, value, cell_format)
             for column, name in enumerate(TABLE_HEADERS):
                 _write_text(sheet, 5, column, name, header)
 
