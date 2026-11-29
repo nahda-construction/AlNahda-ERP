@@ -52,3 +52,9 @@
 [سجل مراجعة المعايير الـ59](semantic-acceptance-59.md).
 
 [متابعة الأدلة التفصيلية وبطاقات الفجوات](semantic-evidence-followup.md): مراجعة مساعدات السباق والتراجع وتقارير PR #9/11/13/15؛ لا قبول مستقل ولا تنفيذ بطاقات جديدة.
+
+## استئناف Sprint 1 بعد S1-16
+
+[خطة S1-12](s1-12-execution-plan.md) · [S1-13](s1-13-backup-restore-card.md) · [S1-14](s1-14-office-host-assessment.md) · [S1-16](s1-16-arabic-excel-sample.md) · [S1-15](s1-15-acceptance-consolidation.md) · [مصفوفة الأدلة الجديدة](acceptance-trace-s1-12-16.md). راجع [القبول المؤجل](../open_blockers.md#القبول-التشغيلي-المؤجل). المصفوفتان التاريخيتان 59 معياراً باقية دون إعادة تصنيف؛ المصفوفة الجديدة تستكمل النطاق ولا تعد اختباراً جديداً.
+
+حالة استكمال S1-15 وأدلته ومراجعاته في [PR #23](https://github.com/nahda-construction/AlNahda-ERP/pull/23)؛ [نقل تفويض الإدارة](https://github.com/nahda-construction/AlNahda-ERP/pull/23#issuecomment-7248417508). لا قبول ميداني جديد.
