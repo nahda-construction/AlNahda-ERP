@@ -33,3 +33,7 @@
 | S1-16 | `99aa1d970bf7c87fb21e81bbc0768960809a9554` | `7986495cfcadf8c8d16b47559ae902af9dd87d27` | [نجاح 4 وظائف](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/46203272932)؛ [إغلاق فني](https://github.com/nahda-construction/AlNahda-ERP/pull/22#issuecomment-7247900763) |
 
 الصفوف السابقة الخاصة بـ#17 تاريخية. خط أساس التنفيذ الحالي `7986495cfcadf8c8d16b47559ae902af9dd87d27` مستقل عن خط أساس المتطلبات التاريخي. لا إصدار تشغيلي أو Tag جديد. دليل S1-15 التوثيقي وحالة رأسه ودمجه يثبتان في [PR #23](https://github.com/nahda-construction/AlNahda-ERP/pull/23) وسجل إغلاقه بعد فحص الرأس؛ لا إشارة ذاتية إلى SHA لم يوجد بعد.
+
+## خط الأساس المحلي وفق GOV-02
+
+يربط [خط أساس Sprint 1](s1-parallel-evidence-baseline.md) مصدر ونشر WSL عند `00c2e913697d6f33fed09fff717e3c6392be3afa` بصورتي التطبيق وPostgreSQL والأدلة المحلية. يبقى مرجع تنفيذ الوظائف المدمج المدرج أعلاه قائمًا. لا يمثل خط الأساس إصدارًا تشغيليًا أو وسمًا نهائيًا أو إغلاق A09.
