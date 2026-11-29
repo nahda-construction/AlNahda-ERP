@@ -61,4 +61,4 @@
 
 ## مرجعية المسارين
 
-[قرار GOV-01–GOV-04](../decisions_ledger.md#gov-01gov-04--مسارا-التطوير-والقبول-التشغيلي) · [خط أساس Sprint 1](s1-parallel-evidence-baseline.md) · [دفعة تصميم Sprint 2](s2-design-batch.md) · [GAP-09 والقرارات المجمعة](s2-gap09-decisions.md).
+[قرار GOV-01–GOV-04](../decisions_ledger.md#gov-01gov-04--مسارا-التطوير-والقبول-التشغيلي) · [خط أساس Sprint 1](s1-parallel-evidence-baseline.md) · [دفعة تصميم Sprint 2](s2-design-batch.md) · [GAP-09 المعتمد إداريًا ومصفوفة السعة وحزمة توقيع المحاسب](s2-gap09-decisions.md). يبقى مرجع FIN التاريخي أعلاه محفوظًا، وتوضح الحزمة الحالية نطاق القرار الجديد وتوقيع FIN المعلق.
