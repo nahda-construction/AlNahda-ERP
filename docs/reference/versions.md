@@ -20,3 +20,14 @@
 نجح CI على رأس #17 المعتمد `559102a67e042806434612f10de23d0d4baedca9` وعلى SHA الدمج. [CI قبل الدمج](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/45978006946) · [CI بعد الدمج](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/46066455316).
 
 [سجل مراجعة المعايير الـ59](semantic-acceptance-59.md).
+
+## تحديث خط أساس التنفيذ — S1-15
+
+| البطاقة | رأس التنفيذ المعتمد | Merge Commit | CI على main / الحد |
+| --- | --- | --- | --- |
+| S1-12 | `bc6b547497d3ba696c05bbc3f4bfe709cfc1f2c9` | `31430be4adaccfaae4dabaaefeac6bf2049d08aa` | [نجاح 3 وظائف](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/46131790832)؛ آلي فقط |
+| S1-13 | `52c4e5e8fd2d1f222c47bbb43ce517fb92d22e42` | `1cbcc5b933868823896fda15d4a6a205e7285f51` | [نجاح 4 وظائف](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/46191714121)؛ اصطناعي فقط |
+| S1-14 | `8c085abe0aef75704a4960376e75049689b12a55` | `fb310293c1c01ccb8012f54c952035d246b7b072` | [PR #21](https://github.com/nahda-construction/AlNahda-ERP/pull/21)؛ تصميم وإجراءات لا قبول مضيف |
+| S1-16 | `99aa1d970bf7c87fb21e81bbc0768960809a9554` | `7986495cfcadf8c8d16b47559ae902af9dd87d27` | [نجاح 4 وظائف](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/46203272932)؛ [إغلاق فني](https://github.com/nahda-construction/AlNahda-ERP/pull/22#issuecomment-7247900763) |
+
+الصفوف السابقة الخاصة بـ#17 تاريخية. خط أساس التنفيذ الحالي `7986495cfcadf8c8d16b47559ae902af9dd87d27` مستقل عن خط أساس المتطلبات التاريخي. لا إصدار تشغيلي أو Tag جديد. دليل S1-15 التوثيقي يثبت في PR الخاص به بعد فحص الرأس؛ لا إشارة ذاتية إلى SHA لم يوجد بعد.

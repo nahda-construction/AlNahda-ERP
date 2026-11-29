@@ -1,6 +1,6 @@
 # حالة مشروع ERP في 29 نوفمبر 2026
 
-دُمجت دفعة S1-10 وS1-11 على `main` عند `a274aadbacd1a41a715d684ba6c3a3fca86d4603`. تخضع المتطلبات الوظيفية لمراجع Handover v1.6 وترتيب الحجية في `AGENTS.md`. [طلب السحب #15](https://github.com/nahda-construction/AlNahda-ERP/pull/15)
+خط أساس التنفيذ المدمج: `7986495cfcadf8c8d16b47559ae902af9dd87d27` (S1-16 عبر [PR #22](https://github.com/nahda-construction/AlNahda-ERP/pull/22) · [CI main](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/46203272932) · [إغلاق فني](https://github.com/nahda-construction/AlNahda-ERP/pull/22#issuecomment-7247900763)). اعتمد المالك الإغلاق الفني لـS1-16 في المحادثة وأذن بالبديل B لـS1-15: استكمال التوثيق المتاح دون إغلاق القبول الميداني أو بدء Sprint 2. تخضع المتطلبات لمراجع Handover v1.6 وترتيب الحجية في `AGENTS.md`. هذا تحديث توثيقي مقترح للمراجعة؛ حالة الدمج والمراجعات لهذا التحديث في PR الخاص به.
 
 | البطاقة | الحالة والدليل |
 | --- | --- |
@@ -23,6 +23,8 @@
 | S1-12 | دُمج نطاق Staging الآلي عبر [#19](https://github.com/nahda-construction/AlNahda-ERP/pull/19). القبول الميداني المشترك وA05 مؤجلان بقرار المالك. [سجل الأعمال المؤجلة](open_blockers.md#القبول-التشغيلي-المؤجل) |
 | S1-13 | دُمج النسخ والاستعادة الآليان عبر [#20](https://github.com/nahda-construction/AlNahda-ERP/pull/20) عند `1cbcc5b933868823896fda15d4a6a205e7285f51`. نجحت على `main` وظائف PostgreSQL 18 وطباعة S1-10 وStaging لـS1-12 والنسخ والاستعادة الاصطناعيان لـS1-13. الإغلاق الكامل معلّق حتى اعتماد المحضر المشترك ومحضر S1-AT-02. [فحوص main](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/46191714121) |
 | S1-14 | أذن المالك باستكمال المراجعة 2 وإجراء الفحص ضمن نطاقها. أُعدت البطاقة والإجراءات وقالب المحضر. لا يتوفر وصول إلى مضيف المكتب والجهازين من جلسة التنفيذ الحالية؛ القبول الميداني معلّق بانتظار القياس. [البطاقة](reference/s1-14-office-host-assessment.md) · [إجراءات القياس](reference/s1-14-office-host-test-procedure.md) |
+| S1-15 | قيد الاستكمال التوثيقي A01–A08؛ A09 والإغلاق النهائي معلقان. [سجل S1-15](reference/s1-15-acceptance-consolidation.md) |
+| S1-16 | مغلقة فنياً؛ الرأس `99aa1d970bf7c87fb21e81bbc0768960809a9554`، دمج `7986495cfcadf8c8d16b47559ae902af9dd87d27`، CI بعد الدمج 4/4 ناجحة؛ A01 Excel RTL ناجح. [PR #22](https://github.com/nahda-construction/AlNahda-ERP/pull/22) · [CI main](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/46203272932) · [إغلاق فني](https://github.com/nahda-construction/AlNahda-ERP/pull/22#issuecomment-7247900763) |
 
 اجتازت ERP-02 الاختبارات الـ66 على PostgreSQL 18.7، مع إثبات التهيئة والترقية والرجوع وفصل الأدوار في بيئتي Compose معزولتين. اجتاز `main` فحص PostgreSQL 18 بعد الدمج. [أدلة قبول الدفعة](https://github.com/nahda-construction/AlNahda-ERP/pull/9#issuecomment-7173434970) · [GitHub Actions بعد الدمج](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/45698042533/job/139500514695)
 
