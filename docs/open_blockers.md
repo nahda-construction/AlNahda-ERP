@@ -46,4 +46,6 @@
 
 ## S1-15 — متابعة تجميع الأدلة
 
-البديل B مأذون به: [بطاقة S1-15](reference/s1-15-acceptance-consolidation.md) و[مصفوفة الأدلة](reference/acceptance-trace-s1-12-16.md). A09 معلق؛ لا قبول ميداني جديد. لا تغيير لحالة أي صف سابق، بما في ذلك S1-10-3 وQA-RUNTIME-EVIDENCE-01 وDOC-LINT-MAINT-01 وCI-02 وتحفظات PR #17. السبب الدقيق لاختلاف اتجاه عينة Excel الأولى غير محسوم؛ إعادة الاختبار A01 ناجحة على رأس PR #22، ولا يُفتح إصلاح جديد دون تفويض. لا بدء Sprint 2.
+البديل B مأذون به: [بطاقة S1-15](reference/s1-15-acceptance-consolidation.md) و[مصفوفة الأدلة](reference/acceptance-trace-s1-12-16.md). S1-15/A09 معلق؛ لا قبول ميداني جديد. لا تغيير لحالة أي صف سابق، بما في ذلك S1-10-3 و[QA-RUNTIME-EVIDENCE-01 وDOC-LINT-MAINT-01](reference/semantic-evidence-followup.md#بطاقات-متابعة-مقترحة--غير-منفذة-وغير-معتمدة-للبرمجة) وCI-02 وتحفظات PR #17. السبب الدقيق لاختلاف اتجاه عينة Excel الأولى غير محسوم؛ إعادة الاختبار S1-16/A01 ناجحة على رأس PR #22، ولا يُفتح إصلاح جديد دون تفويض. لا بدء Sprint 2.
+
+تُقرأ حالة النطاق التوثيقي من [PR #23](https://github.com/nahda-construction/AlNahda-ERP/pull/23). لا تغير مراجعتا #23 أو فحوص الانحدار حالة أي فجوة سابقة.

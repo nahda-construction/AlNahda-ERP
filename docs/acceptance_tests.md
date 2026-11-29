@@ -37,10 +37,10 @@
 
 | المرجع | النتيجة وحدودها |
 | --- | --- |
-| S1-12 | [PR #19](https://github.com/nahda-construction/AlNahda-ERP/pull/19)؛ [CI main](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/46131790832)؛ A01/A02/A03/A04a/A04b/A06/A07 ناجحة في المحاكاة؛ A05 والجلسة الميدانية معلقة. |
-| S1-13 | [PR #20](https://github.com/nahda-construction/AlNahda-ERP/pull/20)؛ [CI main](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/46191714121)؛ 15 اختباراً ثم استعادة متكاملة اصطناعية حسب تقرير PR؛ A04 الميداني وA05 ودليل الإقلاع الفعلي معلقون. |
-| S1-14 | [PR #21](https://github.com/nahda-construction/AlNahda-ERP/pull/21)؛ إجراءات وقالب جاهزان؛ A01/A02 ونتيجة A03 الميدانية غير منفذة، Inconclusive. |
-| S1-16 | [PR #22](https://github.com/nahda-construction/AlNahda-ERP/pull/22) · [CI main](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/46203272932) · [إغلاق فني](https://github.com/nahda-construction/AlNahda-ERP/pull/22#issuecomment-7247900763)؛ CI على رأس الدمج 4/4، تقرير الرأس 11/11 اختباراً مخصصاً، وA01 Excel RTL ناجح بعد إعادة الفتح؛ السبب الأولي غير محسوم. |
-| S1-15 | [البطاقة](reference/s1-15-acceptance-consolidation.md) و[المصفوفة](reference/acceptance-trace-s1-12-16.md)؛ تجميع أدلة لا إعادة تشغيل للقبول التاريخي. A09 معلق؛ لا قبول Sprint 1. |
+| S1-12 | [PR #19](https://github.com/nahda-construction/AlNahda-ERP/pull/19)؛ [CI main](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/46131790832)؛ S1-12/A01,A02,A03,A04a,A04b,A06,A07 ناجحة في المحاكاة؛ S1-12/A05 والجلسة الميدانية معلقة. |
+| S1-13 | [PR #20](https://github.com/nahda-construction/AlNahda-ERP/pull/20)؛ [CI main](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/46191714121)؛ 15 اختباراً ثم استعادة متكاملة اصطناعية حسب تقرير PR؛ S1-13/A04 الميداني وS1-13/A05 ودليل الإقلاع الفعلي معلقون. |
+| S1-14 | [PR #21](https://github.com/nahda-construction/AlNahda-ERP/pull/21)؛ إجراءات وقالب جاهزان؛ S1-14/A01,A02 ونتيجة S1-14/A03 الميدانية غير منفذة، Inconclusive. |
+| S1-16 | [PR #22](https://github.com/nahda-construction/AlNahda-ERP/pull/22) · [CI main](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/46203272932) · [إغلاق فني](https://github.com/nahda-construction/AlNahda-ERP/pull/22#issuecomment-7247900763)؛ CI على رأس الدمج 4/4، تقرير الرأس 11/11 اختباراً مخصصاً، وS1-16/A01 Excel RTL ناجح بعد إعادة الفتح؛ السبب الأولي غير محسوم. |
+| S1-15 | [البطاقة](reference/s1-15-acceptance-consolidation.md) و[المصفوفة](reference/acceptance-trace-s1-12-16.md)؛ تجميع أدلة لا إعادة تشغيل للقبول التاريخي. S1-15/A09 معلق؛ لا قبول Sprint 1. |
 
-CI أعلاه على إصداراته المحددة لا يثبت البيئة الميدانية. يبقى اعتماد نتائج هذا التحديث التوثيقي في PR الخاص به.
+CI أعلاه على إصداراته المحددة لا يثبت البيئة الميدانية. تُقرأ حالة اعتماد هذا التحديث من [PR #23](https://github.com/nahda-construction/AlNahda-ERP/pull/23) وسجل الإغلاق؛ إعادة تشغيل CI على PR التوثيقي فحص انحدار، وليس إعادة قبول تاريخي أو ميداني.
