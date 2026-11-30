@@ -357,9 +357,13 @@ def budget_resources(actor, project_id, version_id, line_id, *, page=1, page_siz
             )
         coverage = list(line.coverage.order_by("component_key", "share_key").values(
             "component_key", "share_key", "category", "contribution", "plan_ref", "material_key", "unit_id",
-            "required_quantity", "quantity", "dimensions", "resource_id",
+            "required_quantity", "quantity", "dimensions", "resource_id", "snapshot",
         ))
         for item in coverage:
+            evidence = item.pop("snapshot")
+            for field in ("resource_fractional", "unit_spec_ref"):
+                if field in evidence:
+                    item[field] = evidence[field]
             item["snapshot"] = _reference_payload(
                 version, units=(item["unit_id"],), parties=_estimate_parties(item),
             )

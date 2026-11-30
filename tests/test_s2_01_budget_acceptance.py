@@ -597,6 +597,30 @@ class BudgetEconomicsTests(BudgetFixture, TestCase):
         self.assertEqual(detail["items"][0]["snapshot"]["parties"][str(owner.id)]["name"], owner_name)
         self.assertEqual(detail["items"][0]["amount"], Decimal("20.00"))
 
+    def test_coverage_detail_preserves_supplier_unit_rule_and_its_evidence(self):
+        bag = BudgetUnit.objects.get(code="BAG")
+        company = Party.objects.get(identity_kind=Party.Kind.COMPANY)
+        party_fact = {"status": "KNOWN", "party_id": str(company.pk), "evidence_ref": "QA-SUPPLIER-SPEC"}
+        line = self.direct_line("150.00", cost="MAT")
+        line["coverage"] = [{
+            "component_key": "QA-BAG-SCOPE", "share_key": "COMPANY", "category": "MATERIAL",
+            "contribution": "COMPANY_SEPARATE", "plan_ref": "QA-BAG-PLAN", "material_key": "QA-CEMENT",
+            "unit_id": str(bag.pk), "quantity": "1.5000", "required_quantity": "1.5000",
+            "resource_fractional": True, "unit_spec_ref": "QA-SUPPLIER-BAG-25KG",
+            "dimensions": {"supply": party_fact, "ownership": party_fact},
+        }]
+        draft = self.create_draft([line])
+        draft_line = budget_page(self.maker, self.project.pk, draft["id"])["items"][0]
+        draft_coverage = budget_resources(self.maker, self.project.pk, draft["id"], draft_line["id"])["coverage"][0]
+        self.assertIs(draft_coverage["resource_fractional"], True)
+        self.assertEqual(draft_coverage["unit_spec_ref"], "QA-SUPPLIER-BAG-25KG")
+
+        approved = self.approve(self.submit_and_review(draft))
+        history = budget_resources(self.manager, self.project.pk, approved["id"], draft_line["id"])["coverage"][0]
+        self.assertIs(history["resource_fractional"], True)
+        self.assertEqual(history["unit_spec_ref"], "QA-SUPPLIER-BAG-25KG")
+        self.assertIsNone(history["snapshot"]["units"][str(bag.pk)]["fractional"])
+
     def test_summary_keeps_distributed_shared_and_reserve_separate(self):
         draft = self.create_draft([
             self.direct_line("100000.00", cost="LAB"),
