@@ -2,15 +2,16 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from decimal import Decimal
+from pathlib import Path
 from statistics import median, quantiles
 from time import perf_counter
 from unittest import skipUnless
 from uuid import UUID, uuid4
 
-from django.db import connections
+from django.db import connection, connections
 from django.test import TransactionTestCase
 
-from apps.budgets.models import BudgetLine, BudgetResource
+from apps.budgets.models import BudgetLine, BudgetResource, BudgetUnit, CostElement
 from apps.budgets.reads import budget_page, compare_budget_versions
 from apps.projects.models import Party, WorkNode
 
@@ -20,6 +21,13 @@ from .test_s2_01_budget_acceptance import BudgetFixture
 @skipUnless(os.environ.get("ERP_RUN_S2_01_CAPACITY_PROBE") == "1", "Explicit S2-01 capacity probe")
 class BudgetCapacityProbe(BudgetFixture, TransactionTestCase):
     """Exercise maximum-size versions on synthetic data and report timings."""
+
+    def setUp(self):
+        # TransactionTestCase suites may flush migration-seeded catalogs.
+        if not CostElement.objects.exists() and not BudgetUnit.objects.exists():
+            seed = Path(__file__).resolve().parents[1] / "apps" / "budgets" / "sql" / "0002_seed.sql"
+            with connection.cursor() as cursor:
+                cursor.execute(seed.read_text(encoding="utf-8"))
 
     def material_lines(self):
         scope = self.node.parent

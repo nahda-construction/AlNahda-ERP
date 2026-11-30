@@ -77,30 +77,40 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION public.budget_check_unit_rule(p_quantity numeric, p_fractional jsonb,
+                                              p_spec_ref text, p_registered_fractional boolean)
+RETURNS void
+LANGUAGE plpgsql IMMUTABLE
+SET search_path = pg_catalog
+AS $$
+BEGIN
+    IF p_fractional IS NOT NULL AND jsonb_typeof(p_fractional) <> 'boolean' THEN
+        RAISE EXCEPTION 'BUDGET_UNIT_RULE_INVALID';
+    END IF;
+    IF p_registered_fractional IS NULL AND
+        (p_fractional IS NULL OR coalesce(btrim(p_spec_ref), '') = '') THEN
+        RAISE EXCEPTION 'BUDGET_UNIT_RULE_REQUIRED';
+    END IF;
+    IF p_quantity <> trunc(p_quantity) AND
+        (p_registered_fractional IS FALSE OR coalesce(p_fractional = 'false'::jsonb, false)) THEN
+        RAISE EXCEPTION 'BUDGET_UNIT_INDIVISIBLE';
+    END IF;
+END;
+$$;
+
 CREATE FUNCTION public.budget_check_unit(p_unit uuid, p_quantity numeric, p_fractional jsonb, p_spec_ref text)
 RETURNS void
 LANGUAGE plpgsql
 SET search_path = pg_catalog
 AS $$
 DECLARE
-    reference public.budgets_budgetunit%ROWTYPE;
+    rule boolean;
 BEGIN
-    SELECT * INTO reference FROM public.budgets_budgetunit
-    WHERE id = p_unit AND active FOR SHARE;
+    SELECT fractional INTO rule FROM public.budgets_budgetunit WHERE id = p_unit AND active FOR SHARE;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'BUDGET_UNIT_NOT_AVAILABLE';
     END IF;
-    IF p_fractional IS NOT NULL AND jsonb_typeof(p_fractional) <> 'boolean' THEN
-        RAISE EXCEPTION 'BUDGET_UNIT_RULE_INVALID';
-    END IF;
-    IF reference.fractional IS NULL AND
-        (p_fractional IS NULL OR coalesce(btrim(p_spec_ref), '') = '') THEN
-        RAISE EXCEPTION 'BUDGET_UNIT_RULE_REQUIRED';
-    END IF;
-    IF p_quantity <> trunc(p_quantity) AND
-        (reference.fractional IS FALSE OR coalesce(p_fractional = 'false'::jsonb, false)) THEN
-        RAISE EXCEPTION 'BUDGET_UNIT_INDIVISIBLE';
-    END IF;
+    PERFORM public.budget_check_unit_rule(p_quantity, p_fractional, p_spec_ref, rule);
 END;
 $$;
 
@@ -146,7 +156,10 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.budget_estimate_amount(p_estimate jsonb, p_method text, p_final boolean)
+CREATE FUNCTION public.budget_estimate_amount(
+    p_estimate jsonb, p_method text, p_final boolean,
+    p_locked_unit_available boolean DEFAULT NULL, p_locked_unit_fractional boolean DEFAULT NULL
+)
 RETURNS numeric
 LANGUAGE plpgsql
 SET search_path = pg_catalog
@@ -181,10 +194,17 @@ BEGIN
     IF origin = 'COMPUTED' THEN
         quantity := public.budget_decimal(p_estimate->>'quantity', 4, 1000000);
         unit_price := public.budget_decimal(p_estimate->>'unit_price', 4, 1000000);
-        PERFORM public.budget_check_unit(
-            (p_estimate->>'unit_id')::uuid, quantity,
-            p_estimate->'resource_fractional', p_estimate->>'unit_spec_ref'
-        );
+        IF p_locked_unit_available IS NULL THEN
+            PERFORM public.budget_check_unit(
+                (p_estimate->>'unit_id')::uuid, quantity,
+                p_estimate->'resource_fractional', p_estimate->>'unit_spec_ref'
+            );
+        ELSIF NOT p_locked_unit_available THEN
+            RAISE EXCEPTION 'BUDGET_UNIT_NOT_AVAILABLE';
+        ELSE
+            PERFORM public.budget_check_unit_rule(quantity, p_estimate->'resource_fractional',
+                                                  p_estimate->>'unit_spec_ref', p_locked_unit_fractional);
+        END IF;
         IF p_estimate->>'source_amount' IS NOT NULL THEN
             PERFORM public.budget_decimal(p_estimate->>'source_amount', 2, 99999999999999.99);
         END IF;
@@ -203,50 +223,52 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'BUDGET_UNIT_NOT_AVAILABLE';
     END IF;
-    PERFORM public.budget_check_dimensions(
-        coalesce(p_estimate->'dimensions', '{}'::jsonb), p_final, false
-    );
+    IF p_estimate ? 'dimensions' AND p_estimate->'dimensions' <> '{}'::jsonb THEN
+        PERFORM public.budget_check_dimensions(p_estimate->'dimensions', p_final, false);
+    END IF;
     IF p_estimate ? 'adjustments' AND jsonb_typeof(p_estimate->'adjustments') IS DISTINCT FROM 'object' THEN
         RAISE EXCEPTION 'BUDGET_ADJUSTMENTS_INVALID';
     END IF;
 
     outcome := base_amount;
-    FOR entry IN SELECT key, value FROM jsonb_each(coalesce(p_estimate->'adjustments', '{}'::jsonb)) LOOP
-        IF entry.key NOT IN ('discount', 'recoverable_tax', 'nonrecoverable_tax', 'accessories')
-            OR jsonb_typeof(entry.value) IS DISTINCT FROM 'object' THEN
-            RAISE EXCEPTION 'BUDGET_ADJUSTMENTS_INVALID';
-        END IF;
-        state := entry.value->>'status';
-        IF state IN ('UNKNOWN', 'NOT_APPLICABLE') THEN
-            IF entry.value ? 'amount' OR entry.value ? 'included_amount'
-                OR (p_final AND state = 'UNKNOWN' AND entry.value->'material' = 'true'::jsonb) THEN
-                RAISE EXCEPTION 'BUDGET_ADJUSTMENT_UNRESOLVED';
+    IF p_estimate ? 'adjustments' AND p_estimate->'adjustments' <> '{}'::jsonb THEN
+        FOR entry IN SELECT key, value FROM jsonb_each(p_estimate->'adjustments') LOOP
+            IF entry.key NOT IN ('discount', 'recoverable_tax', 'nonrecoverable_tax', 'accessories')
+                OR jsonb_typeof(entry.value) IS DISTINCT FROM 'object' THEN
+                RAISE EXCEPTION 'BUDGET_ADJUSTMENTS_INVALID';
             END IF;
-            CONTINUE;
-        END IF;
-        IF state IS DISTINCT FROM 'KNOWN' OR coalesce(btrim(entry.value->>'source_ref'), '') = ''
-            OR (entry.key IN ('recoverable_tax', 'nonrecoverable_tax') AND
-                coalesce(btrim(entry.value->>'classification_ref'), '') = '') THEN
-            RAISE EXCEPTION 'BUDGET_ADJUSTMENT_EVIDENCE_REQUIRED';
-        END IF;
-        amount := public.budget_decimal(entry.value->>'amount', 2, 99999999999999.99);
-        included := public.budget_decimal(entry.value->>'included_amount', 2, 99999999999999.99);
-        IF included > amount THEN
-            RAISE EXCEPTION 'BUDGET_ADJUSTMENT_INVALID';
-        END IF;
-        IF entry.key = 'discount' AND entry.value->'conditional' = 'true'::jsonb THEN
-            CONTINUE;
-        END IF;
-        IF mode = 'DOCUMENTED_NET' THEN
-            -- Documented-net amounts retain adjustment evidence without adding it again.
-            CONTINUE;
-        END IF;
-        outcome := outcome + CASE entry.key
-            WHEN 'discount' THEN included - amount
-            WHEN 'recoverable_tax' THEN -included
-            ELSE amount - included
-        END;
-    END LOOP;
+            state := entry.value->>'status';
+            IF state IN ('UNKNOWN', 'NOT_APPLICABLE') THEN
+                IF entry.value ? 'amount' OR entry.value ? 'included_amount'
+                    OR (p_final AND state = 'UNKNOWN' AND entry.value->'material' = 'true'::jsonb) THEN
+                    RAISE EXCEPTION 'BUDGET_ADJUSTMENT_UNRESOLVED';
+                END IF;
+                CONTINUE;
+            END IF;
+            IF state IS DISTINCT FROM 'KNOWN' OR coalesce(btrim(entry.value->>'source_ref'), '') = ''
+                OR (entry.key IN ('recoverable_tax', 'nonrecoverable_tax') AND
+                    coalesce(btrim(entry.value->>'classification_ref'), '') = '') THEN
+                RAISE EXCEPTION 'BUDGET_ADJUSTMENT_EVIDENCE_REQUIRED';
+            END IF;
+            amount := public.budget_decimal(entry.value->>'amount', 2, 99999999999999.99);
+            included := public.budget_decimal(entry.value->>'included_amount', 2, 99999999999999.99);
+            IF included > amount THEN
+                RAISE EXCEPTION 'BUDGET_ADJUSTMENT_INVALID';
+            END IF;
+            IF entry.key = 'discount' AND entry.value->'conditional' = 'true'::jsonb THEN
+                CONTINUE;
+            END IF;
+            IF mode = 'DOCUMENTED_NET' THEN
+                -- Documented-net amounts retain adjustment evidence without adding it again.
+                CONTINUE;
+            END IF;
+            outcome := outcome + CASE entry.key
+                WHEN 'discount' THEN included - amount
+                WHEN 'recoverable_tax' THEN -included
+                ELSE amount - included
+            END;
+        END LOOP;
+    END IF;
     IF outcome < 0 THEN
         RAISE EXCEPTION 'BUDGET_ESTIMATE_NEGATIVE';
     END IF;

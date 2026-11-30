@@ -395,8 +395,9 @@ REVOKE ALL ON FUNCTION public.budget_scope_write_lock(uuid, boolean) FROM PUBLIC
 REVOKE ALL ON FUNCTION public.budget_scope_read_lock(uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.budget_decimal(text, integer, numeric) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.budget_check_unit(uuid, numeric, jsonb, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.budget_check_unit_rule(numeric, jsonb, text, boolean) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.budget_check_dimensions(jsonb, boolean, boolean) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.budget_estimate_amount(jsonb, text, boolean) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.budget_estimate_amount(jsonb, text, boolean, boolean, boolean) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.budget_effective_version(uuid, timestamptz) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.budget_cairo_start(date) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.budget_content(uuid) FROM PUBLIC;

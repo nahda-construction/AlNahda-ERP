@@ -211,17 +211,40 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'BUDGET_RESOURCE_REQUIRED';
     END IF;
-    FOR entry IN
-        SELECT line.estimate, line.amount, line.method
-        FROM public.budgets_budgetline line
-        WHERE line.version_id = p_version AND line.method = 'DIRECT'
-        UNION ALL
-        SELECT resource.estimate, resource.amount, resource.method
-        FROM public.budgets_budgetresource resource
+    -- A full transition may recalculate 20,000 resources against the same
+    -- small set of units. Lock the distinct references in a stable order, then
+    -- read the active flag and divisibility rule from the same locked rows.
+    PERFORM unit.id
+    FROM public.budgets_budgetunit unit
+    WHERE unit.id IN (
+        SELECT line.unit_id FROM public.budgets_budgetline line WHERE line.version_id = p_version
+        UNION
+        SELECT resource.unit_id FROM public.budgets_budgetresource resource
         JOIN public.budgets_budgetline line ON line.id = resource.line_id
         WHERE line.version_id = p_version
+    )
+    ORDER BY unit.id FOR SHARE;
+
+    FOR entry IN
+        SELECT entry_source.*, coalesce(unit.active, false) AS unit_available, unit.fractional
+        FROM (
+            SELECT line.estimate, line.amount, line.method, line.unit_id
+            FROM public.budgets_budgetline line
+            WHERE line.version_id = p_version AND line.method = 'DIRECT'
+            UNION ALL
+            SELECT resource.estimate, resource.amount, resource.method, resource.unit_id
+            FROM public.budgets_budgetresource resource
+            JOIN public.budgets_budgetline line ON line.id = resource.line_id
+            WHERE line.version_id = p_version
+        ) entry_source
+        LEFT JOIN public.budgets_budgetunit unit ON unit.id = entry_source.unit_id
     LOOP
-        IF public.budget_estimate_amount(entry.estimate, entry.method, true) <> entry.amount THEN
+        IF (entry.estimate->>'unit_id')::uuid IS DISTINCT FROM entry.unit_id THEN
+            RAISE EXCEPTION 'BUDGET_UNIT_MISMATCH';
+        END IF;
+        IF public.budget_estimate_amount(
+            entry.estimate, entry.method, true, entry.unit_available, entry.fractional
+        ) <> entry.amount THEN
             RAISE EXCEPTION 'BUDGET_AMOUNT_MISMATCH';
         END IF;
     END LOOP;

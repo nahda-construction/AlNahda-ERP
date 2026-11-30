@@ -642,6 +642,61 @@ class BudgetEconomicsTests(BudgetFixture, TestCase):
         for total in ("economic_budget_total", "base_cost_total", "contingency_total"):
             self.assertEqual(old[total], new[total])
 
+    def test_valid_constituent_lines_cannot_push_edition_past_its_own_limit(self):
+        nodes = WorkNode.objects.bulk_create([
+            WorkNode(project=self.project, parent=self.node.parent, parent_type=WorkNode.NodeType.SCOPE,
+                     node_type=WorkNode.NodeType.ITEM, code=f"LIMIT-{i}", name=f"Limit fixture {i}")
+            for i in range(11)
+        ])
+        max_lines = [
+            self.resource_line([self.direct_estimate("10000000.00") for _ in range(5)], node=node)
+            for node in nodes[:10]
+        ]
+        at_limit = self.create_draft(max_lines)
+        self.assertEqual(
+            budget_page(self.maker, self.project.pk, at_limit["id"])["totals"]["economic_budget_total"],
+            Decimal("500000000.00"),
+        )
+        with self.assertRaises(BudgetCommandError) as denied:
+            self.on_version("EDIT", at_limit, {"line": self.direct_line("0.01", node=nodes[-1])})
+        self.assertEqual(denied.exception.code, "BUDGET_VERSION_LIMIT")
+        snapshot = budget_page(self.maker, self.project.pk, at_limit["id"])
+        self.assertEqual((snapshot["total"], snapshot["version"]["revision"]), (10, at_limit["revision"]))
+
+    def test_same_accessory_cannot_be_settled_and_counted_as_independent_logistics(self):
+        shipment = self.adjustment("30.00", "0.00", "FREIGHT")
+        materials = self.direct_line("1000.00", cost="MAT", mode="ADJUSTED_SOURCE",
+                                     adjustments={"accessories": shipment})
+        duplicate = self.direct_line("30.00", cost="LOG", reference=shipment["source_ref"])
+        draft = self.create_draft([materials, duplicate])
+        with self.assertRaises(BudgetCommandError) as denied:
+            self.on_version("SUBMIT", draft)
+        self.assertEqual(denied.exception.code, "BUDGET_ACCESSORY_COUNTED_TWICE")
+        revised = self.on_version("EDIT", draft, {"lines": [materials]})
+        approved = self.approve(self.submit_and_review(revised))
+        page = budget_page(self.manager, self.project.pk, approved["id"])
+        self.assertEqual(page["totals"]["economic_budget_total"], Decimal("1030.00"))
+
+    def test_same_cost_element_cannot_overlap_an_ancestor_but_distinct_elements_roll_up(self):
+        child = WorkNode.objects.create(
+            project=self.project, parent=self.node, parent_type=WorkNode.NodeType.ITEM,
+            node_type=WorkNode.NodeType.ACTIVITY_1, code="OVERLAP-CHILD", name="Synthetic activity",
+        )
+        parent_cost = self.direct_line("70.00", cost="LAB")
+        draft = self.create_draft([parent_cost, self.resource_line([self.direct_estimate("30.00")], node=child)])
+        with self.assertRaises(BudgetCommandError) as denied:
+            self.on_version("SUBMIT", draft)
+        self.assertEqual(denied.exception.code, "BUDGET_HIERARCHY_OVERLAP")
+        revised = self.on_version("EDIT", draft, {"lines": [
+            parent_cost, self.resource_line([self.direct_estimate("30.00")], cost="EQP", node=child),
+        ]})
+        approved = self.approve(self.submit_and_review(revised))
+        comparison = compare_budget_versions(self.manager, self.project.pk, approved["id"], approved["id"],
+                                             group_by="ITEM")
+        self.assertEqual(comparison["total"], 2)
+        self.assertEqual({row["work_node_id"] for row in comparison["items"]}, {str(self.node.pk)})
+        self.assertEqual(comparison["totals"]["left"]["economic_budget_total"], Decimal("100.00"))
+
     def test_contingency_and_line_bounds_are_independent_of_resource_bounds(self):
         draft = self.create_draft()
         exceeds_line = self.resource_line(
