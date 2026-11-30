@@ -41,3 +41,5 @@
 أُغلقت دفعة REF-01 وDOC-02 وRTM-01 وVER-01 في نطاقها التوثيقي بعد دمج [#17](https://github.com/nahda-construction/AlNahda-ERP/pull/17) عند `d9b2f083d95a12814980b8263f1fb058fc7afc9d` ونجاح فحص PostgreSQL 18 وقبول طباعة S1-10 عبر cgroups. راجع [سجل الإغلاق](https://github.com/nahda-construction/AlNahda-ERP/pull/17#issuecomment-7227945757) و[سجل القرارات](decisions_ledger.md) للتحفظات.
 
 يسجل DEV-ENV-01 نجاح Docker من Ubuntu ونجاح تجربة إنشاء فرع محلي وحذفه باستخدام `--approve-for-me` وفق تقرير البيئة. أثبت تقرير البيئة السحابية تشغيل Compose وPostgreSQL 18.7 و30 اختباراً؛ تشغيل Docker داخل Codex المحلي ليس شرطاً للمسار السحابي الحالي. راجع [المتابعات](open_blockers.md).
+
+[S2-01 إصدارات الميزانية](reference/s2-01-budget-versioning.md) المعرّف الأول المرشح لـG3 بعد اعتماد BV-B01–07. التصميم والنتائج العددية المكتبية موثقة، وعقد القياس ومراجع التكلفة والوحدات تحتاج مراجعتها، والأداء التنفيذي معلق. لا إذن برمجة أو دمج؛ A09 وSprint 1 على حالهما.
