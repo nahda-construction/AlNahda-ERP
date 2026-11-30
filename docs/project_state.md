@@ -1,5 +1,9 @@
 # حالة مشروع ERP في 29 نوفمبر 2026
 
+## نقطة الاستئناف وفق قرار المسارين
+
+اعتمدت الإدارة GOV-01–GOV-04 وأذنت بتوثيق القرار وإعداد التصاميم الست والأدلة المحلية ضمن التفويض. اعتُمدت سياسة GAP-09 إداريًا، بما فيها E1–E6، واعتمدت سياسات BUD-01–07 وACC-01–08 ضمن GAP-05. [مصفوفة الترحيل والأبعاد والصلاحيات للمراجعة](reference/s2-gap05-accounting-review.md). يظل اعتماد حدود السعة والنطاق التفصيلي وتوقيع المحاسب وG3 في نطاقها. يصل تصميم الميزانية أولًا إلى مراجعة G3 بعد حسم السعة وحدود النطاق، ويجهز تصميم الدليل والقيد بالتوازي. في 30 نوفمبر 2026 أُعيد تأكيد قرارات GAP-09 وBUD وACC ووثقت قرارات CST وTRS وPER وOPS. يقيّد TRS-02 اعتماد الصرف في DEC-03 وحده. تستمر أولوية الميزانية بعد حسم السعة والنطاق والتفويض والنفاذ. [حزمة التوقيع المجمعة](reference/s2-consolidated-fin-review.md). لم يصدر إذن برمجة أو دمج. Sprint 1 مفتوح وS1-15/A09 معلق. [القرار](decisions_ledger.md#gov-01gov-04--مسارا-التطوير-والقبول-التشغيلي) · [الدفعة](reference/s2-design-batch.md) · [خط الأساس](reference/s1-parallel-evidence-baseline.md).
+
 خط أساس التنفيذ المدمج: `7986495cfcadf8c8d16b47559ae902af9dd87d27` (S1-16 عبر [PR #22](https://github.com/nahda-construction/AlNahda-ERP/pull/22) · [CI main](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/46203272932) · [إغلاق فني](https://github.com/nahda-construction/AlNahda-ERP/pull/22#issuecomment-7247900763)). اعتمد المالك الإغلاق الفني لـS1-16 في المحادثة وأذن بالبديل B لـS1-15: استكمال التوثيق المتاح دون إغلاق القبول الميداني أو بدء Sprint 2. تخضع المتطلبات لمراجع Handover v1.6 وترتيب الحجية في `AGENTS.md`. تُقرأ حالة المراجعة والدمج والإغلاق التوثيقي من [PR #23](https://github.com/nahda-construction/AlNahda-ERP/pull/23) و[سجل نقل تفويض الإدارة](https://github.com/nahda-construction/AlNahda-ERP/pull/23#issuecomment-7248417508)؛ لا يعد S1-15/A08 مستوفى دون سجل إغلاق بعد الدمج ونجاح CI على main.
 
 | البطاقة | الحالة والدليل |
@@ -37,3 +41,5 @@
 أُغلقت دفعة REF-01 وDOC-02 وRTM-01 وVER-01 في نطاقها التوثيقي بعد دمج [#17](https://github.com/nahda-construction/AlNahda-ERP/pull/17) عند `d9b2f083d95a12814980b8263f1fb058fc7afc9d` ونجاح فحص PostgreSQL 18 وقبول طباعة S1-10 عبر cgroups. راجع [سجل الإغلاق](https://github.com/nahda-construction/AlNahda-ERP/pull/17#issuecomment-7227945757) و[سجل القرارات](decisions_ledger.md) للتحفظات.
 
 يسجل DEV-ENV-01 نجاح Docker من Ubuntu ونجاح تجربة إنشاء فرع محلي وحذفه باستخدام `--approve-for-me` وفق تقرير البيئة. أثبت تقرير البيئة السحابية تشغيل Compose وPostgreSQL 18.7 و30 اختباراً؛ تشغيل Docker داخل Codex المحلي ليس شرطاً للمسار السحابي الحالي. راجع [المتابعات](open_blockers.md).
+
+[S2-01 إصدارات الميزانية](reference/s2-01-budget-versioning.md) معتمدة تصميميًا في G3 عند `133c398356cf5b1458f88c7cdbccb23168d2456a`. اكتملت المراجعة المستقلة والاعتماد المحاسبي المحدد النطاق للإصدار 2. إذن البرمجة والقياس والدمج مستقل، والأداء التنفيذي معلق. [سجل G3](decisions_ledger.md#اعتماد-g3-لتصميم-s2-01).

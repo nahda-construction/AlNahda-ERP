@@ -58,3 +58,9 @@
 [خطة S1-12](s1-12-execution-plan.md) · [S1-13](s1-13-backup-restore-card.md) · [S1-14](s1-14-office-host-assessment.md) · [S1-16](s1-16-arabic-excel-sample.md) · [S1-15](s1-15-acceptance-consolidation.md) · [مصفوفة الأدلة الجديدة](acceptance-trace-s1-12-16.md). راجع [القبول المؤجل](../open_blockers.md#القبول-التشغيلي-المؤجل). المصفوفتان التاريخيتان 59 معياراً باقية دون إعادة تصنيف؛ المصفوفة الجديدة تستكمل النطاق ولا تعد اختباراً جديداً.
 
 حالة استكمال S1-15 وأدلته ومراجعاته في [PR #23](https://github.com/nahda-construction/AlNahda-ERP/pull/23)؛ [نقل تفويض الإدارة](https://github.com/nahda-construction/AlNahda-ERP/pull/23#issuecomment-7248417508). لا قبول ميداني جديد.
+
+## مرجعية المسارين
+
+[قرار GOV-01–GOV-04](../decisions_ledger.md#gov-01gov-04--مسارا-التطوير-والقبول-التشغيلي) · [خط أساس Sprint 1](s1-parallel-evidence-baseline.md) · [دفعة تصميم Sprint 2](s2-design-batch.md) · [GAP-09 المعتمد إداريًا ومصفوفة السعة وحزمة توقيع المحاسب](s2-gap09-decisions.md). يبقى مرجع FIN التاريخي أعلاه محفوظًا، وتوضح الحزمة الحالية نطاق القرار الجديد وتوقيع FIN المعلق.
+
+[سجل اعتماد Sprint 2 المجمع](../decisions_ledger.md#الاعتماد-الإداري-المجمع-لتصميم-sprint-2) · [حزمة التوقيع المحاسبي والفني](s2-consolidated-fin-review.md). هذا هو مرجع تعديل TRS-02 لشرط اعتماد الصرف في DEC-03؛ تحفظ الإحالات التاريخية بنصها وتُقرأ ضمن هذا القيد.
