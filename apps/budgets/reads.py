@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from apps.projects.models import WorkNode
 
-from .models import BudgetAuditEvent, BudgetLine, BudgetResource, BudgetScope, BudgetVersion
+from .models import BudgetAuditEvent, BudgetLine, BudgetResource, BudgetScope, BudgetVersion, CostElement
 from .policies import BudgetPermission, budget_view_permission, has_budget_permission
 
 ZERO = Decimal("0.00")
@@ -389,6 +389,11 @@ def _compare_rows(version, rows, group_by):
             for node in WorkNode.objects.filter(project_id=version.project_id).values(
                 "id", "parent_id", "node_type", "code", "name",
             )
+        }
+    if version.status == "DRAFT" and not elements:
+        elements = {
+            str(element["id"]): element
+            for element in CostElement.objects.filter(pk__in=rows.values("cost_element_id")).values("id", "meaning")
         }
     result = {}
     for row in rows.values(

@@ -428,6 +428,14 @@ class BudgetLifecycleTests(BudgetFixture, TestCase):
             compare_budget_versions(outsider, self.project.pk, first["id"], second["id"])
 
 
+    def test_unchanged_draft_clone_keeps_same_structural_reference_as_approved_source(self):
+        approved = self.approve(self.submit_and_review(self.create_draft([self.direct_line("120.00")])))
+        cloned = self.create_draft(clone=approved)
+        comparison = compare_budget_versions(self.manager, self.project.pk, approved["id"], cloned["id"])
+        self.assertEqual(comparison["total"], 1)
+        self.assertEqual(comparison["items"][0]["difference"], Decimal("0.00"))
+        self.assertFalse(comparison["items"][0]["structure_changed"])
+
     def test_later_pages_require_current_revisions_for_both_mutable_versions(self):
         left = self.create_draft([self.direct_line("10.00")])
         right = self.create_draft([self.direct_line("20.00", cost="EQP")])
@@ -676,6 +684,24 @@ class BudgetEconomicsTests(BudgetFixture, TestCase):
         approved = self.approve(self.submit_and_review(revised))
         page = budget_page(self.manager, self.project.pk, approved["id"])
         self.assertEqual(page["totals"]["economic_budget_total"], Decimal("1030.00"))
+
+    def test_same_accessory_cannot_be_counted_in_two_resources_of_one_logistics_line(self):
+        shipment = self.adjustment("30.00", "0.00", "LOG-FREIGHT")
+        adjusted = self.direct_estimate("100.00", mode="ADJUSTED_SOURCE", adjustments={"accessories": shipment})
+        duplicate = self.direct_estimate("30.00", reference=shipment["source_ref"])
+        line = self.resource_line([adjusted, duplicate], cost="LOG")
+        line["component_key"] = "QA-SHIPPING-LINE"
+        draft = self.create_draft([line])
+        with self.assertRaises(BudgetCommandError) as denied:
+            self.on_version("SUBMIT", draft)
+        self.assertEqual(denied.exception.code, "BUDGET_ACCESSORY_COUNTED_TWICE")
+
+        valid = self.resource_line([adjusted, self.direct_estimate("10.00", reference="QA-OTHER-LEG")], cost="LOG")
+        valid["component_key"] = line["component_key"]
+        revised = self.on_version("EDIT", draft, {"lines": [valid]})
+        approved = self.approve(self.submit_and_review(revised))
+        totals = budget_page(self.manager, self.project.pk, approved["id"])["totals"]
+        self.assertEqual(totals["economic_budget_total"], Decimal("140.00"))
 
     def test_same_cost_element_cannot_overlap_an_ancestor_but_distinct_elements_roll_up(self):
         child = WorkNode.objects.create(

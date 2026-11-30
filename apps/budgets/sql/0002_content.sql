@@ -99,13 +99,14 @@ AS $$
 BEGIN
     IF EXISTS (
         WITH estimates AS (
-            SELECT line.id, line.work_node_id, line.project_id, line.component_key,
+            SELECT line.id AS line_id, line.id AS estimate_id, false AS is_resource,
+                   line.work_node_id, line.project_id, line.component_key,
                    element.code AS cost_code, line.estimate, line.amount
             FROM public.budgets_budgetline line
             JOIN public.budgets_costelement element ON element.id = line.cost_element_id
             WHERE line.version_id = p_version AND line.method = 'DIRECT'
             UNION ALL
-            SELECT line.id, line.work_node_id, line.project_id, line.component_key,
+            SELECT line.id, resource.id, true, line.work_node_id, line.project_id, line.component_key,
                    element.code, resource.estimate, resource.amount
             FROM public.budgets_budgetline line
             JOIN public.budgets_budgetresource resource ON resource.line_id = line.id
@@ -115,13 +116,14 @@ BEGIN
         SELECT 1 FROM estimates adjusted
         JOIN estimates independent ON independent.project_id = adjusted.project_id
            AND independent.work_node_id IS NOT DISTINCT FROM adjusted.work_node_id
-           AND independent.id <> adjusted.id
+           AND (independent.is_resource, independent.estimate_id) <> (adjusted.is_resource, adjusted.estimate_id)
         WHERE independent.cost_code = 'LOG' AND independent.amount > 0
           AND adjusted.estimate#>>'{adjustments,accessories,status}' = 'KNOWN'
           AND (adjusted.estimate#>>'{adjustments,accessories,amount}')::numeric > 0
           AND (
               adjusted.estimate#>>'{adjustments,accessories,source_ref}' = independent.estimate->>'source_ref'
-              OR (adjusted.component_key <> '' AND adjusted.component_key = independent.component_key)
+              OR (adjusted.line_id <> independent.line_id AND adjusted.component_key <> ''
+                  AND adjusted.component_key = independent.component_key)
           )
     ) THEN
         RAISE EXCEPTION 'BUDGET_ACCESSORY_COUNTED_TWICE';
