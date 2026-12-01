@@ -223,6 +223,20 @@ class BudgetLifecycleTests(BudgetFixture, TestCase):
             self.on_version("EDIT", approved, {"lines": [self.direct_line("500.00")]})
         self.assertEqual(approved["status"], "APPROVED")
 
+    def test_clone_rechecks_a_retired_unit_without_touching_approved_content(self):
+        draft = self.create_draft([self.resource_line([self.computed_estimate("1.0000", "7.0000")])])
+        approved = self.approve(self.submit_and_review(draft))
+        BudgetUnit.objects.filter(pk=self.hour).update(active=False)
+        before = BudgetVersion.objects.filter(project=self.project).count()
+
+        with self.assertRaises(BudgetCommandError) as rejected:
+            self.create_draft(clone=approved)
+
+        self.assertEqual(rejected.exception.code, "BUDGET_UNIT_NOT_AVAILABLE")
+        self.assertEqual(BudgetVersion.objects.filter(project=self.project).count(), before)
+        self.assertEqual(BudgetVersion.objects.get(pk=approved["id"]).fingerprint, approved["fingerprint"])
+        self.assertEqual(BudgetResource.objects.get(line__version_id=approved["id"]).amount, Decimal("7.00"))
+
     def test_project_membership_and_explicit_permission_are_both_required(self):
         outsider = self.account(
             "other-project", ProjectAccess.Role.MANAGER, (BudgetPermission.PREPARE,),

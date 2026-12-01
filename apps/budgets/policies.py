@@ -39,14 +39,13 @@ def _employees(actor):
     return accounts.filter(pk=actor.pk, is_active=True, groups__name=EMPLOYEE_GROUP)
 
 
-def _grants(employees, permission):
+def _grants(employees):
     # Read stored grants on every call. A Django superuser shortcut or a permission
     # cached before the budget lock does not satisfy a budget authorization.
     return Permission.objects.filter(
         Q(user__in=employees) | Q(group__user__in=employees),
         content_type__app_label="budgets",
         content_type__model="budgetscope",
-        codename=permission.codename,
     )
 
 
@@ -55,7 +54,7 @@ def budget_membership(actor, project_id, permission):
     permission = BudgetPermission(permission)
     employees = _employees(actor)
     memberships = ProjectAccess.objects.filter(
-        Exists(_grants(employees, permission)),
+        Exists(_grants(employees).filter(codename=permission.codename)),
         user__in=employees, project_id=project_id, active=True,
     )
     if permission in _MANAGER_ACTIONS:
@@ -67,8 +66,27 @@ def has_budget_permission(actor, project_id, permission):
     return budget_membership(actor, project_id, permission) is not None
 
 
+_READ_ACTIONS = (
+    BudgetPermission.VIEW_DRAFT, BudgetPermission.VIEW_APPROVED, BudgetPermission.VIEW_SCHEDULED,
+    BudgetPermission.VIEW_CANCELLED, BudgetPermission.VIEW_AUDIT, BudgetPermission.COMPARE,
+)
+_READ_BY_CODENAME = {permission.codename: permission for permission in _READ_ACTIONS}
+
+
+def budget_read_permissions(actor, project_id):
+    """Fetch the live project grants used together by a read request."""
+    employees = _employees(actor)
+    membership = ProjectAccess.objects.filter(user__in=employees, project_id=project_id, active=True)
+    codenames = _grants(employees).filter(Exists(membership), codename__in=_READ_BY_CODENAME).values_list(
+        "codename", flat=True,
+    )
+    return frozenset(_READ_BY_CODENAME[codename] for codename in codenames)
+
+
 def can_manage_budget_reference(actor):
-    return _grants(_employees(actor), BudgetPermission.MANAGE_COST_REFERENCE).exists()
+    return _grants(_employees(actor)).filter(
+        codename=BudgetPermission.MANAGE_COST_REFERENCE.codename,
+    ).exists()
 
 
 def budget_view_permission(version, now):

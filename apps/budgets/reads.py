@@ -14,7 +14,7 @@ from django.utils import timezone
 from apps.projects.models import WorkNode
 
 from .models import BudgetAuditEvent, BudgetLine, BudgetResource, BudgetScope, BudgetVersion, CostElement
-from .policies import BudgetPermission, budget_view_permission, has_budget_permission
+from .policies import BudgetPermission, budget_read_permissions, budget_view_permission
 
 ZERO = Decimal("0.00")
 PAGE_LIMIT = 100
@@ -50,15 +50,15 @@ def _slice(rows, page, page_size):
     return rows[start:start + page_size]
 
 
-def _authorize(actor, project_id, permission):
-    if not has_budget_permission(actor, project_id, permission):
+def _authorize(grants, permission):
+    if permission not in grants:
         raise PermissionDenied
 
 
-def _can_read(actor, version, now):
+def _can_read(grants, version, now):
     if version is None:
         return False
-    return has_budget_permission(actor, version.project_id, budget_view_permission(version, now))
+    return budget_view_permission(version, now) in grants
 
 
 def _version_row(version, cutoff, visible_refs):
@@ -95,15 +95,15 @@ def _visible_ref(value, visible_refs):
     return _id(value) if value in visible_refs else None
 
 
-def _visible_versions(actor, project_id, versions, now):
+def _visible_versions(grants, versions, now):
     conditions = Q(pk__in=[])
-    if has_budget_permission(actor, project_id, BudgetPermission.VIEW_DRAFT):
+    if BudgetPermission.VIEW_DRAFT in grants:
         conditions |= Q(status__in=["DRAFT", "IN_REVIEW"])
-    if has_budget_permission(actor, project_id, BudgetPermission.VIEW_APPROVED):
+    if BudgetPermission.VIEW_APPROVED in grants:
         conditions |= Q(status="APPROVED", approval__effective_at__lte=now)
-    if has_budget_permission(actor, project_id, BudgetPermission.VIEW_SCHEDULED):
+    if BudgetPermission.VIEW_SCHEDULED in grants:
         conditions |= Q(status="APPROVED", approval__effective_at__gt=now)
-    if has_budget_permission(actor, project_id, BudgetPermission.VIEW_CANCELLED):
+    if BudgetPermission.VIEW_CANCELLED in grants:
         conditions |= Q(status="CANCELLED")
     return versions.filter(conditions)
 
@@ -166,7 +166,7 @@ def _locked_read(actor, project_id, select, finish=None):
     for attempt in range(2):
         try:
             with _read_transaction(deadline, lock_timeout=True) as cursor:
-                if not any(has_budget_permission(actor, project_id, p) for p in set(PERMISSIONS.values())):
+                if not budget_read_permissions(actor, project_id).intersection(PERMISSIONS.values()):
                     raise Http404
                 cursor.execute("SELECT clock_timestamp()")
                 now = cursor.fetchone()[0]
@@ -178,7 +178,10 @@ def _locked_read(actor, project_id, select, finish=None):
                     cursor.execute("SELECT clock_timestamp()")
                     now = cursor.fetchone()[0]
                 versions = BudgetVersion.objects.filter(scope=scope).select_related("approval", "cancellation")
-                result = select(scope, now, versions)
+                # A writer may have delayed lock acquisition. Read the stored
+                # grants again after the wait and use one snapshot for this selection.
+                grants = budget_read_permissions(actor, project_id)
+                result = select(scope, now, versions, grants)
             if finish is None:
                 return result
             with _read_transaction(deadline):
@@ -275,13 +278,13 @@ def budget_page(actor, project_id, version_id=None, *, mode="current", at=None, 
     if at is not None and (mode == "scheduled" or not isinstance(at, datetime) or timezone.is_naive(at)):
         raise ValidationError("Invalid historical cutoff.")
 
-    def select(scope, now, versions):
+    def select(scope, now, versions, grants):
         if at is not None and at > now:
             raise ValidationError("Historical cutoff must not be in the future.")
         cutoff = at or now
         current = _active_versions(versions, cutoff).last()
         first = _active_versions(versions, cutoff).first()
-        visible = _visible_versions(actor, project_id, versions, now)
+        visible = _visible_versions(grants, versions, now)
         if version_id is not None:
             version = visible.filter(pk=version_id, created_at__lte=cutoff).first()
             if version is None:
@@ -293,12 +296,12 @@ def budget_page(actor, project_id, version_id=None, *, mode="current", at=None, 
                         or (cancellation and cancellation.decision_at <= cutoff)):
                     raise Http404
         elif mode == "scheduled":
-            _authorize(actor, project_id, BudgetPermission.VIEW_SCHEDULED)
+            _authorize(grants, BudgetPermission.VIEW_SCHEDULED)
             version = versions.filter(status="APPROVED", approval__effective_at__gt=now).order_by(
                 "approval__effective_at",
             ).first()
         else:
-            _authorize(actor, project_id, BudgetPermission.VIEW_APPROVED)
+            _authorize(grants, BudgetPermission.VIEW_APPROVED)
             version = current
         if version is None:
             return None, {"version": None, "cutoff": cutoff, "baseline": {}, "items": [], "total": 0}
@@ -314,7 +317,7 @@ def budget_page(actor, project_id, version_id=None, *, mode="current", at=None, 
         payload = {
             "version": status,
             "cutoff": cutoff,
-            "baseline": {key: str(item.pk) for key, item in refs.items() if _can_read(actor, item, now)},
+            "baseline": {key: str(item.pk) for key, item in refs.items() if _can_read(grants, item, now)},
         }
         if version.status in {"DRAFT", "IN_REVIEW"}:
             return None, {**payload, **_line_page(version, page, page_size, work_node_id, cost_element_id)}
@@ -331,9 +334,9 @@ def budget_page(actor, project_id, version_id=None, *, mode="current", at=None, 
 def budget_resources(actor, project_id, version_id, line_id, *, page=1, page_size=50, revision=None):
     _validate_page(page, page_size)
 
-    def select(scope, now, versions):
+    def select(scope, now, versions, grants):
         version = versions.filter(pk=version_id).first()
-        if not _can_read(actor, version, now):
+        if not _can_read(grants, version, now):
             raise Http404
         if revision is not None and revision != version.revision:
             raise BudgetReadConflict
@@ -469,9 +472,9 @@ def compare_budget_versions(actor, project_id, left_id, right_id, *, page=1, pag
     except (TypeError, ValueError):
         raise ValidationError("Two valid version IDs are required.") from None
 
-    def select(scope, now, versions):
-        _authorize(actor, project_id, BudgetPermission.COMPARE)
-        visible = _visible_versions(actor, project_id, versions, now)
+    def select(scope, now, versions, grants):
+        _authorize(grants, BudgetPermission.COMPARE)
+        visible = _visible_versions(grants, versions, now)
         candidates = {version.pk: version for version in visible.filter(pk__in=[left_id, right_id])}
         left, right = candidates.get(left_id), candidates.get(right_id)
         if left is None or right is None:
@@ -499,9 +502,9 @@ def compare_budget_versions(actor, project_id, left_id, right_id, *, page=1, pag
 def budget_audit(actor, project_id, version_id, *, page=1, page_size=50):
     _validate_page(page, page_size)
 
-    def select(scope, now, versions):
-        _authorize(actor, project_id, BudgetPermission.VIEW_AUDIT)
-        visible = _visible_versions(actor, project_id, versions, now)
+    def select(scope, now, versions, grants):
+        _authorize(grants, BudgetPermission.VIEW_AUDIT)
+        visible = _visible_versions(grants, versions, now)
         version = visible.filter(pk=version_id).first()
         if version is None:
             raise Http404
@@ -525,8 +528,8 @@ def budget_audit(actor, project_id, version_id, *, page=1, page_size=50):
 def budget_versions(actor, project_id, *, page=1, page_size=50):
     _validate_page(page, page_size)
 
-    def select(scope, now, versions):
-        rows = _visible_versions(actor, project_id, versions, now).order_by("-number")
+    def select(scope, now, versions, grants):
+        rows = _visible_versions(grants, versions, now).order_by("-number")
         current = _active_versions(versions, now).last()
         result = []
         candidates = list(_slice(rows, page, page_size))

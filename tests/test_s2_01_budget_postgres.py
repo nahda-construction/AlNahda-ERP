@@ -7,6 +7,7 @@ from time import monotonic, sleep
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+from django.core.exceptions import PermissionDenied
 from django.db import DatabaseError, connection, connections, transaction
 from django.test import TestCase, TransactionTestCase
 from psycopg import sql
@@ -22,6 +23,7 @@ from apps.budgets.models import (
     BudgetVersion,
     CostElement,
 )
+from apps.budgets.policies import BudgetPermission
 from apps.budgets.reads import budget_page
 from apps.budgets.services import BudgetCommandError
 
@@ -244,6 +246,26 @@ class BudgetConcurrencyTests(BudgetFixture, TransactionTestCase):
                 self.assertFalse(reader.done())
             page = reader.result(timeout=5)
         self.assertEqual(page["version"]["id"], str(approved["id"]))
+
+    def test_reader_reloads_permissions_after_waiting_for_scope_lock(self):
+        self.approve(self.submit_and_review(self.create_draft([self.direct_line("100.00")])))
+        pids = Queue()
+
+        def read():
+            try:
+                pids.put(self.pid())
+                return budget_page(self.manager, self.project.pk)
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic():
+                BudgetScope.objects.select_for_update().get(project=self.project)
+                reader = pool.submit(read)
+                self.assert_blocked_by(pids.get(timeout=3), self.pid())
+                self.manager.user_permissions.remove(self.permission(BudgetPermission.VIEW_APPROVED))
+            with self.assertRaises(PermissionDenied):
+                reader.result(timeout=5)
 
     def test_writer_waiting_before_deadline_cannot_cancel_after_effective_boundary(self):
         tomorrow = datetime.now(ZoneInfo("Africa/Cairo")).date() + timedelta(days=1)
