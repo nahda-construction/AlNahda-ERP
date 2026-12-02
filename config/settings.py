@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     "apps.access_control.apps.AccessControlConfig",
     "apps.test_transactions.apps.TestTransactionsConfig",
     "apps.inventory.apps.InventoryConfig",
+    "apps.budgets.apps.BudgetsConfig",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
