@@ -8,6 +8,7 @@ from uuid import UUID
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import OperationalError, connection, transaction
 from django.db.models import Q, Sum
+from django.db.models.fields.json import KeyTransform
 from django.http import Http404
 from django.utils import timezone
 
@@ -87,7 +88,7 @@ def _version_row(version, cutoff, visible_refs):
         "policy_version": recorded_approval.policy_version if recorded_approval else None,
         "cloned_from_version_id": _visible_ref(version.cloned_from_version_id, visible_refs),
         "based_on_effective_version_id": _visible_ref(version.based_on_effective_version_id, visible_refs),
-        "reference_policy_version": version.reference_snapshot.get("policy_version"),
+        "reference_policy_version": version.reference_policy_version,
     }
 
 
@@ -177,7 +178,14 @@ def _locked_read(actor, project_id, select, finish=None):
                     scope.refresh_from_db(fields=["original_version"])
                     cursor.execute("SELECT clock_timestamp()")
                     now = cursor.fetchone()[0]
-                versions = BudgetVersion.objects.filter(scope=scope).select_related("approval", "cancellation")
+                # Approval and visibility use version metadata. Fetch the full
+                # snapshot only when serializing detail for the chosen version.
+                versions = (
+                    BudgetVersion.objects.filter(scope=scope)
+                    .select_related("approval", "cancellation")
+                    .defer("reference_snapshot")
+                    .annotate(reference_policy_version=KeyTransform("policy_version", "reference_snapshot"))
+                )
                 # A writer may have delayed lock acquisition. Read the stored
                 # grants again after the wait and use one snapshot for this selection.
                 grants = budget_read_permissions(actor, project_id)

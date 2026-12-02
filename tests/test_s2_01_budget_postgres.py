@@ -98,6 +98,26 @@ class BudgetRuntimeGrantsTests(BudgetFixture, TestCase):
                     self.assert_denied(sql.SQL("DELETE FROM {} WHERE false").format(table))
                     self.assert_denied(sql.SQL("INSERT INTO {} DEFAULT VALUES").format(table))
                     self.assert_denied(sql.SQL("TRUNCATE {}").format(table))
+            self.assert_denied("SELECT public.budget_content_digest(NULL, NULL, NULL, NULL)")
+
+    def test_budget_fingerprint_preserves_postgres_jsonb_bytes(self):
+        line = self.direct_line("10.00")
+        line["estimate"]["source_scope"] = 'أدلة "التقدير" \\سطر'
+        draft = self.create_draft([line])
+        for version in (draft["id"], uuid4()):
+            with self.subTest(version=version):
+                old, new = run_sql("""
+                    WITH input AS (
+                        SELECT %s::uuid AS id, %s::jsonb AS refs, %s::uuid AS basis, 3 AS revision
+                    )
+                    SELECT encode(sha256(convert_to(jsonb_build_object(
+                               'content', public.budget_content(id), 'references', refs,
+                               'basis', basis, 'revision', revision
+                           )::text, 'UTF8')), 'hex'),
+                           public.budget_content_digest(id, refs, basis, revision)
+                    FROM input
+                """, [version, Jsonb({"note": '"content": null\nمرجع'}), uuid4()])[0]
+                self.assertEqual(old, new)
 
     def test_protected_path_rejects_wrong_claimed_cost_even_within_ceiling(self):
         draft = self.create_draft([self.direct_line("10.00")])
