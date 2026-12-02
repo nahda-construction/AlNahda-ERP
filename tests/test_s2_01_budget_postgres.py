@@ -99,6 +99,7 @@ class BudgetRuntimeGrantsTests(BudgetFixture, TestCase):
                     self.assert_denied(sql.SQL("INSERT INTO {} DEFAULT VALUES").format(table))
                     self.assert_denied(sql.SQL("TRUNCATE {}").format(table))
             self.assert_denied("SELECT public.budget_content_digest(NULL, NULL, NULL, NULL)")
+            self.assert_denied("SELECT * FROM public.budget_content_rows(NULL)")
 
     def test_budget_fingerprint_preserves_postgres_jsonb_bytes(self):
         line = self.direct_line("10.00")
