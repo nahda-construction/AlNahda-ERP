@@ -6,6 +6,8 @@
 
 رأس [#25](https://github.com/nahda-construction/AlNahda-ERP/pull/25) `c0694c1b4349d8d2927a0a42bbd7d550d3c65138` مختلف؛ [CI](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/46859571267) و[مراجعة Codex للرأس](https://github.com/nahda-construction/AlNahda-ERP/pull/25#issuecomment-7342317133) عليه لا يعوّضان الميدان. لا يُنقل قبول أو إخفاق زمني بين رأسين دون بيان الأثر وإثباته. يبقى A09 وأدلة القبول الميداني والاستعادة مفتوحة وفق [الموانع](open_blockers.md).
 
+**S1‑15/A08:** نطاق البديل B التوثيقي مغلق على دمج #23 وفق [محضر الإغلاق](https://github.com/nahda-construction/AlNahda-ERP/pull/23#issuecomment-7248851039) و[CI بعد الدمج](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/46211196681). A01–A07 معتمدة بحدود الأدلة المعلنة؛ لا إثبات للعزل التاريخي الكامل ولا إغلاق لـA09.
+
 ## أدلة تاريخية حسب البطاقة
 
 | البطاقة | الدليل والنتيجة |
