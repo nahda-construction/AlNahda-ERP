@@ -287,17 +287,23 @@ DECLARE
     evidence text := btrim(header->>'evidence_reference');
     recognition text := btrim(header->>'recognition_reason');
     version text := btrim(header->>'rule_version');
-    document_day date := (header->>'document_date')::date;
-    entry_day date := (header->>'entry_date')::date;
-    service_day date := (header->>'service_date')::date;
-    acceptance_day date := (header->>'accepted_on')::date;
+    document_day date;
+    entry_day date;
+    service_day date;
+    acceptance_day date;
     next_revision uuid := gen_random_uuid();
     next_number integer;
 BEGIN
     PERFORM public.acc_authorize_preposting(actor_id, target_company, target_project, 'acc_prepare', 'OPERATOR');
     IF expected_revision IS NULL OR expected_revision < 0
        OR target_journal IS NULL OR jsonb_typeof(header) IS DISTINCT FROM 'object'
-       OR document_day IS NULL OR entry_day IS NULL OR service_day IS NULL OR acceptance_day IS NULL
+       OR EXISTS (
+           SELECT 1
+           FROM unnest(ARRAY[
+               header->>'document_date', header->>'entry_date', header->>'service_date', header->>'accepted_on'
+           ]) AS day_input(civil_date)
+           WHERE civil_date IS NULL OR civil_date !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+       )
        OR coalesce(length(btrim(voucher)), 0) NOT BETWEEN 1 AND 160
        OR coalesce(length(payable), 0) NOT BETWEEN 1 AND 160
        OR coalesce(length(evidence), 0) NOT BETWEEN 1 AND 160
@@ -307,6 +313,10 @@ BEGIN
     THEN
         RAISE EXCEPTION 'Incomplete accounting sample draft' USING ERRCODE = '22023';
     END IF;
+    document_day := (header->>'document_date')::date;
+    entry_day := (header->>'entry_date')::date;
+    service_day := (header->>'service_date')::date;
+    acceptance_day := (header->>'accepted_on')::date;
     IF jsonb_array_length(lines) NOT BETWEEN 1 AND 1000 THEN
         RAISE EXCEPTION 'Draft exceeds line capacity' USING ERRCODE = '22023';
     END IF;

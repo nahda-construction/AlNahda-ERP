@@ -1,10 +1,13 @@
 """Acceptance of the independently runnable, synthetic accounting draft slice."""
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from queue import Queue
 from threading import Barrier
+from time import monotonic, sleep
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
@@ -19,6 +22,7 @@ from django.test import Client, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 from psycopg import sql
+from psycopg.types.json import Jsonb
 
 from apps.access_control.models import ProjectAccess
 from apps.access_control.policies import EMPLOYEE_GROUP
@@ -61,16 +65,20 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
         user = get_user_model().objects.create_user(username=name)
         employee_group, _ = Group.objects.get_or_create(name=EMPLOYEE_GROUP)
         user.groups.add(employee_group)
-        content_type = ContentType.objects.get_for_model(ProjectAccess)
-        user.user_permissions.add(*(
-            Permission.objects.get(content_type=content_type, codename=codename)
-            for codename in ("acc_view", *codenames)
-        ))
+        user.user_permissions.add(*(self.permission(codename) for codename in ("acc_view", *codenames)))
         ProjectAccess.objects.create(
             user=user, project=project or self.project, role=role,
             granted_by=user, granted_at=timezone.now(),
         )
         return user
+
+    @staticmethod
+    def permission(codename):
+        content_type = ContentType.objects.get_for_model(ProjectAccess)
+        # TransactionTestCase flushes permission rows inserted by data migrations.
+        return Permission.objects.get_or_create(
+            content_type=content_type, codename=codename, defaults={"name": codename},
+        )[0]
 
     def account(self, code, name, kind, nature, *, parent=None, posting=True, control_kind="", active=True):
         return models.Account.objects.create(
@@ -151,11 +159,14 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
 
     def test_ver01_blocks_aggregating_and_disabled_accounts_and_keeps_historical_name(self):
         grouped = self.account("T-500", "Cost group", "EXPENSE", "DEBIT", posting=False)
-        disabled = self.account("T-599", "Inactive cost", "EXPENSE", "DEBIT", active=False)
-        for account in (grouped, disabled):
-            lines = self.lines()
-            lines[0]["account_id"] = str(account.pk)
-            self.assert_no_draft(lines=lines)
+        lines = self.lines()
+        lines[0]["account_id"] = str(grouped.pk)
+        self.assert_no_draft(lines=lines)
+        for field in ("active", "posting"):
+            with self.subTest(account_flag=field):
+                models.Account.objects.filter(pk=self.direct.pk).update(**{field: False})
+                self.assert_no_draft()
+                models.Account.objects.filter(pk=self.direct.pk).update(**{field: True})
         draft = self.submit(self.prepare())
         reviewed = self.review(draft)
         self.assertEqual(reviewed.status, "APPROVED")
@@ -196,12 +207,37 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
             services.prepare(self.outside, **self.parameters())
 
     def test_ver02_internal_arabic_view_respects_csrf_project_scope_and_no_publication(self):
-        draft = self.prepare()
-        details = reverse("accounting:detail", args=[draft.pk])
-        action = reverse("accounting:action", args=[draft.pk])
         operator = Client(enforce_csrf_checks=True)
         operator.force_login(self.preparer)
-        self.assertContains(operator.get(details, HTTP_HOST="localhost"), 'lang="ar" dir="rtl"')
+        create = reverse("accounting:new")
+        self.assertContains(operator.get(create, HTTP_HOST="localhost"), "رقم السند الاصطناعي")
+        csrf = operator.cookies["csrftoken"].value
+        values = self.parameters()
+        arguments = {
+            key: values[key].isoformat() if type(values[key]) is date else str(values[key])
+            for key in (
+                "voucher_reference", "document_date", "entry_date", "service_date", "accepted_on",
+                "evidence_reference", "recognition_reason", "rule_version", "payable_reference",
+            )
+        }
+        arguments.update(project=str(self.project.pk), supplier=str(self.vendor.pk))
+        line_fields = {
+            f"lines-{index}-{key.removesuffix('_id')}": value
+            for index, line in enumerate(self.lines()) for key, value in line.items()
+        }
+        line_fields.update({"lines-TOTAL_FORMS": "2", "lines-INITIAL_FORMS": "0",
+                            "lines-MIN_NUM_FORMS": "0", "lines-MAX_NUM_FORMS": "1000"})
+        arguments["line_data"] = json.dumps(line_fields)
+        created = operator.post(create, arguments, HTTP_HOST="localhost", HTTP_X_CSRFTOKEN=csrf)
+        self.assertEqual(created.status_code, 302)
+        draft = models.JournalDraft.objects.get(voucher_reference=values["voucher_reference"])
+        details = reverse("accounting:detail", args=[draft.pk])
+        action = reverse("accounting:action", args=[draft.pk])
+        self.assertEqual(created.url, details)
+        rendered = operator.get(details, HTTP_HOST="localhost")
+        self.assertContains(rendered, 'lang="ar" dir="rtl"')
+        self.assertContains(rendered, "Direct service")
+        self.assertContains(rendered, self.center.code)
         self.assertEqual(operator.get(details, HTTP_HOST="owner.localhost").status_code, 404)
         data = {"operation": "SUBMIT", "expected_revision": draft.revision}
         self.assertEqual(operator.post(action, data, HTTP_HOST="localhost").status_code, 403)
@@ -248,9 +284,7 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
             with self.subTest(center=center.kind):
                 with self.assertRaises(TEST_REFUSALS):
                     self.prepare(project_id=None, lines=lines)
-                permission = Permission.objects.get(
-                    content_type=ContentType.objects.get_for_model(ProjectAccess), codename="acc_company",
-                )
+                permission = self.permission("acc_company")
                 self.preparer.user_permissions.add(permission)
                 try:
                     draft = self.submit(self.prepare(project_id=None, lines=lines))
@@ -315,9 +349,7 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
         )
 
     def test_ver03_self_approval_denied_despite_explicit_approval_membership(self):
-        self.preparer.user_permissions.add(Permission.objects.get(
-            content_type=ContentType.objects.get_for_model(ProjectAccess), codename="acc_review",
-        ))
+        self.preparer.user_permissions.add(self.permission("acc_review"))
         ProjectAccess.objects.create(
             user=self.preparer, project=self.project, role="MANAGER",
             granted_by=self.preparer, granted_at=timezone.now(),
@@ -338,9 +370,7 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
         self.assertEqual(submitted.status, "SUBMITTED")
 
     def test_ver03_immediately_revoked_direct_group_and_account_access_are_denied(self):
-        permission = Permission.objects.get(
-            content_type=ContentType.objects.get_for_model(ProjectAccess), codename="acc_review",
-        )
+        permission = self.permission("acc_review")
         direct = self.submit(self.prepare())
         self.approver.user_permissions.remove(permission)
         with self.assertRaises(TEST_REFUSALS):
@@ -363,6 +393,45 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
 
         direct.refresh_from_db()
         self.assertEqual(direct.status, "SUBMITTED")
+
+    def test_ver03_direct_permission_revoked_during_window_wait_blocks_preposting_approval(self):
+        submitted = self.submit(self.prepare())
+        review_permission = self.permission("acc_review")
+        backends = Queue()
+
+        def approve():
+            connections.close_all()
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_backend_pid()")
+                    backends.put(cursor.fetchone()[0])
+                return self.review(submitted)
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic(), connection.cursor() as cursor:
+                models.AnalysisWindow.objects.select_for_update().get(pk=self.window.pk)
+                cursor.execute("SELECT pg_backend_pid()")
+                holding = cursor.fetchone()[0]
+                review = pool.submit(approve)
+                waiting = backends.get(timeout=10)
+                self.assertNotEqual(waiting, holding)
+                deadline = monotonic() + 10
+                while True:
+                    cursor.execute("SELECT %s = ANY(pg_blocking_pids(%s))", [holding, waiting])
+                    if cursor.fetchone()[0]:
+                        break
+                    if review.done() or monotonic() >= deadline:
+                        self.fail("The distinct reviewer connection did not wait on the window held by this test.")
+                    sleep(0.02)
+                self.approver.user_permissions.remove(review_permission)
+            with self.assertRaises(PermissionDenied):
+                review.result(timeout=15)
+
+        submitted.refresh_from_db()
+        self.assertEqual(submitted.status, "SUBMITTED")
+        self.assertFalse(models.JournalAudit.objects.filter(journal=submitted, event="APPROVED").exists())
 
     def test_ver04_audit_failure_rolls_back_approval_and_draft_bundle(self):
         submitted = self.submit(self.prepare())
@@ -401,8 +470,33 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
         lines[1]["amount"] = "999.99"
         self.assert_no_draft(lines=lines)
 
+    def test_db05_preposting_cairo_civil_window_includes_start_excludes_end_and_rejects_overlap(self):
+        first_day = self.review(self.submit(self.prepare(entry_date=DAY)))
+        self.assertEqual(first_day.status, "APPROVED")
+        self.assertEqual(list(first_day.audit_events.values_list("event", flat=True)).count("APPROVED"), 1)
+        for entry_date in (date(2026, 12, 1), date(2026, 12, 3)):
+            with self.subTest(entry_date=entry_date):
+                candidate = self.prepare(
+                    document_date=entry_date, service_date=entry_date,
+                    accepted_on=entry_date, entry_date=entry_date,
+                )
+                with self.assertRaises(TEST_REFUSALS):
+                    self.submit(candidate)
+                candidate.refresh_from_db()
+                self.assertEqual(candidate.status, "DRAFT")
+
+        models.AnalysisWindow.objects.create(
+            company=self.company, starts_on=date(2026, 12, 1), ends_on=date(2026, 12, 4),
+        )
+        overlap = self.prepare(entry_date=DAY)
+        with self.assertRaises(TEST_REFUSALS):
+            self.submit(overlap)
+        overlap.refresh_from_db()
+        self.assertEqual(overlap.status, "DRAFT")
+        self.assertFalse(models.JournalDraft.objects.filter(status="POSTED").exists())
+
     def test_db05_rejects_subcent_and_bounds_both_sides_exactly(self):
-        for bad in ("0", "0.001", "1000000000000.01"):
+        for bad in ("0", "0.001", "1000000000000.01", "NaN", "Infinity"):
             with self.subTest(amount=bad):
                 self.assert_no_draft(lines=self.lines(bad))
         minimum = self.submit(self.prepare(lines=self.lines("0.01")))
@@ -487,16 +581,54 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
             effective, owner = cursor.fetchone()
             self.assertEqual(effective, role_name)
             self.assertNotEqual(effective, owner)
-            for model in (
+            mapped = (
                 models.Account, models.CostCenter, models.JournalDraft, models.JournalRevision,
                 models.JournalLine, models.JournalAudit, models.SupplierEnrollment, models.AnalysisWindow,
-            ):
-                relation = sql.Identifier("public", model._meta.db_table)
-                for template in ("INSERT INTO {} DEFAULT VALUES", "UPDATE {} SET id = id", "DELETE FROM {}"):
-                    with self.subTest(model=model.__name__, statement=template):
+            )
+            tables = {model._meta.db_table: "id" for model in mapped}
+            tables["accounting_directory_guard"] = "company_id"
+            for table_name, stable_key in tables.items():
+                relation = sql.Identifier("public", table_name)
+                key = sql.Identifier(stable_key)
+                statements = (
+                    sql.SQL("INSERT INTO {} DEFAULT VALUES").format(relation),
+                    sql.SQL("UPDATE {} SET {} = {}").format(relation, key, key),
+                    sql.SQL("DELETE FROM {}").format(relation),
+                )
+                for statement in statements:
+                    with self.subTest(table=table_name, statement=statement):
                         with self.assertRaises(DatabaseError) as denied, transaction.atomic():
-                            cursor.execute(sql.SQL(template).format(relation))
+                            cursor.execute(statement)
                         self.assertEqual(denied.exception.__cause__.sqlstate, "42501")
+            for setup_table in (models.AnalysisWindow._meta.db_table, "accounting_directory_guard"):
+                relation = sql.Identifier("public", setup_table)
+                with self.subTest(setup_table=setup_table):
+                    with self.assertRaises(DatabaseError) as denied, transaction.atomic():
+                        cursor.execute(sql.SQL("SELECT * FROM {} LIMIT 1").format(relation))
+                    self.assertEqual(denied.exception.__cause__.sqlstate, "42501")
+            with self.assertRaises(DatabaseError) as denied, transaction.atomic():
+                cursor.execute(
+                    "SELECT public.acc_prepare(%s, %s, %s, %s, 0, 'ACC-OTHER-PROJECT', '{}'::jsonb, '[]'::jsonb)",
+                    [uuid4(), self.company.pk, self.project.pk, self.outside.pk],
+                )
+            self.assertEqual(denied.exception.__cause__.sqlstate, "42501")
+            values = self.parameters()
+            header = {
+                key: str(values[key])
+                for key in (
+                    "document_date", "entry_date", "service_date", "accepted_on", "evidence_reference",
+                    "recognition_reason", "rule_version", "supplier_id", "payable_reference",
+                )
+            }
+            bad_voucher = "ACC-UNREPRESENTABLE-DATE"
+            with self.assertRaises(DatabaseError) as unsupported, transaction.atomic():
+                cursor.execute(
+                    "SELECT public.acc_prepare(%s, %s, %s, %s, 0, %s, %s, %s)",
+                    [uuid4(), self.company.pk, self.project.pk, self.preparer.pk, bad_voucher,
+                     Jsonb(header | {"document_date": "infinity"}), Jsonb(self.lines())],
+                )
+            self.assertEqual(unsupported.exception.__cause__.sqlstate, "22023")
+            self.assertFalse(models.JournalDraft.objects.filter(voucher_reference=bad_voucher).exists())
             prepared = self.prepare()
             self.assertEqual(prepared.status, "DRAFT")
             self.assertEqual(self.submit(prepared).status, "SUBMITTED")

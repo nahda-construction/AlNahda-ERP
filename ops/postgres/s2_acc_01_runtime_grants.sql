@@ -8,6 +8,7 @@ DECLARE
     runtime_name text := current_setting('erp.runtime_role');
     runtime_role pg_roles%ROWTYPE;
     relation regclass;
+    table_readable boolean;
     signature regprocedure;
     allowed boolean;
     privilege text;
@@ -22,14 +23,22 @@ BEGIN
         RAISE EXCEPTION 'The ERP runtime role must be an independent, restricted login';
     END IF;
 
-    FOREACH relation IN ARRAY ARRAY[
-        'public.accounting_account'::regclass, 'public.accounting_costcenter'::regclass,
-        'public.accounting_analysiswindow'::regclass, 'public.accounting_supplierenrollment'::regclass,
-        'public.accounting_journaldraft'::regclass, 'public.accounting_journalrevision'::regclass,
-        'public.accounting_journalline'::regclass, 'public.accounting_journalaudit'::regclass
-    ] LOOP
+    FOR relation, table_readable IN SELECT * FROM (VALUES
+        ('public.accounting_account'::regclass, true),
+        ('public.accounting_costcenter'::regclass, true),
+        ('public.accounting_supplierenrollment'::regclass, true),
+        ('public.accounting_journaldraft'::regclass, true),
+        ('public.accounting_journalrevision'::regclass, true),
+        ('public.accounting_journalline'::regclass, true),
+        ('public.accounting_journalaudit'::regclass, true),
+        ('public.accounting_analysiswindow'::regclass, false),
+        ('public.accounting_directory_guard'::regclass, false)
+    ) AS rules(relation, table_readable)
+    LOOP
         EXECUTE format('REVOKE ALL ON TABLE %s FROM %I', relation, runtime_name);
-        EXECUTE format('GRANT SELECT ON TABLE %s TO %I', relation, runtime_name);
+        IF table_readable THEN
+            EXECUTE format('GRANT SELECT ON TABLE %s TO %I', relation, runtime_name);
+        END IF;
         FOREACH privilege IN ARRAY ARRAY['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN']
         LOOP
             IF has_table_privilege(runtime_name, relation, privilege) OR (
@@ -39,8 +48,10 @@ BEGIN
                 RAISE EXCEPTION 'Unexpected effective % on %', privilege, relation;
             END IF;
         END LOOP;
-        IF has_table_privilege(runtime_name, relation, 'SELECT WITH GRANT OPTION') THEN
-            RAISE EXCEPTION 'Runtime may not grant read access to %', relation;
+        IF has_any_column_privilege(runtime_name, relation, 'SELECT') <> table_readable
+           OR has_any_column_privilege(runtime_name, relation, 'SELECT WITH GRANT OPTION')
+        THEN
+            RAISE EXCEPTION 'Unexpected effective SELECT on %', relation;
         END IF;
     END LOOP;
 
