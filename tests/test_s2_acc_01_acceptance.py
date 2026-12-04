@@ -25,7 +25,7 @@ from psycopg import sql
 from psycopg.types.json import Jsonb
 
 from apps.access_control.models import ProjectAccess
-from apps.access_control.policies import EMPLOYEE_GROUP
+from apps.access_control.policies import Action, EMPLOYEE_GROUP, can_access_accounting_scope
 from apps.access_control.services import revoke_project_access
 from apps.accounting import models, services
 from apps.projects.models import Party, Project, WorkNode
@@ -349,6 +349,62 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
             [Decimal("1000.01"), Decimal("1000.01")],
         )
 
+    def test_db04_two_person_combined_and_three_role_post_stay_closed_before_shared_anchor(self):
+        manager = self.employee("acc-dual-manager", "MANAGER", "acc_review", "acc_post")
+        self.preparer.user_permissions.add(self.permission("acc_review"), self.permission("acc_post"))
+        ProjectAccess.objects.create(
+            user=self.preparer, project=self.project, role="MANAGER",
+            granted_by=self.preparer, granted_at=timezone.now(),
+        )
+        target = self.submit(self.prepare())
+        initial_audit = set(target.audit_events.values_list("pk", flat=True))
+        url = reverse("accounting:action", args=[target.pk])
+        for actor, can_review, can_post in (
+            (manager, True, True),
+            (self.approver, True, False),
+            (self.publisher, False, True),
+            (self.preparer, True, True),
+        ):
+            with self.subTest(actor=actor.username):
+                self.assertEqual(can_access_accounting_scope(actor, Action.ACC_REVIEW, self.project.pk), can_review)
+                self.assertEqual(can_access_accounting_scope(actor, Action.ACC_POST, self.project.pk), can_post)
+                client = Client()
+                client.force_login(actor)
+                blocked = client.post(
+                    url, {"operation": "APPROVE_AND_POST", "expected_revision": target.revision},
+                    HTTP_HOST="localhost",
+                )
+                self.assertEqual(blocked.status_code, 404)
+                target.refresh_from_db()
+                self.assertEqual(target.status, "SUBMITTED")
+                self.assertIsNone(target.approved_by_id)
+                self.assertEqual(target.approved_fingerprint, "")
+                self.assertEqual(set(target.audit_events.values_list("pk", flat=True)), initial_audit)
+
+        with self.assertRaises(PermissionDenied):
+            self.review(target, actor=self.preparer)
+        reviewed_by_manager = self.review(target, actor=manager)
+        self.assertEqual(self.committed_approval_evidence(reviewed_by_manager)[4], manager.pk)
+        self.assertEqual(
+            set(reviewed_by_manager.audit_events.values_list("actor_id", flat=True)),
+            {self.preparer.pk, manager.pk},
+        )
+
+        separate = self.submit(self.prepare())
+        with self.assertRaises(PermissionDenied):
+            self.review(separate, actor=self.publisher)
+        split_review = self.review(separate, actor=self.approver)
+        snapshot = self.committed_approval_evidence(split_review)
+        publisher = Client()
+        publisher.force_login(self.publisher)
+        denied_post = publisher.post(
+            reverse("accounting:action", args=[separate.pk]),
+            {"operation": "POST", "expected_revision": separate.revision}, HTTP_HOST="localhost",
+        )
+        self.assertEqual(denied_post.status_code, 404)
+        self.assertEqual(self.committed_approval_evidence(split_review), snapshot)
+        self.assertFalse(models.JournalDraft.objects.filter(status="POSTED").exists())
+
     def test_ver03_self_approval_denied_despite_explicit_approval_membership(self):
         self.preparer.user_permissions.add(self.permission("acc_review"))
         ProjectAccess.objects.create(
@@ -423,6 +479,7 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
         audit = journal.audit_events.get(event="APPROVED", revision=revision)
         self.assertEqual(journal.approved_by_id, audit.actor_id)
         self.assertTrue(timezone.is_aware(audit.occurred_at))
+        self.assertTrue(audit.approval_witnessed)
         self.assertEqual(journal.approved_fingerprint, revision.fingerprint)
         self.assertEqual(len(revision.fingerprint), 64)
         return revision.pk, revision.number, revision.fingerprint, audit.pk, audit.actor_id, audit.occurred_at, audit.reason
@@ -823,7 +880,7 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
             self.assertEqual(self.submit(prepared).status, "SUBMITTED")
             cursor.execute("""
                 SELECT count(*) FROM pg_proc
-                WHERE pronamespace = 'public'::regnamespace AND proname IN ('acc_post', 'acc_prepare_reversal')
+                WHERE pronamespace = 'public'::regnamespace AND proname IN ('acc_post', 'acc_approve_and_post', 'acc_prepare_reversal')
                 AND has_function_privilege(current_user, pg_proc.oid, 'EXECUTE')
             """)
             self.assertEqual(cursor.fetchone()[0], 0)

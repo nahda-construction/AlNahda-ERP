@@ -169,9 +169,14 @@ class JournalAudit(models.Model):
     event = models.CharField(max_length=12)
     reason = models.CharField(max_length=500, blank=True, default="")
     occurred_at = models.DateTimeField()
+    approval_witnessed = models.BooleanField(default=False, db_default=False, editable=False)
 
     class Meta:
         constraints = [
+            models.CheckConstraint(
+                condition=Q(approval_witnessed=False) | Q(event="APPROVED"),
+                name="acc_witnessed_only_for_approval",
+            ),
             models.UniqueConstraint(
                 fields=("revision",), condition=Q(event="APPROVED"), name="acc_one_approval_per_revision",
             ),

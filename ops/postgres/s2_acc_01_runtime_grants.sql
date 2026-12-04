@@ -65,6 +65,7 @@ BEGIN
         ('public.acc_has_permission(integer,text)'::regprocedure, false),
         ('public.acc_lock_review_permission(integer,text)'::regprocedure, false),
         ('public.acc_capture_approval_evidence()'::regprocedure, false),
+        ('public.acc_mark_approval_witnessed()'::regprocedure, false),
         ('public.acc_authorize_preposting(integer,uuid,uuid,text,text)'::regprocedure, false),
         ('public.acc_sample_amount(text)'::regprocedure, false),
         ('public.acc_require_supplier(uuid,uuid)'::regprocedure, false),
