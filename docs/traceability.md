@@ -1,5 +1,7 @@
 # التتبع — مرجع حي
 
+**خريطة الاستئناف للمسارات الحالية:** [حالة المشروع](project_state.md) ← [اعتماد/إذن](decisions_ledger.md) ← [القبول والدليل](acceptance_tests.md) ← [الموانع](open_blockers.md). S2‑01 تُراجع على [بطاقة الميزانية عند G3](https://github.com/nahda-construction/AlNahda-ERP/blob/133c398356cf5b1458f88c7cdbccb23168d2456a/docs/reference/s2-01-budget-versioning.md) و[#25](https://github.com/nahda-construction/AlNahda-ERP/pull/25)؛ مصدر التكلفة في مسودة [#24](https://github.com/nahda-construction/AlNahda-ERP/pull/24)؛ الواجهات من [G2 2A](reference/source/ERP-02_G2_2A_AR.md) و[SRS](reference/handover-v1.6/master_srs.md). لا تغيير لمعرفات التتبع أو شروطها.
+
 ## مستوى المتطلبات والقرارات
 
 [Master SRS v0.7](reference/handover-v1.6/master_srs.md) ← [سجل القرارات الوظيفية §3](reference/handover-v1.6/decisions_ledger.md) ← [مصفوفة RTM الأصلية في مواصفة القبول](reference/handover-v1.6/acceptance_tests.md). تغطي المصفوفة 241 معرف SRS متميزاً؛ يحتفظ كل صف بمرجع التصميم ومعيار الاختبار وحالة الترشيح. لا يُكرر الجدول هنا. القرارات اللاحقة (COST-001 وARCH وDEC وACC وINV وCTR وDM وBPM وغيرها) مرجعها السجل الوظيفي والقرارات التشغيلية الأحدث. لا يعني التغطية المعرفية تحقق القبول.

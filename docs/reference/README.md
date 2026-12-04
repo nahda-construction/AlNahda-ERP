@@ -1,4 +1,78 @@
-# فهرس المرجعية — 27 نوفمبر 2026
+# فهرس المرجعية وحالة الوثائق
+
+هذا الفهرس سجل التصنيف. للحالة النشطة استخدم [نقطة الاستئناف](00-READ-FIRST.md). **الاستبعاد لا يعني الإزالة:** تُخرج لقطة حالة Handover، وآثار المراجعات، وسجلات القبول القديمة من مسار القراءة الأول؛ تظل محفوظة ويُستشهد بها. لا نشر لفهرس مكرر، ولا حذف مقترح في الطلب. ملف `s1-12-lan-staging-draft.md` يبقى لأن محتواه يتضمن بطاقة معتمدة في النطاق الآلي، رغم الاسم. تجربة واجهات منفصلة خارج المرجعية الحالية.
+
+## جرد الوثائق وحالتها
+
+| المسار | الحالة والغرض |
+| --- | --- |
+| [AGENTS.md](../../AGENTS.md) | حاكم؛ لا تغيير |
+| [README.md](../../README.md) | حي؛ نقطة دخول/سجل محدّث في الدفعة |
+| [docs/acceptance_tests.md](../acceptance_tests.md) | حي؛ نقطة دخول/سجل محدّث في الدفعة |
+| [docs/decisions_ledger.md](../decisions_ledger.md) | حي؛ نقطة دخول/سجل محدّث في الدفعة |
+| [docs/open_blockers.md](../open_blockers.md) | حي؛ نقطة دخول/سجل محدّث في الدفعة |
+| [docs/project_state.md](../project_state.md) | حي؛ نقطة دخول/سجل محدّث في الدفعة |
+| [docs/reference/00-READ-FIRST.md](00-READ-FIRST.md) | حي؛ نقطة دخول/سجل محدّث في الدفعة |
+| [docs/reference/README.md](README.md) | حي؛ نقطة دخول/سجل محدّث في الدفعة |
+| [docs/reference/acceptance-trace-s1-01-06.md](acceptance-trace-s1-01-06.md) | تتبع مرتبط بنطاقه؛ يحفظ |
+| [docs/reference/acceptance-trace-s1-07-11.md](acceptance-trace-s1-07-11.md) | تتبع مرتبط بنطاقه؛ يحفظ |
+| [docs/reference/acceptance-trace-s1-12-16.md](acceptance-trace-s1-12-16.md) | تتبع مرتبط بنطاقه؛ يحفظ |
+| [docs/reference/batch-acceptance-pr17.md](batch-acceptance-pr17.md) | أثر مراجعة تاريخي؛ لا تعليمات حالية |
+| [docs/reference/handover-v1.6/README.md](handover-v1.6/README.md) | أصل ثابت؛ الحجية على مستوى الصف؛ الحالة القديمة ليست نقطة استئناف |
+| [docs/reference/handover-v1.6/acceptance_tests.md](handover-v1.6/acceptance_tests.md) | أصل ثابت؛ الحجية على مستوى الصف؛ الحالة القديمة ليست نقطة استئناف |
+| [docs/reference/handover-v1.6/business_rules_and_posting.md](handover-v1.6/business_rules_and_posting.md) | أصل ثابت؛ الحجية على مستوى الصف؛ الحالة القديمة ليست نقطة استئناف |
+| [docs/reference/handover-v1.6/data_model_schema.md](handover-v1.6/data_model_schema.md) | أصل ثابت؛ الحجية على مستوى الصف؛ الحالة القديمة ليست نقطة استئناف |
+| [docs/reference/handover-v1.6/decisions_ledger.md](handover-v1.6/decisions_ledger.md) | أصل ثابت؛ الحجية على مستوى الصف؛ الحالة القديمة ليست نقطة استئناف |
+| [docs/reference/handover-v1.6/domain_glossary.md](handover-v1.6/domain_glossary.md) | أصل ثابت؛ الحجية على مستوى الصف؛ الحالة القديمة ليست نقطة استئناف |
+| [docs/reference/handover-v1.6/master_srs.md](handover-v1.6/master_srs.md) | أصل ثابت؛ الحجية على مستوى الصف؛ الحالة القديمة ليست نقطة استئناف |
+| [docs/reference/handover-v1.6/open_blockers.md](handover-v1.6/open_blockers.md) | أصل ثابت؛ الحجية على مستوى الصف؛ الحالة القديمة ليست نقطة استئناف |
+| [docs/reference/handover-v1.6/project_state.md](handover-v1.6/project_state.md) | أصل ثابت؛ الحجية على مستوى الصف؛ الحالة القديمة ليست نقطة استئناف |
+| [docs/reference/handover-v1.6/workflows_and_security.md](handover-v1.6/workflows_and_security.md) | أصل ثابت؛ الحجية على مستوى الصف؛ الحالة القديمة ليست نقطة استئناف |
+| [docs/reference/handover-verification.md](handover-verification.md) | أثر مراجعة تاريخي؛ لا تعليمات حالية |
+| [docs/reference/review-disposition-pr17.md](review-disposition-pr17.md) | أثر مراجعة تاريخي؛ لا تعليمات حالية |
+| [docs/reference/s1-12-execution-plan.md](s1-12-execution-plan.md) | بطاقة أو إجراء بحسب نطاقه؛ الميدان لا يُستنتج منه |
+| [docs/reference/s1-12-lan-staging-draft.md](s1-12-lan-staging-draft.md) | بطاقة أو إجراء بحسب نطاقه؛ الميدان لا يُستنتج منه |
+| [docs/reference/s1-12-operations.md](s1-12-operations.md) | بطاقة أو إجراء بحسب نطاقه؛ الميدان لا يُستنتج منه |
+| [docs/reference/s1-13-backup-restore-card.md](s1-13-backup-restore-card.md) | بطاقة أو إجراء بحسب نطاقه؛ الميدان لا يُستنتج منه |
+| [docs/reference/s1-13-operations.md](s1-13-operations.md) | بطاقة أو إجراء بحسب نطاقه؛ الميدان لا يُستنتج منه |
+| [docs/reference/s1-14-office-host-assessment.md](s1-14-office-host-assessment.md) | بطاقة أو إجراء بحسب نطاقه؛ الميدان لا يُستنتج منه |
+| [docs/reference/s1-14-office-host-test-procedure.md](s1-14-office-host-test-procedure.md) | بطاقة أو إجراء بحسب نطاقه؛ الميدان لا يُستنتج منه |
+| [docs/reference/s1-15-acceptance-consolidation.md](s1-15-acceptance-consolidation.md) | بطاقة أو إجراء بحسب نطاقه؛ الميدان لا يُستنتج منه |
+| [docs/reference/s1-16-arabic-excel-sample.md](s1-16-arabic-excel-sample.md) | تصميم عمل مدمج؛ الدليل في #22 |
+| [docs/reference/semantic-acceptance-59.md](semantic-acceptance-59.md) | أثر مراجعة تاريخي؛ لا تعليمات حالية |
+| [docs/reference/semantic-evidence-followup.md](semantic-evidence-followup.md) | أثر مراجعة تاريخي؛ لا تعليمات حالية |
+| [docs/reference/semantic-review.md](semantic-review.md) | أثر مراجعة تاريخي؛ لا تعليمات حالية |
+| [docs/reference/source/ERP-02_FIN_10_Policies_AR.md](source/ERP-02_FIN_10_Policies_AR.md) | مرجع تصميم/اعتماد بإصداره؛ لا يعكس حالة التنفيذ الحالية |
+| [docs/reference/source/ERP-02_G2_2A_AR.md](source/ERP-02_G2_2A_AR.md) | مرجع تصميم/اعتماد بإصداره؛ لا يعكس حالة التنفيذ الحالية |
+| [docs/reference/source/ERP-02_G2_2B_AR.md](source/ERP-02_G2_2B_AR.md) | مرجع تصميم/اعتماد بإصداره؛ لا يعكس حالة التنفيذ الحالية |
+| [docs/reference/source/ERP-02_G2_Closure_AR.md](source/ERP-02_G2_Closure_AR.md) | مرجع تصميم/اعتماد بإصداره؛ لا يعكس حالة التنفيذ الحالية |
+| [docs/reference/source/ERP-02_G3_S1-01_Approval_AR.md](source/ERP-02_G3_S1-01_Approval_AR.md) | مرجع تصميم/اعتماد بإصداره؛ لا يعكس حالة التنفيذ الحالية |
+| [docs/reference/source/ERP-02_G3_S1-03_Closure_AR.md](source/ERP-02_G3_S1-03_Closure_AR.md) | مرجع تصميم/اعتماد بإصداره؛ لا يعكس حالة التنفيذ الحالية |
+| [docs/reference/source/ERP-02_G3_S1-04_Closure_AR.md](source/ERP-02_G3_S1-04_Closure_AR.md) | مرجع تصميم/اعتماد بإصداره؛ لا يعكس حالة التنفيذ الحالية |
+| [docs/reference/source/ERP-02_G3_Sprint_1_Design_AR.md](source/ERP-02_G3_Sprint_1_Design_AR.md) | مرجع تصميم/اعتماد بإصداره؛ لا يعكس حالة التنفيذ الحالية |
+| [docs/reference/source/ERP-02_S1-01_Task_Card_AR_v1.md](source/ERP-02_S1-01_Task_Card_AR_v1.md) | مرجع تصميم/اعتماد بإصداره؛ لا يعكس حالة التنفيذ الحالية |
+| [docs/reference/source/ERP-02_S1-02_Compatibility_Record_AR.md](source/ERP-02_S1-02_Compatibility_Record_AR.md) | مرجع تصميم/اعتماد بإصداره؛ لا يعكس حالة التنفيذ الحالية |
+| [docs/reference/source/ERP-02_S1-03_Task_Card_AR.md](source/ERP-02_S1-03_Task_Card_AR.md) | مرجع تصميم/اعتماد بإصداره؛ لا يعكس حالة التنفيذ الحالية |
+| [docs/reference/source/ERP-02_S1-04_Task_Card_AR.md](source/ERP-02_S1-04_Task_Card_AR.md) | مرجع تصميم/اعتماد بإصداره؛ لا يعكس حالة التنفيذ الحالية |
+| [docs/reference/source/ERP-02_S1-05_S1-06_Development_Batch_AR.md](source/ERP-02_S1-05_S1-06_Development_Batch_AR.md) | مرجع تصميم/اعتماد بإصداره؛ لا يعكس حالة التنفيذ الحالية |
+| [docs/reference/source/S1-01-acceptance-20261125-022514.log.md](source/S1-01-acceptance-20261125-022514.log.md) | دليل تاريخي فقط؛ يحفظ |
+| [docs/reference/source/S1-02-compatibility-20261125-024553.log.md](source/S1-02-compatibility-20261125-024553.log.md) | دليل تاريخي فقط؛ يحفظ |
+| [docs/reference/source/S1-03-acceptance-20261125-031647.log.md](source/S1-03-acceptance-20261125-031647.log.md) | دليل تاريخي فقط؛ يحفظ |
+| [docs/reference/source/S1-04-acceptance.log.md](source/S1-04-acceptance.log.md) | دليل تاريخي فقط؛ يحفظ |
+| [docs/reference/source/S1-07_Inventory_Valuation_and_Locations_AR.md](source/S1-07_Inventory_Valuation_and_Locations_AR.md) | مرجع تصميم/اعتماد بإصداره؛ لا يعكس حالة التنفيذ الحالية |
+| [docs/reference/source/S1-08_S1-09_Inventory_Batch_AR.md](source/S1-08_S1-09_Inventory_Batch_AR.md) | مرجع تصميم/اعتماد بإصداره؛ لا يعكس حالة التنفيذ الحالية |
+| [docs/reference/source/S1-10_S1-11_Printing_and_Internal_API_AR.md](source/S1-10_S1-11_Printing_and_Internal_API_AR.md) | مرجع تصميم/اعتماد بإصداره؛ لا يعكس حالة التنفيذ الحالية |
+| [docs/reference/sprint1-requirement-bridge.md](sprint1-requirement-bridge.md) | تتبع مرتبط بنطاقه؛ يحفظ |
+| [docs/reference/versions.md](versions.md) | حي؛ نقطة دخول/سجل محدّث في الدفعة |
+| [docs/traceability.md](../traceability.md) | حي؛ نقطة دخول/سجل محدّث في الدفعة |
+| [docs/reference/s1-parallel-evidence-baseline.md](https://github.com/nahda-construction/AlNahda-ERP/blob/ba2920a7e47a96f6bc69c40bf8d7cf39381c7e54/docs/reference/s1-parallel-evidence-baseline.md) | في #24/#25 فقط؛ سياسة أو تصميم أو أدلة لها حدودها. #24 ليس مدمجًا. |
+| [docs/reference/s2-01-budget-versioning.md](https://github.com/nahda-construction/AlNahda-ERP/blob/ba2920a7e47a96f6bc69c40bf8d7cf39381c7e54/docs/reference/s2-01-budget-versioning.md) | في #24/#25 فقط؛ سياسة أو تصميم أو أدلة لها حدودها. #24 ليس مدمجًا. |
+| [docs/reference/s2-consolidated-fin-review.md](https://github.com/nahda-construction/AlNahda-ERP/blob/ba2920a7e47a96f6bc69c40bf8d7cf39381c7e54/docs/reference/s2-consolidated-fin-review.md) | في #24/#25 فقط؛ سياسة أو تصميم أو أدلة لها حدودها. #24 ليس مدمجًا. |
+| [docs/reference/s2-design-batch.md](https://github.com/nahda-construction/AlNahda-ERP/blob/ba2920a7e47a96f6bc69c40bf8d7cf39381c7e54/docs/reference/s2-design-batch.md) | في #24/#25 فقط؛ سياسة أو تصميم أو أدلة لها حدودها. #24 ليس مدمجًا. |
+| [docs/reference/s2-gap05-accounting-review.md](https://github.com/nahda-construction/AlNahda-ERP/blob/ba2920a7e47a96f6bc69c40bf8d7cf39381c7e54/docs/reference/s2-gap05-accounting-review.md) | في #24/#25 فقط؛ سياسة أو تصميم أو أدلة لها حدودها. #24 ليس مدمجًا. |
+| [docs/reference/s2-gap09-decisions.md](https://github.com/nahda-construction/AlNahda-ERP/blob/ba2920a7e47a96f6bc69c40bf8d7cf39381c7e54/docs/reference/s2-gap09-decisions.md) | في #24/#25 فقط؛ سياسة أو تصميم أو أدلة لها حدودها. #24 ليس مدمجًا. |
+
+## فهرس المصادر التاريخي
 
 اقرأ [AGENTS.md](../../AGENTS.md) لترتيب الحجية و[حالة المشروع](../project_state.md) لنقطة الاستئناف. هذا الفهرس مرجع التوجيه الحالي؛ النصوص القديمة تحفظ كما استُرجعت، ولا تعيد فتح بوابات سابقة. الأسرار والبيانات التشغيلية خارج Git.
 
