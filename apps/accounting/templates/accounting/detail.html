@@ -1,0 +1,48 @@
+{% extends "accounting/base.html" %}
+{% block content %}
+<h1>القيد <bdi>{{ journal.voucher_reference }}</bdi></h1>
+<dl>
+    <dt>الحالة</dt><dd>{{ status }}</dd>
+    <dt>النسخة</dt><dd>{{ version.number }}</dd>
+    <dt>تاريخ المستند</dt><dd>{{ version.document_date }}</dd>
+    <dt>تاريخ القيد المقترح</dt><dd>{{ version.entry_date }}</dd>
+    <dt>تاريخ أداء الخدمة</dt><dd>{{ version.service_date }}</dd>
+    <dt>تاريخ القبول</dt><dd>{{ version.accepted_on }}</dd>
+    <dt>مرجع الذمة</dt><dd><bdi>{{ version.payable_reference }}</bdi></dd>
+    <dt>إصدار القاعدة</dt><dd><bdi>{{ version.rule_version }}</bdi></dd>
+    <dt>دليل الاعتراف</dt><dd>{{ version.evidence_reference }} — {{ version.recognition_reason }}</dd>
+</dl>
+<table>
+    <thead><tr><th scope="col">الحساب التاريخي</th><th scope="col">الأبعاد المثبتة</th><th scope="col">مدين</th><th scope="col">دائن</th></tr></thead>
+    <tbody>
+    {% for line in lines %}
+        <tr><td><bdi>{{ line.account_code }}</bdi> — {{ line.account_name }}</td>
+            <td>
+                {% if line.center_code %}<bdi>{{ line.center_code }}</bdi> — {{ line.center_name }}{% endif %}
+                {% if line.work_node_code %}<br><bdi>{{ line.work_node_code }}</bdi> — {{ line.work_node_name }}{% endif %}
+                {% if line.vendor_code %}<br><bdi>{{ line.vendor_code }}</bdi> — {{ line.vendor_name }}
+                    <br><bdi>{{ line.payable_reference }}</bdi>{% endif %}
+            </td>
+            <td>{% if line.side == "DEBIT" %}<bdi>{{ line.amount }}</bdi>{% endif %}</td>
+            <td>{% if line.side == "CREDIT" %}<bdi>{{ line.amount }}</bdi>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="4">لا توجد سطور محفوظة.</td></tr>{% endfor %}
+    </tbody>
+</table>
+{% if can_edit %}<p><a href="{% url 'accounting:edit' journal.pk %}">تعديل المسودة</a></p>{% endif %}
+{% if can_submit or can_withdraw or can_review %}
+<form method="post" action="{% url 'accounting:action' journal.pk %}">
+    {% csrf_token %}
+    {{ action_form.as_p }}
+    {% if can_submit %}<button name="operation" value="SUBMIT">تقديم للمراجعة</button>{% endif %}
+    {% if can_withdraw %}<button name="operation" value="WITHDRAW">سحب قبل النشر</button>{% endif %}
+    {% if can_review %}<button name="operation" value="APPROVE">اعتماد المراجعة</button>
+        <button name="operation" value="REJECT">رفض</button>{% endif %}
+</form>
+{% endif %}
+<h2>سجل الإجراءات</h2>
+<ul>
+{% for event, label in history %}
+    <li>{{ event.occurred_at }} — {{ event.actor.get_username }} — {{ label }}{% if event.reason %} — {{ event.reason }}{% endif %}</li>
+{% empty %}<li>لا توجد أحداث.</li>{% endfor %}
+</ul>
+{% endblock %}

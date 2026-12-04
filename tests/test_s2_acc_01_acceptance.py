@@ -1,0 +1,509 @@
+"""Acceptance of the independently runnable, synthetic accounting draft slice."""
+
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+from threading import Barrier
+from uuid import uuid4
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group, Permission
+from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import DatabaseError, IntegrityError, connection, connections, transaction
+from django.db.migrations.executor import MigrationExecutor
+from django.db.models.deletion import ProtectedError
+from django.http import Http404
+from django.test import Client, TransactionTestCase
+from django.urls import reverse
+from django.utils import timezone
+from psycopg import sql
+
+from apps.access_control.models import ProjectAccess
+from apps.access_control.policies import EMPLOYEE_GROUP
+from apps.accounting import models, services
+from apps.projects.models import Party, Project, WorkNode
+
+
+DAY = date(2026, 12, 2)
+TEST_REFUSALS = (ValidationError, PermissionDenied, Http404)
+
+
+class AccountingDraftAcceptanceTests(TransactionTestCase):
+    fixtures = ["s1_03_demo"]
+
+    def setUp(self):
+        self.assertEqual(connection.pg_version // 10000, 18)
+        self.company = Party.objects.get(code="DEMO-COMPANY")
+        self.project = Project.objects.get(code="DEMO-A")
+        self.other_project = Project.objects.get(code="DEMO-B")
+        self.vendor = Party.objects.create(code="S-X", name="Synthetic supplier", identity_kind="EXTERNAL")
+        models.SupplierEnrollment.objects.create(company=self.company, party=self.vendor)
+        self.preparer = self.employee("acc-preparer", "OPERATOR", "acc_prepare")
+        self.approver = self.employee("acc-approver", "MANAGER", "acc_review")
+        self.publisher = self.employee("acc-publisher", "MANAGER", "acc_post")
+        self.outside = self.employee("acc-outsider", "OPERATOR", "acc_prepare", project=self.other_project)
+        self.direct = self.account("T-510", "Direct service", "EXPENSE", "DEBIT")
+        self.control = self.account("T-210", "Supplier control", "LIABILITY", "CREDIT", control_kind="SUPPLIER")
+        self.center = self.center_for("P-A", "PROJECT", self.project)
+        self.other_center = self.center_for("P-B", "PROJECT", self.other_project)
+        self.node = WorkNode.objects.create(
+            project=self.project,
+            parent=WorkNode.objects.get(project=self.project, code="A-SCOPE"),
+            parent_type="SCOPE", node_type="ITEM", code="ACC-LEAF", name="Synthetic execution item",
+        )
+        self.window = models.AnalysisWindow.objects.create(
+            company=self.company, starts_on=DAY, ends_on=date(2026, 12, 3),
+        )
+
+    def employee(self, name, role, *codenames, project=None):
+        user = get_user_model().objects.create_user(username=name)
+        employee_group, _ = Group.objects.get_or_create(name=EMPLOYEE_GROUP)
+        user.groups.add(employee_group)
+        content_type = ContentType.objects.get_for_model(ProjectAccess)
+        user.user_permissions.add(*(
+            Permission.objects.get(content_type=content_type, codename=codename)
+            for codename in ("acc_view", *codenames)
+        ))
+        ProjectAccess.objects.create(
+            user=user, project=project or self.project, role=role,
+            granted_by=user, granted_at=timezone.now(),
+        )
+        return user
+
+    def account(self, code, name, kind, nature, *, parent=None, posting=True, control_kind="", active=True):
+        return models.Account.objects.create(
+            company=self.company, code=code, name=name, parent=parent, kind=kind,
+            nature=nature, posting=posting, control_kind=control_kind, active=active,
+        )
+
+    def center_for(self, code, kind, project=None):
+        return models.CostCenter.objects.create(
+            company=self.company, code=code, name=code, kind=kind, project=project,
+        )
+
+    def lines(self, amount="1000.00"):
+        return [
+            {
+                "account_id": str(self.direct.pk), "amount": amount, "side": "DEBIT",
+                "project_id": str(self.project.pk), "center_id": str(self.center.pk),
+                "work_node_id": str(self.node.pk), "cost_element": "SERVICE",
+            },
+            {
+                "account_id": str(self.control.pk), "amount": amount, "side": "CREDIT",
+                "project_id": str(self.project.pk), "vendor_id": str(self.vendor.pk),
+                "payable_reference": "SYNTHETIC-CONTROL-01",
+            },
+        ]
+
+    def parameters(self, **changes):
+        return {
+            "company_id": self.company.pk,
+            "project_id": self.project.pk,
+            "voucher_reference": f"ACC-SYNTHETIC-{uuid4().hex}",
+            "document_date": DAY,
+            "entry_date": DAY,
+            "service_date": DAY,
+            "accepted_on": DAY,
+            "evidence_reference": "ACCEPTED-SYNTHETIC-SERVICE",
+            "recognition_reason": "Recognized on service acceptance in the synthetic example",
+            "rule_version": "S2-ACC-01",
+            "supplier_id": self.vendor.pk,
+            "payable_reference": "SYNTHETIC-CONTROL-01",
+            "lines": self.lines(),
+        } | changes
+
+    def prepare(self, *, actor=None, **changes):
+        return services.prepare(actor or self.preparer, **self.parameters(**changes))
+
+    def submit(self, draft, *, actor=None):
+        return services.submit(actor or self.preparer, draft.pk, expected_revision=draft.revision)
+
+    def review(self, draft, *, actor=None, approve=True, reason=""):
+        return services.review(
+            actor or self.approver, draft.pk, expected_revision=draft.revision, approve=approve, reason=reason,
+        )
+
+    def assert_no_draft(self, **changes):
+        before = models.JournalDraft.objects.count()
+        with self.assertRaises(TEST_REFUSALS):
+            with transaction.atomic():
+                draft = self.prepare(**changes)
+                self.submit(draft)
+                self.fail("Input reached review despite invalid draft data.")
+        self.assertEqual(models.JournalDraft.objects.count(), before)
+
+    def test_ver01_chart_hierarchy_blocks_cycles_duplicate_codes_and_false_company(self):
+        grouping = self.account("T-500", "Cost group", "EXPENSE", "DEBIT", posting=False)
+        child = self.account("T-511", "Cost detail", "EXPENSE", "DEBIT", parent=grouping)
+        for parent in (child, grouping):
+            with self.subTest(parent=parent.code):
+                with self.assertRaises(IntegrityError), transaction.atomic():
+                    models.Account.objects.filter(pk=grouping.pk).update(parent=parent)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self.account("T-500", "Duplicate", "EXPENSE", "DEBIT", posting=False)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            models.Account.objects.create(
+                company=self.vendor, code="T-NOT-COMPANY", name="Invalid owner",
+                kind="EXPENSE", nature="DEBIT",
+            )
+
+    def test_ver01_blocks_aggregating_and_disabled_accounts_and_keeps_historical_name(self):
+        grouped = self.account("T-500", "Cost group", "EXPENSE", "DEBIT", posting=False)
+        disabled = self.account("T-599", "Inactive cost", "EXPENSE", "DEBIT", active=False)
+        for account in (grouped, disabled):
+            lines = self.lines()
+            lines[0]["account_id"] = str(account.pk)
+            self.assert_no_draft(lines=lines)
+        draft = self.submit(self.prepare())
+        reviewed = self.review(draft)
+        self.assertEqual(reviewed.status, "APPROVED")
+        models.Account.objects.filter(pk=self.direct.pk).update(name="Current account title")
+        historical = models.JournalLine.objects.get(revision__journal=draft, position=1)
+        self.assertEqual((historical.account_code, historical.account_name), ("T-510", "Direct service"))
+        with self.assertRaises(ProtectedError):
+            self.direct.delete()
+
+    def test_ver02_dimensions_reject_missing_wrong_project_mislabeled_vendor_and_counterpart_dimensions(self):
+        wrong_node = WorkNode.objects.get(project=self.other_project, code="B-ITEM")
+        wrong_vendor = Party.objects.create(code="S-Y", name="Other synthetic supplier", identity_kind="EXTERNAL")
+        models.SupplierEnrollment.objects.create(company=self.company, party=wrong_vendor)
+        changes = [
+            (0, {"cost_element": ""}),
+            (0, {"center_id": str(self.other_center.pk)}),
+            (0, {"work_node_id": str(wrong_node.pk)}),
+            (0, {"vendor_id": str(self.vendor.pk)}),
+            (1, {"vendor_id": str(self.company.pk)}),
+            (1, {"vendor_id": str(wrong_vendor.pk)}),
+            (1, {"payable_reference": ""}),
+            (1, {"center_id": str(self.center.pk), "work_node_id": str(self.node.pk)}),
+            (1, {"project_id": str(self.other_project.pk)}),
+        ]
+        for index, overrides in changes:
+            with self.subTest(index=index, overrides=overrides):
+                lines = self.lines()
+                lines[index].update(overrides)
+                self.assert_no_draft(lines=lines)
+
+    def test_ver02_project_read_and_other_project_write_are_denied(self):
+        draft = self.prepare()
+        self.assertEqual(services.journal_for(self.preparer, draft.pk).pk, draft.pk)
+        self.assertFalse(services.journals_for(self.outside).filter(pk=draft.pk).exists())
+        with self.assertRaises(TEST_REFUSALS):
+            services.journal_for(self.outside, draft.pk)
+        with self.assertRaises(TEST_REFUSALS):
+            services.prepare(self.outside, **self.parameters())
+
+    def test_ver02_internal_arabic_view_respects_csrf_project_scope_and_no_publication(self):
+        draft = self.prepare()
+        details = reverse("accounting:detail", args=[draft.pk])
+        action = reverse("accounting:action", args=[draft.pk])
+        operator = Client(enforce_csrf_checks=True)
+        operator.force_login(self.preparer)
+        self.assertContains(operator.get(details, HTTP_HOST="localhost"), 'lang="ar" dir="rtl"')
+        self.assertEqual(operator.get(details, HTTP_HOST="owner.localhost").status_code, 404)
+        data = {"operation": "SUBMIT", "expected_revision": draft.revision}
+        self.assertEqual(operator.post(action, data, HTTP_HOST="localhost").status_code, 403)
+        csrf = operator.cookies["csrftoken"].value
+        self.assertEqual(
+            operator.post(action, data, HTTP_HOST="localhost", HTTP_X_CSRFTOKEN=csrf).status_code, 302,
+        )
+        draft.refresh_from_db()
+        self.assertEqual(draft.status, "SUBMITTED")
+
+        outsider = Client()
+        outsider.force_login(self.outside)
+        self.assertIn(outsider.get(details, HTTP_HOST="localhost").status_code, (403, 404))
+        approver = Client(enforce_csrf_checks=True)
+        approver.force_login(self.approver)
+        self.assertContains(approver.get(details, HTTP_HOST="localhost"), "اعتماد المراجعة")
+        csrf = approver.cookies["csrftoken"].value
+        self.assertEqual(
+            approver.post(action, data | {"operation": "APPROVE"},
+                          HTTP_HOST="localhost", HTTP_X_CSRFTOKEN=csrf).status_code, 302,
+        )
+        draft.refresh_from_db()
+        self.assertEqual(draft.status, "APPROVED")
+        publisher = Client()
+        publisher.force_login(self.publisher)
+        self.assertEqual(
+            publisher.post(action, data | {"operation": "POST"}, HTTP_HOST="localhost").status_code, 404,
+        )
+        draft.refresh_from_db()
+        self.assertEqual(draft.status, "APPROVED")
+
+    def test_ver02_company_wide_shared_center_is_explicit_and_no_project_is_inherited(self):
+        shared = self.center_for("COMMON", "SHARED")
+        administrative = self.center_for("OFFICE", "DEPARTMENT")
+        for center, code in ((shared, "T-530"), (administrative, "T-520")):
+            account = self.account(code, code, "EXPENSE", "DEBIT")
+            lines = [
+                {
+                    "account_id": str(account.pk), "amount": "125.00", "side": "DEBIT",
+                    "center_id": str(center.pk),
+                },
+                {key: value for key, value in self.lines("125.00")[1].items() if key != "project_id"},
+            ]
+            with self.subTest(center=center.kind):
+                with self.assertRaises(TEST_REFUSALS):
+                    self.prepare(project_id=None, lines=lines)
+                permission = Permission.objects.get(
+                    content_type=ContentType.objects.get_for_model(ProjectAccess), codename="acc_company",
+                )
+                self.preparer.user_permissions.add(permission)
+                try:
+                    draft = self.submit(self.prepare(project_id=None, lines=lines))
+                    self.assertIsNone(draft.project_id)
+                    entries = list(models.JournalLine.objects.filter(revision__journal=draft).order_by("position"))
+                    self.assertEqual([entry.center_id for entry in entries], [center.pk, None])
+                    self.assertEqual([entry.project_id for entry in entries], [None, None])
+                    self.assertEqual([entry.work_node_id for entry in entries], [None, None])
+                    self.assertEqual([entry.amount for entry in entries], [Decimal("125.00")] * 2)
+                    self.assertFalse(services.journals_for(self.outside).filter(pk=draft.pk).exists())
+                finally:
+                    self.preparer.user_permissions.remove(permission)
+
+    def test_ver03_withdrawal_and_rejection_preserve_audit_on_each_fixed_revision(self):
+        voucher = "ACC-AUDIT-SYNTHETIC"
+        submitted = self.submit(self.prepare(voucher_reference=voucher))
+        rejected = self.review(submitted, approve=False, reason="Synthetic missing support")
+        self.assertEqual(rejected.status, "REJECTED")
+        current = self.prepare(
+            voucher_reference=voucher, draft_id=submitted.pk, expected_revision=rejected.revision,
+            lines=self.lines("1000.01"),
+        )
+        submitted_again = self.submit(current)
+        withdrawn = services.withdraw(
+            self.preparer, submitted_again.pk, expected_revision=submitted_again.revision,
+            reason="Synthetic corrected support needed",
+        )
+        self.assertEqual(withdrawn.status, "WITHDRAWN")
+        audit = list(models.JournalAudit.objects.filter(journal=submitted)
+                     .order_by("occurred_at", "id").values_list("event", "reason"))
+        self.assertIn(("REJECTED", "Synthetic missing support"), audit)
+        self.assertIn(("WITHDRAWN", "Synthetic corrected support needed"), audit)
+        self.assertEqual(models.JournalRevision.objects.filter(journal=submitted).count(), 2)
+
+    def test_ver03_separation_and_review_only_for_unchanged_revision(self):
+        voucher = "ACC-ROLE-SYNTHETIC"
+        created = self.prepare(voucher_reference=voucher)
+        saved = self.prepare(
+            voucher_reference=voucher, draft_id=created.pk, expected_revision=created.revision,
+            lines=self.lines("1000.01"),
+        )
+        self.assertGreater(saved.revision, created.revision)
+        submitted = self.submit(saved)
+        with self.assertRaises(TEST_REFUSALS):
+            self.review(submitted, actor=self.publisher)
+        with self.assertRaises(TEST_REFUSALS):
+            services.review(self.approver, created.pk, expected_revision=created.revision, approve=True)
+        with self.assertRaises(TEST_REFUSALS):
+            self.prepare(
+                voucher_reference=voucher, draft_id=created.pk, expected_revision=saved.revision,
+                lines=self.lines("1000.02"),
+            )
+        reviewed = self.review(submitted)
+        self.assertEqual(reviewed.status, "APPROVED")
+        self.assertEqual(reviewed.approved_by_id, self.approver.pk)
+        frozen = models.JournalRevision.objects.get(journal=created, number=reviewed.revision)
+        self.assertEqual(len(frozen.fingerprint), 64)
+        self.assertEqual(reviewed.approved_fingerprint, frozen.fingerprint)
+        self.assertEqual(
+            list(models.JournalLine.objects.filter(revision=frozen).order_by("position").values_list("amount", flat=True)),
+            [Decimal("1000.01"), Decimal("1000.01")],
+        )
+
+    def test_ver03_self_approval_denied_despite_explicit_approval_membership(self):
+        self.preparer.user_permissions.add(Permission.objects.get(
+            content_type=ContentType.objects.get_for_model(ProjectAccess), codename="acc_review",
+        ))
+        ProjectAccess.objects.create(
+            user=self.preparer, project=self.project, role="MANAGER",
+            granted_by=self.preparer, granted_at=timezone.now(),
+        )
+        draft = self.submit(self.prepare())
+        with self.assertRaises(TEST_REFUSALS):
+            self.review(draft, actor=self.preparer)
+        draft.refresh_from_db()
+        self.assertEqual(draft.status, "SUBMITTED")
+
+    def test_ver03_missing_recognition_and_sealed_window_cannot_approve(self):
+        self.assert_no_draft(recognition_reason="")
+        submitted = self.submit(self.prepare())
+        type(self.window).objects.filter(pk=self.window.pk).update(closed=True)
+        with self.assertRaises(TEST_REFUSALS):
+            self.review(submitted)
+        submitted.refresh_from_db()
+        self.assertEqual(submitted.status, "SUBMITTED")
+
+    def test_ver03_immediately_revoked_direct_group_and_account_access_are_denied(self):
+        permission = Permission.objects.get(
+            content_type=ContentType.objects.get_for_model(ProjectAccess), codename="acc_review",
+        )
+        direct = self.submit(self.prepare())
+        self.approver.user_permissions.remove(permission)
+        with self.assertRaises(TEST_REFUSALS):
+            self.review(direct)
+
+        reviewers = Group.objects.create(name="Synthetic accounting reviewers")
+        reviewers.permissions.add(permission)
+        self.approver.groups.add(reviewers)
+        candidate = self.submit(self.prepare())
+        self.assertEqual(self.review(candidate).status, "APPROVED")
+
+        self.approver.groups.remove(reviewers)
+        with self.assertRaises(TEST_REFUSALS):
+            self.review(direct)
+
+        self.approver.groups.add(reviewers)
+        get_user_model().objects.filter(pk=self.approver.pk).update(is_active=False)
+        with self.assertRaises(TEST_REFUSALS):
+            self.review(direct)
+
+        direct.refresh_from_db()
+        self.assertEqual(direct.status, "SUBMITTED")
+
+    def test_ver04_audit_failure_rolls_back_approval_and_draft_bundle(self):
+        submitted = self.submit(self.prepare())
+        audit_before = set(models.JournalAudit.objects.values_list("pk", flat=True))
+        drafts_before = set(models.JournalDraft.objects.values_list("pk", flat=True))
+        revisions_before = set(models.JournalRevision.objects.values_list("pk", flat=True))
+        lines_before = set(models.JournalLine.objects.values_list("pk", flat=True))
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                CREATE FUNCTION public.test_acc_fail_audit() RETURNS trigger
+                LANGUAGE plpgsql AS $$
+                BEGIN
+                    RAISE EXCEPTION 'synthetic accounting audit failure' USING ERRCODE='P0001';
+                END $$;
+                CREATE TRIGGER test_acc_fail_audit BEFORE INSERT ON public.accounting_journalaudit
+                FOR EACH ROW EXECUTE FUNCTION public.test_acc_fail_audit();
+            """)
+        try:
+            for operation in (lambda: self.review(submitted), self.prepare):
+                with self.assertRaises(DatabaseError) as error, transaction.atomic():
+                    operation()
+                self.assertEqual(error.exception.__cause__.sqlstate, "P0001")
+        finally:
+            with connection.cursor() as cursor:
+                cursor.execute("DROP TRIGGER test_acc_fail_audit ON public.accounting_journalaudit")
+                cursor.execute("DROP FUNCTION public.test_acc_fail_audit()")
+        submitted.refresh_from_db()
+        self.assertEqual(submitted.status, "SUBMITTED")
+        self.assertEqual(set(models.JournalDraft.objects.values_list("pk", flat=True)), drafts_before)
+        self.assertEqual(set(models.JournalRevision.objects.values_list("pk", flat=True)), revisions_before)
+        self.assertEqual(set(models.JournalLine.objects.values_list("pk", flat=True)), lines_before)
+        self.assertEqual(set(models.JournalAudit.objects.values_list("pk", flat=True)), audit_before)
+
+    def test_ver04_rejects_cent_imbalance_without_persisting_any_test_entry(self):
+        lines = self.lines()
+        lines[1]["amount"] = "999.99"
+        self.assert_no_draft(lines=lines)
+
+    def test_db05_rejects_subcent_and_bounds_both_sides_exactly(self):
+        for bad in ("0", "0.001", "1000000000000.01"):
+            with self.subTest(amount=bad):
+                self.assert_no_draft(lines=self.lines(bad))
+        minimum = self.submit(self.prepare(lines=self.lines("0.01")))
+        self.assertEqual(minimum.status, "SUBMITTED")
+        self.assert_no_draft(lines=self.lines()[:1])
+        valid = self.submit(self.prepare(lines=self.lines("1000000000000.00")))
+        self.assertEqual(valid.status, "SUBMITTED")
+        maximum = [line for _ in range(100) for line in self.lines("1000000000000.00")]
+        self.assertEqual(self.submit(self.prepare(lines=maximum)).status, "SUBMITTED")
+        self.assert_no_draft(lines=maximum + self.lines("0.01"))
+
+    def test_db05_line_count_1000_and_1001(self):
+        last_valid = [line for _ in range(500) for line in self.lines("0.02")]
+        self.assertEqual(self.submit(self.prepare(lines=last_valid)).status, "SUBMITTED")
+        first_invalid = [dict(line) for line in last_valid]
+        first_invalid[0]["amount"] = "0.01"
+        first_invalid.append(dict(first_invalid[0]))
+        self.assertEqual(len(first_invalid), 1001)  # Still balanced.
+        self.assert_no_draft(lines=first_invalid)
+
+    def test_db04_two_connections_racing_same_synthetic_voucher_create_one_draft(self):
+        voucher = "ACC-RACE-SYNTHETIC"
+        rendezvous = Barrier(2, timeout=8)
+
+        def contender():
+            connections.close_all()
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_backend_pid()")
+                    backend_id = cursor.fetchone()[0]
+                rendezvous.wait()
+                try:
+                    result = self.prepare(voucher_reference=voucher)
+                except TEST_REFUSALS:
+                    result = None
+                return backend_id, result
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(contender) for _ in range(2)]
+            results = [future.result(timeout=20) for future in futures]
+        self.assertEqual(len({backend for backend, _ in results}), 2)
+        self.assertEqual(models.JournalDraft.objects.filter(voucher_reference=voucher).count(), 1)
+
+    def test_db03_downgrade_with_pre_post_audit_fails_without_removing_history(self):
+        draft = self.submit(self.prepare())
+        registered = set(models.JournalAudit.objects.filter(journal=draft).values_list("id", flat=True))
+        self.assertTrue(registered)
+        with self.assertRaises(DatabaseError):
+            MigrationExecutor(connection).migrate([("accounting", None)])
+        self.assertEqual(
+            set(models.JournalAudit.objects.filter(journal=draft).values_list("id", flat=True)), registered,
+        )
+        self.assertTrue(models.JournalDraft.objects.filter(pk=draft.pk).exists())
+
+    def test_db01_runtime_role_may_prepare_only_via_protected_entry_and_no_direct_write(self):
+        role_name = f"acc_qa_{uuid4().hex}"
+        role = sql.Identifier(role_name)
+        grant_path = Path(__file__).resolve().parents[1] / "ops/postgres/s2_acc_01_runtime_grants.sql"
+        _, marker, policy = grant_path.read_text(encoding="utf-8").partition("DO ")
+        self.assertTrue(marker)
+        policy, marker, _ = policy.rpartition("COMMIT;")
+        self.assertTrue(marker)
+
+        # Re-run the shipped SQL grant block on a role distinct from the migration owner.
+        # Rolling back the block also removes the synthetic role and its grants.
+        with transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute(sql.SQL("CREATE ROLE {} LOGIN NOINHERIT").format(role))
+            cursor.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(role))
+            cursor.execute(sql.SQL("""
+                GRANT SELECT ON public.auth_user, public.auth_group, public.auth_permission,
+                    public.auth_user_groups, public.auth_user_user_permissions,
+                    public.auth_group_permissions, public.projects_project, public.projects_worknode,
+                    public.projects_party, public.access_control_projectaccess,
+                    public.django_content_type TO {}
+            """).format(role))
+            cursor.execute("SELECT set_config('erp.runtime_role', %s, true)", [role_name])
+            cursor.execute("DO " + policy)
+            cursor.execute(sql.SQL("SET LOCAL ROLE {}").format(role))
+            cursor.execute("SELECT current_user, session_user")
+            effective, owner = cursor.fetchone()
+            self.assertEqual(effective, role_name)
+            self.assertNotEqual(effective, owner)
+            for model in (
+                models.Account, models.CostCenter, models.JournalDraft, models.JournalRevision,
+                models.JournalLine, models.JournalAudit, models.SupplierEnrollment, models.AnalysisWindow,
+            ):
+                relation = sql.Identifier("public", model._meta.db_table)
+                for template in ("INSERT INTO {} DEFAULT VALUES", "UPDATE {} SET id = id", "DELETE FROM {}"):
+                    with self.subTest(model=model.__name__, statement=template):
+                        with self.assertRaises(DatabaseError) as denied, transaction.atomic():
+                            cursor.execute(sql.SQL(template).format(relation))
+                        self.assertEqual(denied.exception.__cause__.sqlstate, "42501")
+            prepared = self.prepare()
+            self.assertEqual(prepared.status, "DRAFT")
+            self.assertEqual(self.submit(prepared).status, "SUBMITTED")
+            cursor.execute("""
+                SELECT count(*) FROM pg_proc
+                WHERE pronamespace = 'public'::regnamespace AND proname IN ('acc_post', 'acc_prepare_reversal')
+                AND has_function_privilege(current_user, pg_proc.oid, 'EXECUTE')
+            """)
+            self.assertEqual(cursor.fetchone()[0], 0)
+            transaction.set_rollback(True)

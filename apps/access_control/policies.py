@@ -34,6 +34,11 @@ class Action(StrEnum):
     COST_REJECT = "cost_reject"
     COST_PERIOD = "cost_period"
 
+    ACC_VIEW = "acc_view"
+    ACC_PREPARE = "acc_prepare"
+    ACC_REVIEW = "acc_review"
+    ACC_POST = "acc_post"
+
 
 Role = ProjectAccess.Role
 READ_ROLES = tuple(Role.values)
@@ -67,6 +72,13 @@ COST_APPROVAL_ACTIONS = {
     "CORRECT": Action.COST_APPROVE_CORRECT,
     "REVERSE": Action.COST_APPROVE_REVERSE,
 }
+ACC_ACTION_ROLES = {
+    Action.ACC_VIEW: READ_ROLES,
+    Action.ACC_PREPARE: (Role.OPERATOR,),
+    Action.ACC_REVIEW: (Role.MANAGER,),
+    Action.ACC_POST: (Role.MANAGER,),
+}
+
 VIEWER_PERMISSION_ACTIONS = (Action.DOWNLOAD_TEST_ATTACHMENT, Action.PRINT_TEST_DOCUMENT)
 
 
@@ -92,7 +104,7 @@ def has_internal_permission(actor, codename):
 
 
 def projects_for(actor, action=Action.VIEW_PROJECT):
-    roles = COST_ACTION_ROLES.get(action)
+    roles = COST_ACTION_ROLES.get(action) or ACC_ACTION_ROLES.get(action)
     if roles:
         if not has_internal_permission(actor, action):
             return Project.objects.none()
@@ -119,3 +131,12 @@ def work_nodes_for(actor, project_id):
 
 def work_node_for(actor, project_id, work_node_id):
     return work_nodes_for(actor, project_id).get(pk=work_node_id)
+
+
+
+def can_access_accounting_scope(actor, action, project_id):
+    if action not in ACC_ACTION_ROLES:
+        return False
+    if project_id is None:
+        return has_internal_permission(actor, "acc_company") and has_internal_permission(actor, action)
+    return projects_for(actor, action).filter(pk=project_id).exists()

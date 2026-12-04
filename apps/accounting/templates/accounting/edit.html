@@ -1,0 +1,23 @@
+{% extends "accounting/base.html" %}
+{% block content %}
+<h1>{% if journal %}تعديل القيد{% else %}إعداد قيد يدوي{% endif %}</h1>
+<form method="post" id="journal-form">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <fieldset>
+        <legend>سطور القيد</legend>
+        {{ lines.management_form }}
+        {{ lines.non_form_errors }}
+        <div id="journal-lines">
+            {% for row in lines %}
+                <fieldset><legend>سطر {{ forloop.counter }}</legend>{{ row.as_p }}</fieldset>
+            {% endfor %}
+        </div>
+        <template id="journal-empty-line"><fieldset><legend>سطر إضافي</legend>{{ lines.empty_form.as_p }}</fieldset></template>
+        <button type="button" id="journal-add-line" hidden>إضافة سطر</button>
+    </fieldset>
+    <input type="hidden" name="line_data" id="journal-line-data">
+    <button type="submit">حفظ المسودة</button>
+</form>
+<script>{% include "accounting/lines_script.html" %}</script>
+{% endblock %}
