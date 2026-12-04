@@ -1,46 +1,45 @@
-"""Diagnostic evidence for the missing accounting publication authorization anchor."""
+"""Prove that native authorization writers and accounting share a PostgreSQL lock."""
 
 from concurrent.futures import ThreadPoolExecutor
+from queue import Queue
+from time import monotonic, sleep
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
-from django.db import OperationalError, connection, connections, transaction
+from django.db import DatabaseError, connection, connections, transaction
 from django.test import TransactionTestCase
 from django.utils import timezone
 
 from apps.access_control.models import ProjectAccess
 from apps.access_control.policies import EMPLOYEE_GROUP, Action, projects_for
-from apps.access_control.services import revoke_project_access
-from apps.projects.models import Project
+from apps.access_control.services import grant_project_access, revoke_project_access
+from apps.projects.models import Party, Project
 
 
-class AuthorizationAnchorDiagnosticTests(TransactionTestCase):
+class AuthorizationAnchorTests(TransactionTestCase):
     fixtures = ["s1_03_demo"]
 
     def setUp(self):
-        account = get_user_model()
+        accounts = get_user_model().objects
         self.project = Project.objects.get(code="DEMO-A")
-        self.actor = account.objects.create_user(username="acc-anchor-actor")
-        self.operator = account.objects.create_user(username="acc-anchor-revoker")
+        self.company = Party.objects.get(identity_kind=Party.Kind.COMPANY)
+        self.actor = accounts.create_user(username="acc-anchor-actor")
+        self.operator = accounts.create_user(username="acc-anchor-revoker")
         self.staff = Group.objects.create(name=EMPLOYEE_GROUP)
         self.approvers = Group.objects.create(name="ACC_ANCHOR_TEST_APPROVERS")
         self.staff.user_set.add(self.actor, self.operator)
-        self.operator.user_permissions.add(self.permission("manage_project_access"))
-        # TransactionTestCase flushes permission rows created by data migrations.
         project_access = ContentType.objects.get_for_model(ProjectAccess)
+        self.operator.user_permissions.add(Permission.objects.get(
+            content_type=project_access, codename="manage_project_access",
+        ))
+        # TransactionTestCase flushes permissions seeded by data migrations.
         self.review = self.synthetic_permission(project_access, Action.ACC_REVIEW)
         self.post = self.synthetic_permission(project_access, Action.ACC_POST)
+        self.actor.user_permissions.add(self.synthetic_permission(project_access, Action.ACC_VIEW))
         self.membership = ProjectAccess.objects.create(
             user=self.actor, project=self.project, role=ProjectAccess.Role.MANAGER,
             granted_by=self.operator, granted_at=timezone.now(),
-        )
-
-    @staticmethod
-    def permission(codename):
-        return Permission.objects.get(
-            content_type__app_label="access_control",
-            content_type__model="projectaccess", codename=codename,
         )
 
     @staticmethod
@@ -57,104 +56,190 @@ class AuthorizationAnchorDiagnosticTests(TransactionTestCase):
             return cursor.fetchone()[0]
 
     @staticmethod
-    def run_writer(operation):
+    def lock_authorization():
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT public.erp_lock_authorization()")
+
+    @staticmethod
+    def run_independently(pid_queue, operation):
         try:
-            pid = AuthorizationAnchorDiagnosticTests.pid()
-            try:
-                with transaction.atomic():
-                    with connection.cursor() as cursor:
-                        cursor.execute("SET LOCAL lock_timeout = '1s'")
-                    operation()
-            except OperationalError as exc:
-                if getattr(exc.__cause__, "sqlstate", None) != "55P03":
-                    raise
-                return pid, "blocked"
-            return pid, "committed"
+            with transaction.atomic():
+                with connection.cursor() as cursor:
+                    cursor.execute("SET LOCAL statement_timeout = '12s'")
+                pid_queue.put(AuthorizationAnchorTests.pid())
+                return operation()
         finally:
             connections.close_all()
 
-    def while_candidate_rows_are_locked(self, operation, *, action=None, lock_membership=True):
-        """Lock both baseline candidates without adding a publication route."""
-        with ThreadPoolExecutor(max_workers=1) as worker, transaction.atomic():
-            reader_pid = self.pid()
-            get_user_model().objects.select_for_update().get(pk=self.actor.pk)
-            if lock_membership:
-                ProjectAccess.objects.select_for_update().get(pk=self.membership.pk)
-            if action is not None:
-                self.assertTrue(projects_for(self.actor, action).filter(pk=self.project.pk).exists())
-            writer_pid, outcome = worker.submit(self.run_writer, operation).result(timeout=10)
-            self.assertNotEqual(writer_pid, reader_pid)
-            if action is not None:
-                self.assertFalse(projects_for(self.actor, action).filter(pk=self.project.pk).exists())
-            return outcome
+    def assert_waiting_on(self, waiter_pid, holder_pid):
+        self.assertNotEqual(waiter_pid, holder_pid)
+        deadline = monotonic() + 5
+        with connection.cursor() as cursor:
+            while monotonic() < deadline:
+                cursor.execute("SELECT pg_blocking_pids(%s)", [waiter_pid])
+                if holder_pid in cursor.fetchone()[0]:
+                    return
+                sleep(0.02)
+        self.fail(f"backend {waiter_pid} did not wait for authorization holder {holder_pid}")
 
-    def test_membership_and_active_account_wait_but_permission_revocations_bypass_both_locks(self):
-        self.assertEqual(
-            self.while_candidate_rows_are_locked(
-                lambda: revoke_project_access(actor=self.operator, membership_id=self.membership.pk)
-            ),
-            "blocked",
-        )
-        self.assertEqual(
-            self.while_candidate_rows_are_locked(
-                lambda: get_user_model().objects.filter(pk=self.actor.pk).update(is_active=False)
-            ),
-            "blocked",
-        )
+    def eligible(self, action):
+        return projects_for(self.actor, action).filter(pk=self.project.pk).exists()
 
+    def check_as_reader(self, action):
+        self.lock_authorization()
+        # Separate statement: under READ COMMITTED, observe state after the wait.
+        return self.eligible(action)
+
+    def assert_serialized_in_both_orders(self, action, change, reset, *, before=True):
+        with ThreadPoolExecutor(max_workers=1) as writer:
+            with transaction.atomic():
+                holder_pid = self.pid()
+                self.assertEqual(self.check_as_reader(action), before)
+                pid_queue = Queue(maxsize=1)
+                pending = writer.submit(self.run_independently, pid_queue, change)
+                self.assert_waiting_on(pid_queue.get(timeout=5), holder_pid)
+                self.assertEqual(self.eligible(action), before)
+            pending.result(timeout=12)
+            self.assertEqual(self.eligible(action), not before)
+
+        reset()
+        self.assertEqual(self.eligible(action), before)
+        with ThreadPoolExecutor(max_workers=1) as reader:
+            with transaction.atomic():
+                holder_pid = self.pid()
+                change()
+                self.assertEqual(self.eligible(action), not before)
+                pid_queue = Queue(maxsize=1)
+                pending = reader.submit(
+                    self.run_independently, pid_queue, lambda: self.check_as_reader(action),
+                )
+                self.assert_waiting_on(pid_queue.get(timeout=5), holder_pid)
+            self.assertEqual(pending.result(timeout=12), not before)
+
+    def test_direct_approver_revocation_waits_and_is_seen_in_reverse_order(self):
         self.actor.user_permissions.add(self.review)
-        self.assertEqual(
-            self.while_candidate_rows_are_locked(
-                lambda: self.actor.user_permissions.remove(self.review), action=Action.ACC_REVIEW,
-            ),
-            "committed",
+        self.assert_serialized_in_both_orders(
+            Action.ACC_REVIEW,
+            lambda: self.actor.user_permissions.remove(self.review),
+            lambda: self.actor.user_permissions.add(self.review),
         )
 
+    def test_direct_publisher_grant_waits_and_is_seen_in_reverse_order(self):
+        self.assert_serialized_in_both_orders(
+            Action.ACC_POST,
+            lambda: self.actor.user_permissions.add(self.post),
+            lambda: self.actor.user_permissions.remove(self.post),
+            before=False,
+        )
+
+    def test_group_publisher_revocation_waits_and_is_seen_in_reverse_order(self):
         self.actor.groups.add(self.approvers)
         self.approvers.permissions.add(self.post)
-        self.assertEqual(
-            self.while_candidate_rows_are_locked(
-                lambda: self.approvers.permissions.remove(self.post), action=Action.ACC_POST,
-            ),
-            "committed",
+        self.assert_serialized_in_both_orders(
+            Action.ACC_POST,
+            lambda: self.approvers.permissions.remove(self.post),
+            lambda: self.approvers.permissions.add(self.post),
         )
 
+    def test_permission_group_membership_removal_serializes(self):
+        self.actor.groups.add(self.approvers)
         self.approvers.permissions.add(self.post)
-        self.assertEqual(
-            self.while_candidate_rows_are_locked(
-                lambda: self.actor.groups.remove(self.approvers), action=Action.ACC_POST,
-            ),
-            "committed",
+        self.assert_serialized_in_both_orders(
+            Action.ACC_POST,
+            lambda: self.actor.groups.remove(self.approvers),
+            lambda: self.actor.groups.add(self.approvers),
         )
 
+    def test_employee_role_removal_serializes(self):
         self.actor.user_permissions.add(self.review)
-        self.assertEqual(
-            self.while_candidate_rows_are_locked(
-                lambda: self.actor.groups.remove(self.staff), action=Action.ACC_REVIEW,
-            ),
-            "committed",
+        self.assert_serialized_in_both_orders(
+            Action.ACC_REVIEW,
+            lambda: self.actor.groups.remove(self.staff),
+            lambda: self.actor.groups.add(self.staff),
         )
 
-    def test_account_row_alone_does_not_serialize_project_membership_revocation(self):
+    def test_employee_group_rename_serializes(self):
         self.actor.user_permissions.add(self.review)
-        self.assertEqual(
-            self.while_candidate_rows_are_locked(
-                lambda: revoke_project_access(actor=self.operator, membership_id=self.membership.pk),
-                action=Action.ACC_REVIEW, lock_membership=False,
-            ),
-            "committed",
+        employee_group = Group.objects.filter(pk=self.staff.pk)
+        self.assert_serialized_in_both_orders(
+            Action.ACC_REVIEW,
+            lambda: employee_group.update(name="ACC_ANCHOR_INACTIVE_EMPLOYEES"),
+            lambda: employee_group.update(name=EMPLOYEE_GROUP),
         )
 
-    def test_accounting_only_advisory_anchor_does_not_serialize_shared_permission_revoke(self):
+    def test_account_deactivation_serializes(self):
+        self.actor.user_permissions.add(self.post)
+        actor = get_user_model().objects.filter(pk=self.actor.pk)
+        self.assert_serialized_in_both_orders(
+            Action.ACC_POST,
+            lambda: actor.update(is_active=False),
+            lambda: actor.update(is_active=True),
+        )
+
+    def test_project_membership_revocation_serializes(self):
         self.actor.user_permissions.add(self.review)
-        with ThreadPoolExecutor(max_workers=1) as worker, transaction.atomic():
-            reader_pid = self.pid()
+        self.assert_serialized_in_both_orders(
+            Action.ACC_REVIEW,
+            lambda: revoke_project_access(actor=self.operator, membership_id=self.membership.pk),
+            lambda: grant_project_access(
+                actor=self.operator,
+                user=self.actor,
+                project=self.project,
+                role=ProjectAccess.Role.MANAGER,
+            ),
+        )
+
+    def test_protected_gate_waits_then_rechecks_the_database_permission(self):
+        self.actor.groups.add(self.approvers)
+        self.approvers.permissions.add(self.post)
+
+        def acquire_protected_gate():
+            try:
+                with transaction.atomic(), connection.cursor() as cursor:
+                    cursor.execute("SELECT public.acc_authorize_preposting(%s, %s, %s, %s, %s)", [
+                        self.actor.pk, self.company.pk, self.project.pk, Action.ACC_POST, ProjectAccess.Role.MANAGER,
+                    ])
+            except DatabaseError as exc:
+                return getattr(exc.__cause__, "sqlstate", None)
+            return "allowed"
+
+        self.assertEqual(acquire_protected_gate(), "allowed")
+        with ThreadPoolExecutor(max_workers=1) as reader:
+            with transaction.atomic():
+                holder_pid = self.pid()
+                self.approvers.permissions.remove(self.post)
+                pid_queue = Queue(maxsize=1)
+                waiting = reader.submit(self.run_independently, pid_queue, acquire_protected_gate)
+                self.assert_waiting_on(pid_queue.get(timeout=5), holder_pid)
+            self.assertEqual(waiting.result(timeout=12), "42501")
+
+    def test_rollback_leaves_the_waiting_reader_authorized(self):
+        self.actor.user_permissions.add(self.review)
+        with ThreadPoolExecutor(max_workers=1) as reader:
+            with transaction.atomic():
+                holder_pid = self.pid()
+                self.actor.user_permissions.remove(self.review)
+                pid_queue = Queue(maxsize=1)
+                waiting = reader.submit(
+                    self.run_independently, pid_queue, lambda: self.check_as_reader(Action.ACC_REVIEW),
+                )
+                self.assert_waiting_on(pid_queue.get(timeout=5), holder_pid)
+                transaction.set_rollback(True)
+            self.assertTrue(waiting.result(timeout=12))
+
+    def test_legacy_advisory_lock_alone_is_not_the_shared_authorization_anchor(self):
+        self.actor.user_permissions.add(self.review)
+        with ThreadPoolExecutor(max_workers=1) as writer, transaction.atomic():
+            holder_pid = self.pid()
             with connection.cursor() as cursor:
                 cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", [20101, self.actor.pk])
-            self.assertTrue(projects_for(self.actor, Action.ACC_REVIEW).filter(pk=self.project.pk).exists())
-            writer_pid, outcome = worker.submit(
-                self.run_writer, lambda: self.actor.user_permissions.remove(self.review),
-            ).result(timeout=10)
-            self.assertNotEqual(reader_pid, writer_pid)
-            self.assertEqual(outcome, "committed")
-            self.assertFalse(projects_for(self.actor, Action.ACC_REVIEW).filter(pk=self.project.pk).exists())
+            self.assertTrue(self.eligible(Action.ACC_REVIEW))
+            pid_queue = Queue(maxsize=1)
+            pending = writer.submit(
+                self.run_independently,
+                pid_queue,
+                lambda: self.actor.user_permissions.remove(self.review),
+            )
+            self.assertNotEqual(pid_queue.get(timeout=5), holder_pid)
+            pending.result(timeout=12)
+            self.assertFalse(self.eligible(Action.ACC_REVIEW))

@@ -1,5 +1,5 @@
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 
 from .models import ProjectAccess, ProjectAccessEvent
@@ -11,8 +11,16 @@ def _require_membership_manager(actor):
         raise PermissionDenied
 
 
+def _lock_membership_write():
+    # The statement trigger holds the authorization anchor before this
+    # service locks a membership row, without needing another runtime grant.
+    with connection.cursor() as cursor:
+        cursor.execute("UPDATE public.access_control_projectaccess SET active = active WHERE false")
+
+
 @transaction.atomic
 def grant_project_access(*, actor, user, project, role):
+    _lock_membership_write()
     _require_membership_manager(actor)
     if not is_internal_employee(user):
         raise ValidationError("Project access requires an active employee account.")
@@ -45,6 +53,7 @@ def grant_project_access(*, actor, user, project, role):
 
 @transaction.atomic
 def revoke_project_access(*, actor, membership_id):
+    _lock_membership_write()
     _require_membership_manager(actor)
     membership = ProjectAccess.objects.select_for_update().get(pk=membership_id)
     if not membership.active:
