@@ -16,6 +16,9 @@ from .directory_models import Account, CostCenter
 from .draft_models import JournalRevision, SupplierEnrollment
 
 
+SAMPLE_LINE_ACCOUNT_CODES = ("T-210", "T-510", "T-520", "T-530")
+
+
 STATUSES = {
     "DRAFT": "مسودة",
     "SUBMITTED": "مقدمة للمراجعة",
@@ -26,7 +29,7 @@ STATUSES = {
 
 AUDIT_EVENTS = {
     "PREPARED": "إعداد",
-    "EDITED": "تعديل",
+    "REVISED": "نسخة جديدة",
     "SUBMITTED": "تقديم",
     "APPROVED": "اعتماد",
     "REJECTED": "رفض",
@@ -119,12 +122,14 @@ def _line_choices(company, projects, company_scope, suppliers):
     if company_scope:
         centers |= Q(project__isnull=True)
     return {
-        "account": Account.objects.filter(company=company, active=True, posting=True).order_by("code"),
+        "account": Account.objects.filter(
+            company=company, active=True, posting=True, code__in=SAMPLE_LINE_ACCOUNT_CODES,
+        ).order_by("code"),
         "center": CostCenter.objects.filter(centers, company=company, active=True).order_by("code"),
         "project": projects.order_by("code"),
         "work_node": WorkNode.objects.filter(
-            project__in=projects, status=Project.Status.ACTIVE, children__isnull=True,
-        ).exclude(node_type=WorkNode.NodeType.SCOPE).order_by("code"),
+            project__in=projects, status=Project.Status.ACTIVE, node_type=WorkNode.NodeType.ITEM,
+        ).order_by("code"),
         "vendor": suppliers,
     }
 
@@ -154,6 +159,9 @@ def edit(request, journal_id=None):
     except ValidationError:
         return HttpResponseBadRequest("تعذر قراءة بيانات السطور.")
     form = forms.JournalForm(data, initial=initial_header, projects=projects, suppliers=suppliers)
+    if journal:
+        form.fields["project"].disabled = True
+        form.fields["voucher_reference"].disabled = True
     factory = formset_factory(
         forms.LineForm, formset=forms.EntryLines, min_num=0, extra=2 if not journal else 0,
         max_num=1000, absolute_max=1000, validate_max=True, can_delete=True,
@@ -195,7 +203,7 @@ def detail(request, journal_id):
         history=[(item, AUDIT_EVENTS.get(item.event, item.event)) for item in journal.audit_events.order_by("occurred_at", "pk")],
         can_edit=prepare and journal.status in {"DRAFT", "REJECTED", "WITHDRAWN"},
         can_submit=prepare and journal.status == "DRAFT",
-        can_withdraw=prepare and journal.status in {"SUBMITTED", "APPROVED"},
+        can_withdraw=prepare and journal.status in {"DRAFT", "SUBMITTED", "APPROVED"},
         can_review=review and journal.status == "SUBMITTED",
         action_form=forms.ActionForm(initial={"expected_revision": journal.revision}),
     )

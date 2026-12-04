@@ -191,16 +191,16 @@ RETURNS text
 LANGUAGE sql STABLE SET search_path = pg_catalog
 AS $$
     SELECT encode(sha256(convert_to(jsonb_build_object(
-        'journal', to_jsonb(draft) - ARRAY['status', 'revision', 'approved_by_id', 'approved_fingerprint', 'created_at'],
-        'revision', to_jsonb(revision) - ARRAY['fingerprint'],
+        'journal', to_jsonb(draft.*) - ARRAY['status', 'revision', 'approved_by_id', 'approved_fingerprint', 'created_at'],
+        'revision', to_jsonb(revision_row.*) - 'fingerprint',
         'lines', (
-            SELECT coalesce(jsonb_agg(to_jsonb(line) - 'id' ORDER BY line.position), '[]'::jsonb)
-            FROM public.accounting_journalline AS line WHERE line.revision_id = revision.id
+            SELECT coalesce(jsonb_agg(to_jsonb(line.*) - 'id' ORDER BY line.position), '[]'::jsonb)
+            FROM public.accounting_journalline AS line WHERE line.revision_id = revision_row.id
         )
     )::text, 'UTF8')), 'hex')
-    FROM public.accounting_journalrevision AS revision
-    JOIN public.accounting_journaldraft AS draft ON draft.id = revision.journal_id
-    WHERE revision.id = target_revision
+    FROM public.accounting_journalrevision AS revision_row
+    JOIN public.accounting_journaldraft AS draft ON draft.id = revision_row.journal_id
+    WHERE revision_row.id = target_revision
 $$;
 
 CREATE FUNCTION public.acc_validate_frozen_revision(target_revision uuid)
@@ -364,6 +364,7 @@ BEGIN
     UPDATE public.accounting_journalrevision
     SET fingerprint = public.acc_revision_fingerprint(next_revision) WHERE id = next_revision;
 
+    PERFORM public.acc_authorize_preposting(actor_id, target_company, target_project, 'acc_prepare', 'OPERATOR');
     PERFORM public.acc_record_draft_event(
         target_journal, next_revision, actor_id, CASE WHEN next_number = 1 THEN 'PREPARED' ELSE 'REVISED' END, ''
     );
@@ -412,6 +413,7 @@ BEGIN
     SELECT id INTO STRICT target_revision FROM public.accounting_journalrevision
     WHERE journal_id = target_journal AND number = expected_revision;
     PERFORM public.acc_validate_frozen_revision(target_revision);
+    PERFORM public.acc_authorize_preposting(actor_id, draft.company_id, draft.project_id, 'acc_prepare', 'OPERATOR');
     UPDATE public.accounting_journaldraft SET status = 'SUBMITTED' WHERE id = target_journal;
     PERFORM public.acc_record_draft_event(target_journal, target_revision, actor_id, 'SUBMITTED', '');
     RETURN target_journal;
@@ -446,6 +448,8 @@ BEGIN
     IF approve THEN
         PERFORM public.acc_validate_frozen_revision(selected.id);
     END IF;
+    -- A permission change may have committed while review waited for a window.
+    PERFORM public.acc_authorize_preposting(actor_id, draft.company_id, draft.project_id, 'acc_review', 'MANAGER');
     UPDATE public.accounting_journaldraft
     SET status = decision, approved_by_id = CASE WHEN approve THEN actor_id ELSE NULL END,
         approved_fingerprint = CASE WHEN approve THEN selected.fingerprint ELSE '' END
@@ -477,6 +481,7 @@ BEGIN
     END IF;
     SELECT id INTO STRICT target_revision FROM public.accounting_journalrevision
     WHERE journal_id = target_journal AND number = expected_revision;
+    PERFORM public.acc_authorize_preposting(actor_id, draft.company_id, draft.project_id, 'acc_prepare', 'OPERATOR');
     UPDATE public.accounting_journaldraft
     SET status = 'WITHDRAWN', approved_by_id = NULL, approved_fingerprint = '' WHERE id = target_journal;
     PERFORM public.acc_record_draft_event(target_journal, target_revision, actor_id, 'WITHDRAWN', btrim(decision_reason));

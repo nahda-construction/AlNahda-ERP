@@ -64,7 +64,7 @@ class LineForm(forms.Form):
 class EntryLines(BaseFormSet):
     def payload(self):
         return [
-            form.payload() for form in self.forms if form.cleaned_data and not self._should_delete_form(form)
+            form.payload() for form in self.forms if form.cleaned_data and not form.cleaned_data.get("DELETE")
         ]
 
 

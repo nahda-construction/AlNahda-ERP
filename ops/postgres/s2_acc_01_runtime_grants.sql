@@ -1,0 +1,77 @@
+\set ON_ERROR_STOP on
+
+BEGIN;
+SELECT set_config('erp.runtime_role', :'runtime_role', true);
+
+DO $accounting_grants$
+DECLARE
+    runtime_name text := current_setting('erp.runtime_role');
+    runtime_role pg_roles%ROWTYPE;
+    relation regclass;
+    signature regprocedure;
+    allowed boolean;
+    privilege text;
+BEGIN
+    SELECT * INTO STRICT runtime_role FROM pg_roles WHERE rolname = runtime_name;
+    IF runtime_name = current_user OR NOT runtime_role.rolcanlogin OR runtime_role.rolsuper
+        OR runtime_role.rolcreaterole OR runtime_role.rolcreatedb OR runtime_role.rolreplication
+        OR runtime_role.rolbypassrls OR EXISTS (SELECT 1 FROM pg_auth_members WHERE member = runtime_role.oid)
+        OR has_database_privilege(runtime_name, current_database(), 'CREATE')
+        OR has_schema_privilege(runtime_name, 'public', 'CREATE')
+    THEN
+        RAISE EXCEPTION 'The ERP runtime role must be an independent, restricted login';
+    END IF;
+
+    FOREACH relation IN ARRAY ARRAY[
+        'public.accounting_account'::regclass, 'public.accounting_costcenter'::regclass,
+        'public.accounting_analysiswindow'::regclass, 'public.accounting_supplierenrollment'::regclass,
+        'public.accounting_journaldraft'::regclass, 'public.accounting_journalrevision'::regclass,
+        'public.accounting_journalline'::regclass, 'public.accounting_journalaudit'::regclass
+    ] LOOP
+        EXECUTE format('REVOKE ALL ON TABLE %s FROM %I', relation, runtime_name);
+        EXECUTE format('GRANT SELECT ON TABLE %s TO %I', relation, runtime_name);
+        FOREACH privilege IN ARRAY ARRAY['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN']
+        LOOP
+            IF has_table_privilege(runtime_name, relation, privilege) OR (
+                privilege IN ('INSERT', 'UPDATE', 'REFERENCES')
+                AND has_any_column_privilege(runtime_name, relation, privilege)
+            ) THEN
+                RAISE EXCEPTION 'Unexpected effective % on %', privilege, relation;
+            END IF;
+        END LOOP;
+        IF has_table_privilege(runtime_name, relation, 'SELECT WITH GRANT OPTION') THEN
+            RAISE EXCEPTION 'Runtime may not grant read access to %', relation;
+        END IF;
+    END LOOP;
+
+    FOR signature, allowed IN SELECT * FROM (VALUES
+        ('public.acc_prepare(uuid,uuid,uuid,integer,integer,text,jsonb,jsonb)'::regprocedure, true),
+        ('public.acc_submit(uuid,integer,integer)'::regprocedure, true),
+        ('public.acc_review(uuid,integer,integer,boolean,text)'::regprocedure, true),
+        ('public.acc_withdraw(uuid,integer,integer,text)'::regprocedure, true),
+        ('public.acc_directory_immutable_identity()'::regprocedure, false),
+        ('public.acc_directory_account_hierarchy()'::regprocedure, false),
+        ('public.acc_has_permission(integer,text)'::regprocedure, false),
+        ('public.acc_authorize_preposting(integer,uuid,uuid,text,text)'::regprocedure, false),
+        ('public.acc_sample_amount(text)'::regprocedure, false),
+        ('public.acc_require_supplier(uuid,uuid)'::regprocedure, false),
+        ('public.acc_validate_sample_line(uuid,uuid,uuid,text,jsonb)'::regprocedure, false),
+        ('public.acc_revision_fingerprint(uuid)'::regprocedure, false),
+        ('public.acc_validate_frozen_revision(uuid)'::regprocedure, false),
+        ('public.acc_record_draft_event(uuid,uuid,integer,text,text)'::regprocedure, false),
+        ('public.acc_lock_current_draft(uuid,integer,integer,text,text)'::regprocedure, false)
+    ) AS rules(signature, allowed)
+    LOOP
+        EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', signature, runtime_name);
+        IF allowed THEN
+            EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', signature, runtime_name);
+        END IF;
+        IF has_function_privilege(runtime_name, signature, 'EXECUTE') <> allowed
+           OR has_function_privilege(runtime_name, signature, 'EXECUTE WITH GRANT OPTION')
+        THEN
+            RAISE EXCEPTION 'Unexpected effective EXECUTE on %', signature;
+        END IF;
+    END LOOP;
+END
+$accounting_grants$;
+COMMIT;
