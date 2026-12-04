@@ -1,5 +1,9 @@
 # سجل الإصدارات وخط الأساس
 
+نقطة القراءة (٤ ديسمبر ٢٠٢٦): `00c2e913697d6f33fed09fff717e3c6392be3afa` على main يمثل حالة قراءة هذا التحديث بعد دمج [#23](https://github.com/nahda-construction/AlNahda-ERP/pull/23)؛ آخر دمج وظيفي [#22](https://github.com/nahda-construction/AlNahda-ERP/pull/22). رأس التصميم [#24](https://github.com/nahda-construction/AlNahda-ERP/pull/24) `ba2920a7e47a96f6bc69c40bf8d7cf39381c7e54` ورأس التنفيذ [#25](https://github.com/nahda-construction/AlNahda-ERP/pull/25) `c0694c1b4349d8d2927a0a42bbd7d550d3c65138` مجرد مسودتين. #25 مبني فوق #24؛ فرّق عند المراجعة بين فرق التصميم وفرق التشغيل. لا وسم ولا إذن دمج بهذه الإحالة.
+
+## الإصدارات التاريخية
+
 | النوع | المرجع | الحالة |
 | --- | --- | --- |
 | متطلبات | [Handover v1.6](handover-v1.6/README.md) / [SRS v0.7](handover-v1.6/master_srs.md) | لقطة تاريخية، حجية القرارات حسب السجل |

@@ -1,5 +1,18 @@
 # حالة مشروع ERP في 29 نوفمبر 2026
 
+## حالة الاستئناف في ٤ ديسمبر ٢٠٢٦
+
+الهدف النظام الكامل بوظائفه وواجهاته وفق الخطة الأصلية. التطوير والقبول الميداني بالتوازي؛ لا نسخة مصغرة كتسليم بديل. يحصر المانع ما يوقفه، وتُجمع أعمال النطاق المحدد في دفعة، دون إذن عام. راجع [سجل القرار](decisions_ledger.md#مذكرة-تسليم-الإدارة-٤-ديسمبر-٢٠٢٦).
+
+| المسار | الوضع المثبت | الخطوة الممكنة وحدودها |
+| --- | --- | --- |
+| Sprint 1 المدمج | [#22](https://github.com/nahda-construction/AlNahda-ERP/pull/22) آخر دمج وظيفي؛ [#23](https://github.com/nahda-construction/AlNahda-ERP/pull/23) توثيق. A09 والقبول الميداني غير مغلقين. | التحضير من وثائق التشغيل؛ لا ميدان قبل إذن الإدارة وموعده. انظر [الموانع](open_blockers.md). |
+| S2-01 | [بطاقة الميزانية عند G3](https://github.com/nahda-construction/AlNahda-ERP/blob/133c398356cf5b1458f88c7cdbccb23168d2456a/docs/reference/s2-01-budget-versioning.md) معتمدة تصميميًا؛ تنفيذ مأذون في نطاق البطاقة فقط. [#25](https://github.com/nahda-construction/AlNahda-ERP/pull/25) مسودة على `c0694c1b4349d8d2927a0a42bbd7d550d3c65138` فوق رأس [#24](https://github.com/nahda-construction/AlNahda-ERP/pull/24) `ba2920a7e47a96f6bc69c40bf8d7cf39381c7e54`. القياس الميداني الأقدم غير مجتاز؛ لا قياس قبول مثبت على الرأس الحالي. | حضّر مطابقة القياس للرأس واطلب إذن استئناف الميدان؛ لا تثبيت للمخطط قبل BV-T07 ولا دمج من دون إذن مستقل. |
+| بقية Sprint 2 | [#24](https://github.com/nahda-construction/AlNahda-ERP/pull/24) تضم قرارات معتمدة بحدودها وتصاميم لم تعتمد. [مصدر التكلفة](https://github.com/nahda-construction/AlNahda-ERP/blob/ba2920a7e47a96f6bc69c40bf8d7cf39381c7e54/docs/reference/s2-design-batch.md#مصدر-التكلفة-والتوزيع-والمقارنة) تصميم فقط؛ أول واقعة وآلية التصحيح الجزئي لم تُعتمدا. | راجع التصميم القائم وجدول القرارات؛ لا بطاقة منافسة أو G3 أو برمجة أو FIN ضمن إذن التوثيق. |
+| الواجهات | المرجع [G2 2A](reference/source/ERP-02_G2_2A_AR.md) و[Master SRS](reference/handover-v1.6/master_srs.md). التجربة المنفصلة غير مرجعية حاليًا. | تجهّز الواجهات ضمن البطاقات والتبعيات الأصلية ومراجعاتها؛ لا تبدأ على قوة هذه الوثيقة. |
+
+## لقطة Sprint 1 التاريخية قبل تسليم الإدارة
+
 خط أساس التنفيذ المدمج: `7986495cfcadf8c8d16b47559ae902af9dd87d27` (S1-16 عبر [PR #22](https://github.com/nahda-construction/AlNahda-ERP/pull/22) · [CI main](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/46203272932) · [إغلاق فني](https://github.com/nahda-construction/AlNahda-ERP/pull/22#issuecomment-7247900763)). اعتمد المالك الإغلاق الفني لـS1-16 في المحادثة وأذن بالبديل B لـS1-15: استكمال التوثيق المتاح دون إغلاق القبول الميداني أو بدء Sprint 2. تخضع المتطلبات لمراجع Handover v1.6 وترتيب الحجية في `AGENTS.md`. تُقرأ حالة المراجعة والدمج والإغلاق التوثيقي من [PR #23](https://github.com/nahda-construction/AlNahda-ERP/pull/23) و[سجل نقل تفويض الإدارة](https://github.com/nahda-construction/AlNahda-ERP/pull/23#issuecomment-7248417508)؛ لا يعد S1-15/A08 مستوفى دون سجل إغلاق بعد الدمج ونجاح CI على main.
 
 | البطاقة | الحالة والدليل |
