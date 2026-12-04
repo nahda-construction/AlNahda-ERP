@@ -51,6 +51,7 @@ class JournalDraft(models.Model):
         APPROVED = "APPROVED", "Approved"
         REJECTED = "REJECTED", "Rejected"
         WITHDRAWN = "WITHDRAWN", "Withdrawn"
+        POSTED = "POSTED", "Posted"
 
     class Kind(models.TextChoices):
         SUPPLIER_ACCRUAL = "SUPPLIER_ACCRUAL", "Synthetic supplier accrual"
@@ -78,15 +79,15 @@ class JournalDraft(models.Model):
                 condition=Q(kind="SUPPLIER_ACCRUAL"), name="acc_draft_synthetic_kind",
             ),
             models.CheckConstraint(
-                condition=Q(status__in=("DRAFT", "SUBMITTED", "APPROVED", "REJECTED", "WITHDRAWN")),
+                condition=Q(status__in=("DRAFT", "SUBMITTED", "APPROVED", "REJECTED", "WITHDRAWN", "POSTED")),
                 name="acc_draft_status",
             ),
             models.CheckConstraint(condition=Q(revision__gte=1), name="acc_draft_positive_revision"),
             models.CheckConstraint(
                 condition=(
-                    Q(status="APPROVED", approved_by__isnull=False,
+                    Q(status__in=("APPROVED", "POSTED"), approved_by__isnull=False,
                       approved_fingerprint__regex="^[0-9a-f]{64}$")
-                    | (~Q(status="APPROVED") & Q(approved_by__isnull=True, approved_fingerprint=""))
+                    | (~Q(status__in=("APPROVED", "POSTED")) & Q(approved_by__isnull=True, approved_fingerprint=""))
                 ),
                 name="acc_draft_approval_shape",
             ),
@@ -181,7 +182,7 @@ class JournalAudit(models.Model):
                 fields=("revision",), condition=Q(event="APPROVED"), name="acc_one_approval_per_revision",
             ),
             models.CheckConstraint(
-                condition=Q(event__in=("PREPARED", "REVISED", "SUBMITTED", "APPROVED", "REJECTED", "WITHDRAWN")),
+                condition=Q(event__in=("PREPARED", "REVISED", "SUBMITTED", "APPROVED", "REJECTED", "WITHDRAWN", "POSTED")),
                 name="acc_audit_event",
             ),
         ]

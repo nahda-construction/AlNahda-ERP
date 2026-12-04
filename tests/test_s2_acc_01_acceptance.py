@@ -207,7 +207,7 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
         with self.assertRaises(TEST_REFUSALS):
             services.prepare(self.outside, **self.parameters())
 
-    def test_ver02_internal_arabic_view_respects_csrf_project_scope_and_no_publication(self):
+    def test_ver02_internal_arabic_view_respects_csrf_project_scope_and_no_unauthorized_publication(self):
         operator = Client(enforce_csrf_checks=True)
         operator.force_login(self.preparer)
         create = reverse("accounting:new")
@@ -262,13 +262,14 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
         )
         draft.refresh_from_db()
         self.assertEqual(draft.status, "APPROVED")
-        publisher = Client()
-        publisher.force_login(self.publisher)
-        self.assertEqual(
-            publisher.post(action, data | {"operation": "POST"}, HTTP_HOST="localhost").status_code, 404,
+        denied = approver.post(
+            action, data | {"operation": "POST", "request_key": str(uuid4())},
+            HTTP_HOST="localhost", HTTP_X_CSRFTOKEN=csrf,
         )
+        self.assertIn(denied.status_code, (403, 404))
         draft.refresh_from_db()
         self.assertEqual(draft.status, "APPROVED")
+        self.assertFalse(models.LedgerPosting.objects.filter(journal=draft).exists())
 
     def test_ver02_company_wide_shared_center_is_explicit_and_no_project_is_inherited(self):
         shared = self.center_for("COMMON", "SHARED")
@@ -349,7 +350,18 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
             [Decimal("1000.01"), Decimal("1000.01")],
         )
 
-    def test_db04_two_person_combined_and_three_role_post_stay_closed_before_shared_anchor(self):
+    def post(self, draft, *, actor=None, key=None, expected_revision=None):
+        return services.post(
+            actor or self.publisher, draft.pk, request_key=key or uuid4(),
+            expected_revision=draft.revision if expected_revision is None else expected_revision,
+        )
+
+    def ledger_shape(self):
+        return tuple(model.objects.count() for model in (
+            models.LedgerPosting, models.LedgerLine, models.SupplierMovement, models.PostingReceipt,
+        ))
+
+    def test_db04_two_person_combined_requires_dual_permission_and_posts_as_one_unit(self):
         manager = self.employee("acc-dual-manager", "MANAGER", "acc_review", "acc_post")
         self.preparer.user_permissions.add(self.permission("acc_review"), self.permission("acc_post"))
         ProjectAccess.objects.create(
@@ -358,52 +370,79 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
         )
         target = self.submit(self.prepare())
         initial_audit = set(target.audit_events.values_list("pk", flat=True))
-        url = reverse("accounting:action", args=[target.pk])
         for actor, can_review, can_post in (
-            (manager, True, True),
-            (self.approver, True, False),
-            (self.publisher, False, True),
-            (self.preparer, True, True),
+            (self.approver, True, False), (self.publisher, False, True), (self.preparer, True, True),
         ):
             with self.subTest(actor=actor.username):
                 self.assertEqual(can_access_accounting_scope(actor, Action.ACC_REVIEW, self.project.pk), can_review)
                 self.assertEqual(can_access_accounting_scope(actor, Action.ACC_POST, self.project.pk), can_post)
-                client = Client()
-                client.force_login(actor)
-                blocked = client.post(
-                    url, {"operation": "APPROVE_AND_POST", "expected_revision": target.revision},
-                    HTTP_HOST="localhost",
-                )
-                self.assertEqual(blocked.status_code, 404)
+                with self.assertRaises(TEST_REFUSALS):
+                    services.approve_and_post(actor, target.pk, expected_revision=target.revision, request_key=uuid4())
                 target.refresh_from_db()
                 self.assertEqual(target.status, "SUBMITTED")
                 self.assertIsNone(target.approved_by_id)
                 self.assertEqual(target.approved_fingerprint, "")
                 self.assertEqual(set(target.audit_events.values_list("pk", flat=True)), initial_audit)
+                self.assertEqual(self.ledger_shape(), (0, 0, 0, 0))
 
-        with self.assertRaises(PermissionDenied):
-            self.review(target, actor=self.preparer)
-        reviewed_by_manager = self.review(target, actor=manager)
-        self.assertEqual(self.committed_approval_evidence(reviewed_by_manager)[4], manager.pk)
-        self.assertEqual(
-            set(reviewed_by_manager.audit_events.values_list("actor_id", flat=True)),
-            {self.preparer.pk, manager.pk},
-        )
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(manager)
+        action = reverse("accounting:action", args=[target.pk])
+        detail = reverse("accounting:detail", args=[target.pk])
+        self.assertContains(client.get(detail, HTTP_HOST="localhost"), "اعتماد وترحيل")
+        payload = {"operation": "APPROVE_AND_POST", "expected_revision": target.revision, "request_key": str(uuid4())}
+        self.assertEqual(client.post(action, payload, HTTP_HOST="localhost").status_code, 403)
+        csrf = client.cookies["csrftoken"].value
+        self.assertEqual(client.post(action, payload, HTTP_HOST="localhost", HTTP_X_CSRFTOKEN=csrf).status_code, 302)
+        target.refresh_from_db()
+        self.assertEqual(target.status, "POSTED")
+        posting = models.LedgerPosting.objects.get(journal=target)
+        self.assertEqual((target.approved_by_id, posting.posted_by_id), (manager.pk, manager.pk))
+        events = target.audit_events.filter(event__in=("APPROVED", "POSTED"))
+        self.assertEqual(set(events.values_list("event", "actor_id")), {
+            ("APPROVED", manager.pk), ("POSTED", manager.pk),
+        })
+        self.assertTrue(events.get(event="APPROVED").approval_witnessed)
+        self.assertEqual(self.ledger_shape(), (1, 2, 1, 1))
+        self.assertEqual(services.approve_and_post(
+            manager, target.pk, expected_revision=target.revision, request_key=payload["request_key"],
+        ).posting_id, posting.pk)
+        self.assertEqual(self.ledger_shape(), (1, 2, 1, 1))
 
-        separate = self.submit(self.prepare())
-        with self.assertRaises(PermissionDenied):
-            self.review(separate, actor=self.publisher)
-        split_review = self.review(separate, actor=self.approver)
-        snapshot = self.committed_approval_evidence(split_review)
-        publisher = Client()
-        publisher.force_login(self.publisher)
-        denied_post = publisher.post(
-            reverse("accounting:action", args=[separate.pk]),
-            {"operation": "POST", "expected_revision": separate.revision}, HTTP_HOST="localhost",
-        )
-        self.assertEqual(denied_post.status_code, 404)
-        self.assertEqual(self.committed_approval_evidence(split_review), snapshot)
-        self.assertFalse(models.JournalDraft.objects.filter(status="POSTED").exists())
+    def test_db04_three_role_post_uses_historical_approval_and_current_publisher_scope(self):
+        target = self.review(self.submit(self.prepare()))
+        witness = self.committed_approval_evidence(target)
+        self.approver.user_permissions.add(self.permission("acc_post"))
+        with self.assertRaises(TEST_REFUSALS):
+            self.post(target, actor=self.approver)
+        self.approver.user_permissions.remove(self.permission("acc_review"))
+
+        self.publisher.user_permissions.remove(self.permission("acc_post"))
+        with self.assertRaises(TEST_REFUSALS):
+            self.post(target)
+        self.publisher.user_permissions.add(self.permission("acc_post"))
+        key = uuid4()
+        posted = self.post(target, key=key)
+        target.refresh_from_db()
+        self.assertEqual(target.status, "POSTED")
+        self.assertEqual(target.approved_by_id, self.approver.pk)
+        self.assertEqual(posted.posting.posted_by_id, self.publisher.pk)
+        self.assertEqual(self.ledger_shape(), (1, 2, 1, 1))
+        event = target.audit_events.get(event="APPROVED")
+        self.assertEqual((event.revision_id, event.pk, event.actor_id, event.occurred_at),
+                         (witness[0], witness[3], witness[4], witness[5]))
+        self.assertEqual(services.receipt_for(self.publisher, posted.pk).pk, posted.pk)
+        self.assertEqual(self.post(target, key=key).pk, posted.pk)
+        with self.assertRaises(TEST_REFUSALS):
+            services.receipt_for(self.outside, posted.pk)
+        self.publisher.user_permissions.remove(self.permission("acc_post"))
+        with self.assertRaises(TEST_REFUSALS):
+            services.receipt_for(self.publisher, posted.pk)
+        with self.assertRaises(TEST_REFUSALS):
+            self.post(target, key=key)
+        target.refresh_from_db()
+        self.assertEqual(target.status, "POSTED")
+        self.assertEqual(self.ledger_shape(), (1, 2, 1, 1))
 
     def test_ver03_self_approval_denied_despite_explicit_approval_membership(self):
         self.preparer.user_permissions.add(self.permission("acc_review"))
@@ -885,3 +924,179 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
             """)
             self.assertEqual(cursor.fetchone()[0], 0)
             transaction.set_rollback(True)
+
+    def test_db04_idempotency_key_content_and_concurrent_post_only_produce_one_bundle(self):
+        approved = self.review(self.submit(self.prepare()))
+        other = self.review(self.submit(self.prepare(lines=self.lines("1000.01"))))
+        keys = [uuid4(), uuid4()]
+        rendezvous = Barrier(2, timeout=10)
+
+        def post_concurrently(key):
+            connections.close_all()
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_backend_pid()")
+                    backend = cursor.fetchone()[0]
+                rendezvous.wait()
+                try:
+                    return backend, self.post(approved, key=key)
+                except TEST_REFUSALS:
+                    return backend, None
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(post_concurrently, key) for key in keys]
+            results = [future.result(timeout=20) for future in futures]
+        self.assertEqual(len({backend for backend, _ in results}), 2)
+        receipts = [result for _, result in results if result is not None]
+        self.assertTrue(receipts)
+        self.assertEqual(len({receipt.pk for receipt in receipts}), 1)
+        receipt = receipts[0]
+        self.assertEqual(self.post(approved, key=receipt.key).pk, receipt.pk)
+        with self.assertRaises(TEST_REFUSALS):
+            self.post(other, key=receipt.key)
+        self.assertEqual(self.ledger_shape(), (1, 2, 1, 1))
+        self.assertEqual(approved.audit_events.filter(event="POSTED").count(), 1)
+        self.assertFalse(other.audit_events.filter(event="POSTED").exists())
+
+    def test_db04_false_bundle_failure_rolls_back_combined_approval_posting_and_all_dependents(self):
+        manager = self.employee("acc-atomic-manager", "MANAGER", "acc_review", "acc_post")
+        submitted = self.submit(self.prepare())
+        initial_audit = set(submitted.audit_events.values_list("pk", flat=True))
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                CREATE FUNCTION public.test_acc_abort_financial_bundle() RETURNS trigger
+                LANGUAGE plpgsql AS $$
+                BEGIN
+                    RAISE EXCEPTION 'Synthetic posting target failure' USING ERRCODE='P0001';
+                END $$;
+            """)
+        try:
+            for model in (models.JournalAudit, models.SupplierMovement, models.PostingReceipt):
+                with self.subTest(model=model.__name__):
+                    table = sql.Identifier("public", model._meta.db_table)
+                    when = sql.SQL("WHEN (NEW.event = 'POSTED')") if model is models.JournalAudit else sql.SQL("")
+                    with connection.cursor() as cursor:
+                        cursor.execute(sql.SQL("""
+                            CREATE TRIGGER test_acc_abort_posting BEFORE INSERT ON {} FOR EACH ROW {}
+                            EXECUTE FUNCTION public.test_acc_abort_financial_bundle()
+                        """).format(table, when))
+                    try:
+                        with self.assertRaises(DatabaseError) as failure:
+                            services.approve_and_post(
+                                manager, submitted.pk, expected_revision=submitted.revision, request_key=uuid4(),
+                            )
+                        self.assertEqual(failure.exception.__cause__.sqlstate, "P0001")
+                        submitted.refresh_from_db()
+                        self.assertEqual(submitted.status, "SUBMITTED")
+                        self.assertIsNone(submitted.approved_by_id)
+                        self.assertEqual(submitted.approved_fingerprint, "")
+                        self.assertEqual(set(submitted.audit_events.values_list("pk", flat=True)), initial_audit)
+                        self.assertEqual(self.ledger_shape(), (0, 0, 0, 0))
+                    finally:
+                        with connection.cursor() as cursor:
+                            cursor.execute(sql.SQL("DROP TRIGGER test_acc_abort_posting ON {}").format(table))
+        finally:
+            with connection.cursor() as cursor:
+                cursor.execute("DROP FUNCTION public.test_acc_abort_financial_bundle()")
+
+    def test_ver04_deferred_constraint_rejects_one_cent_defect_at_commit_behind_valid_draft(self):
+        approved = self.review(self.submit(self.prepare()))
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                CREATE FUNCTION public.test_acc_distort_debit() RETURNS trigger
+                LANGUAGE plpgsql AS $$
+                BEGIN
+                    NEW.amount := NEW.amount - 0.01;
+                    RETURN NEW;
+                END $$;
+                CREATE TRIGGER test_acc_distort_debit BEFORE INSERT ON public.accounting_ledgerline
+                FOR EACH ROW WHEN (NEW.side = 'DEBIT') EXECUTE FUNCTION public.test_acc_distort_debit();
+            """)
+        try:
+            with self.assertRaises(IntegrityError) as deferred:
+                with transaction.atomic():
+                    receipt = self.post(approved)
+                    self.assertTrue(models.PostingReceipt.objects.filter(pk=receipt.pk).exists())
+                    self.assertEqual(self.ledger_shape(), (1, 2, 1, 1))
+            self.assertEqual(deferred.exception.__cause__.sqlstate, "23514")
+        finally:
+            with connection.cursor() as cursor:
+                cursor.execute("DROP TRIGGER test_acc_distort_debit ON public.accounting_ledgerline")
+                cursor.execute("DROP FUNCTION public.test_acc_distort_debit()")
+        approved.refresh_from_db()
+        self.assertEqual(approved.status, "APPROVED")
+        self.assertEqual(self.ledger_shape(), (0, 0, 0, 0))
+        self.assertFalse(approved.audit_events.filter(event="POSTED").exists())
+
+    def reversal_for(self, posted, *, actor=None, voucher=None):
+        return services.prepare_reversal(
+            actor or self.preparer, posted.posting_id, entry_date=DAY, reason="Synthetic full reversal",
+            voucher_reference=voucher or f"ACC-REV-{uuid4().hex}",
+        )
+
+    def test_ver05_full_reversal_uses_exact_original_lines_and_supplier_direction_once(self):
+        direct = self.post(self.review(self.submit(self.prepare())))
+        original = direct.posting
+        original_lines = {
+            line.position: (line.side, line.amount, line.account_id, line.currency, line.source_line_id)
+            for line in models.LedgerLine.objects.filter(posting=original)
+        }
+        reversal_draft = self.reversal_for(direct)
+        reversal_reviewed = self.review(self.submit(reversal_draft))
+        key = uuid4()
+        reversal = self.post(reversal_reviewed, key=key)
+        self.assertEqual(reversal.posting.reversal_of_id, original.pk)
+        self.assertEqual(reversal.posting.journal.project_id, original.journal.project_id)
+        self.assertEqual(self.post(reversal_reviewed, key=key).pk, reversal.pk)
+        self.assertEqual(self.ledger_shape(), (2, 4, 2, 2))
+        historical_fields = ("project_id", "center_id", "work_node_id", "vendor_id", "cost_element", "payable_reference")
+        for line in models.LedgerLine.objects.filter(posting=reversal.posting).select_related("source_line"):
+            side, amount, account_id, currency, source_id = original_lines[line.position]
+            self.assertEqual(line.side, {"DEBIT": "CREDIT", "CREDIT": "DEBIT"}[side])
+            self.assertEqual((line.amount, line.account_id, line.currency), (amount, account_id, currency))
+            source = models.JournalLine.objects.get(pk=source_id)
+            self.assertEqual(tuple(getattr(line.source_line, field) for field in historical_fields),
+                             tuple(getattr(source, field) for field in historical_fields))
+        reloaded = {
+            line.position: (line.side, line.amount, line.account_id, line.currency, line.source_line_id)
+            for line in models.LedgerLine.objects.filter(posting=original)
+        }
+        self.assertEqual(reloaded, original_lines)
+        old_movement = models.SupplierMovement.objects.get(ledger_line__posting=original)
+        new_movement = models.SupplierMovement.objects.get(ledger_line__posting=reversal.posting)
+        self.assertEqual(old_movement.signed_amount, -new_movement.signed_amount)
+        self.assertEqual((old_movement.supplier_id, old_movement.payable_reference),
+                         (new_movement.supplier_id, new_movement.payable_reference))
+        with self.assertRaises(TEST_REFUSALS):
+            another = self.reversal_for(direct)
+            self.post(self.review(self.submit(another)))
+        self.assertEqual(self.ledger_shape(), (2, 4, 2, 2))
+
+    def test_ver05_closed_period_and_disabled_account_leave_post_and_reversal_unchanged(self):
+        original = self.post(self.review(self.submit(self.prepare())))
+        next_approved = self.review(self.submit(self.prepare(lines=self.lines("30.00"))))
+        expected = self.ledger_shape()
+        models.AnalysisWindow.objects.filter(pk=self.window.pk).update(closed=True)
+        with self.assertRaises(TEST_REFUSALS):
+            self.post(next_approved)
+        with self.assertRaises(TEST_REFUSALS):
+            self.post(self.review(self.submit(self.reversal_for(original))))
+        models.AnalysisWindow.objects.filter(pk=self.window.pk).update(closed=False)
+        models.Account.objects.filter(pk=self.direct.pk).update(active=False)
+        with self.assertRaises(TEST_REFUSALS):
+            self.post(self.review(self.submit(self.reversal_for(original))))
+        next_approved.refresh_from_db()
+        self.assertEqual(next_approved.status, "APPROVED")
+        self.assertEqual(self.ledger_shape(), expected)
+
+    def test_db03_reverse_migrations_after_posted_history_fail_before_any_tables_are_removed(self):
+        posted = self.post(self.review(self.submit(self.prepare())))
+        expected = self.ledger_shape()
+        tables = set(connection.introspection.table_names())
+        with self.assertRaises(DatabaseError):
+            MigrationExecutor(connection).migrate([("accounting", None)])
+        self.assertEqual(set(connection.introspection.table_names()), tables)
+        self.assertEqual(self.ledger_shape(), expected)
+        self.assertTrue(models.PostingReceipt.objects.filter(pk=posted.pk).exists())

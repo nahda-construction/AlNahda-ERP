@@ -42,12 +42,14 @@
     </tbody>
 </table>
 {% if can_edit %}<p><a href="{% url 'accounting:edit' journal.pk %}">تعديل المسودة</a></p>{% endif %}
-{% if can_submit or can_withdraw or can_review %}
+{% if can_submit or can_withdraw or can_review or can_post or can_approve_and_post %}
 <form method="post" action="{% url 'accounting:action' journal.pk %}">
     {% csrf_token %}
     {{ action_form.as_p }}
     {% if can_submit %}<button name="operation" value="SUBMIT">تقديم للمراجعة</button>{% endif %}
     {% if can_withdraw %}<button name="operation" value="WITHDRAW">سحب قبل النشر</button>{% endif %}
+    {% if can_post %}<button name="operation" value="POST">ترحيل النسخة المعتمدة</button>{% endif %}
+    {% if can_approve_and_post %}<button name="operation" value="APPROVE_AND_POST">اعتماد وترحيل</button>{% endif %}
     {% if can_review %}<button name="operation" value="APPROVE">اعتماد المراجعة</button>
         <button name="operation" value="REJECT">رفض</button>{% endif %}
 </form>

@@ -69,6 +69,7 @@ class EntryLines(BaseFormSet):
 
 
 class ActionForm(forms.Form):
+    request_key = forms.UUIDField(required=False, widget=forms.HiddenInput())
     expected_revision = forms.IntegerField(min_value=1, widget=forms.HiddenInput())
     reason = forms.CharField(label="السبب", max_length=500, required=False)
 
@@ -101,3 +102,9 @@ def line_form_data(post):
             raise ValidationError("حقل سطر غير معروف.")
         data[key] = value
     return data
+
+
+class ReversalForm(forms.Form):
+    entry_date = forms.DateField(label="تاريخ قيد العكس", widget=forms.DateInput(attrs={"type": "date"}))
+    voucher_reference = forms.CharField(label="رقم سند العكس", max_length=160)
+    reason = forms.CharField(label="مبرر العكس", max_length=500)

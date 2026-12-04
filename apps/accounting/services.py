@@ -224,3 +224,45 @@ def withdraw(actor, journal_id, *, expected_revision, reason):
         raise PermissionDenied
     _exec("acc_withdraw", [journal.pk, actor.pk, expected_revision, _text(reason, 500)], "uuid integer integer text")
     return journal_for(actor, journal.pk)
+
+
+def _posting_command(function, actor, journal_id, expected_revision, request_key):
+    from .ledger_models import PostingReceipt
+
+    journal = _read_current(actor, journal_id, expected_revision, Action.ACC_POST)
+    if journal.created_by_id == actor.pk:
+        raise PermissionDenied
+    receipt_id = _exec(function, [
+        journal.pk, actor.pk, _positive_revision(expected_revision), _identifier(request_key),
+    ], "uuid integer integer uuid")
+    return PostingReceipt.objects.select_related("posting").get(pk=receipt_id)
+
+
+@transaction.atomic
+def post(actor, journal_id, *, expected_revision, request_key):
+    return _posting_command("acc_post", actor, journal_id, expected_revision, request_key)
+
+
+@transaction.atomic
+def approve_and_post(actor, journal_id, *, expected_revision, request_key):
+    return _posting_command("acc_approve_and_post", actor, journal_id, expected_revision, request_key)
+
+
+@transaction.atomic
+def receipt_for(actor, receipt_id):
+    from .ledger_models import PostingReceipt
+
+    if not actor.is_authenticated:
+        raise PermissionDenied
+    authorized = _exec("acc_receipt", [_identifier(receipt_id), actor.pk], "uuid integer")
+    return PostingReceipt.objects.select_related("posting__journal").get(pk=authorized)
+
+
+@transaction.atomic
+def prepare_reversal(actor, posting_id, *, entry_date, reason, voucher_reference):
+    if not actor.is_authenticated:
+        raise PermissionDenied
+    journal_id = _exec("acc_prepare_reversal", [
+        _identifier(posting_id), actor.pk, _date(entry_date), _text(reason, 500), _text(voucher_reference, 160),
+    ], "uuid integer date text text")
+    return journal_for(actor, journal_id)
