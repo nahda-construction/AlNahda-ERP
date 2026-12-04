@@ -803,3 +803,90 @@ class CostSourceAcceptanceTests(TransactionTestCase):
         self.assertEqual(cancelled.status, "CANCELLED")
         restored = self.approved("REVERSE", self.reversal(source, reduced))
         self.assertEqual((restored.quantity, restored.amount), (Decimal("1"), Decimal("100.00")))
+
+    def test_d02_concurrent_same_invoice_identity_does_not_apply_the_difference_twice(self):
+        source = self.approved("PROOF", self.proof())
+        same_invoice = self.invoice(source, "305")
+        first, second = [self.prepare("INVOICE", same_invoice) for _ in range(2)]
+        self.race(lambda: self.decide(first), lambda: self.decide(second))
+        self.assertEqual(
+            list(models.CostEffect.objects.filter(request_id__in=(first.pk, second.pk))
+                 .values_list("amount", flat=True)),
+            [Decimal("5.00")],
+        )
+
+    def test_d03_half_cent_correction_reverses_zero_cash_and_then_original_cent(self):
+        source = self.approved("PROOF", self.proof(end="2", net="0.01"))
+        first, second = [self.approved("CORRECT", self.correction(source)) for _ in range(2)]
+        self.assertEqual((first.amount, second.amount), (Decimal("-0.01"), Decimal("0.00")))
+        return_second = self.approved("REVERSE", self.reversal(source, second))
+        return_first = self.approved("REVERSE", self.reversal(source, first))
+        self.assertEqual(
+            [(movement.quantity, movement.amount) for movement in (return_second, return_first)],
+            [(Decimal("1.0000"), Decimal("0.00")), (Decimal("1.0000"), Decimal("0.01"))],
+        )
+        self.assertEqual(list(return_first.movements.values_list("destination_id", "amount")), [
+            (None, Decimal("0.01")),
+        ])
+
+    def test_d06_correction_does_not_release_proven_coverage_for_recognition(self):
+        source = self.approved("PROOF", self.proof())
+        self.approved("CORRECT", self.correction(source))
+        held = self.decide(self.prepare("PROOF", self.proof(part="ATTEMPTED-REACCEPTANCE", end="1", net="100")))
+        self.assertEqual(held.status, "HELD")
+        self.assertFalse(models.CostEffect.objects.filter(request_id=held.pk).exists())
+
+    def test_d07_attributed_invoice_change_that_exceeds_the_traced_increase_is_held(self):
+        source = self.approved("PROOF", self.proof())
+        increase = self.approved("INVOICE", self.invoice(source, "305"))
+        amendment = self.prepare("INVOICE", self.invoice(
+            source, "299", revision="2", previous_invoice_id=str(increase.pk),
+            negative_assignments={"unallocated": "6.00"}, negative_evidence_reference="ATTACHED-ASSIGNMENT",
+        ))
+        held = self.decide(amendment)
+        self.assertEqual(held.status, "HELD")
+        self.assertEqual(list(increase.movements.values_list("destination_id", "amount")), [
+            (None, Decimal("5.00")),
+        ])
+        self.assertFalse(models.CostEffect.objects.filter(request_id=held.pk).exists())
+
+    def test_d09_cross_project_employee_cannot_submit_or_approve_using_leaked_identifiers(self):
+        draft = self.prepare("PROOF", self.proof())
+        outsider = self.employee(
+            "restricted-peer", ProjectAccess.Role.MANAGER,
+            "cost_prepare", "cost_approve_prove", project=self.other_project,
+        )
+        with self.assertRaises(REFUSALS):
+            self.decide(draft, actor=outsider)
+        with self.assertRaises(REFUSALS):
+            services.submit(outsider, self.other_project.pk, draft.pk, expected_revision=draft.revision)
+        self.assertFalse(models.CostEffect.objects.filter(request_id=draft.pk).exists())
+        self.assertFalse(models.CostReceipt.objects.filter(request_id=draft.pk).exists())
+
+    def test_d08_protected_correction_waits_for_cut_without_blocking_snapshot_membership(self):
+        source = self.approved("PROOF", self.proof())
+        correction = self.prepare("CORRECT", self.correction(source))
+        body = services._effect_body(correction)
+        correction_pid = Queue()
+
+        def direct_post():
+            self.send_pid(correction_pid)
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        "SELECT public.cst_post(%s, %s::integer, %s::integer, %s, %s::text, %s)",
+                        [correction.pk, self.manager.pk, correction.revision, uuid4(), "e" * 64, Jsonb(body)],
+                    )
+            except DatabaseError as exc:
+                return exc.__cause__.sqlstate
+            self.fail("Correction posted after a committed cut of its only eligible window")
+
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            with transaction.atomic(), connection.cursor() as cursor:
+                cursor.execute("SELECT public.cst_lock_windows(%s)", [self.project.pk])
+                approval = worker.submit(self.on_connection, direct_post)
+                self.wait_for_lock(correction_pid.get(timeout=8))
+                snapshot = self.cut(self.window)
+                self.assertEqual(list(snapshot.memberships.values_list("effect_id", flat=True)), [source.pk])
+            self.assertEqual(approval.result(timeout=12), "22023")
+        self.assertFalse(models.CostEffect.objects.filter(request_id=correction.pk).exists())

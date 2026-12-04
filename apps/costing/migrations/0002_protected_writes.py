@@ -20,7 +20,7 @@ def remove_protected_writes(apps, schema_editor):
         $guard$;
         DROP FUNCTION public.cst_post(uuid, integer, integer, uuid, text, jsonb);
         DROP FUNCTION public.cst_validate_correction(uuid, jsonb, numeric, numeric, numeric);
-        DROP FUNCTION public.cst_validate_allocation(uuid, jsonb, jsonb, numeric);
+        DROP FUNCTION public.cst_validate_allocation(uuid, uuid, jsonb, jsonb, numeric);
         DROP FUNCTION public.cst_balances(uuid);
         DROP FUNCTION public.cst_grant_period(uuid, integer, integer, uuid, text);
         DROP FUNCTION public.cst_transition(uuid, integer, integer, text, text, uuid, text);

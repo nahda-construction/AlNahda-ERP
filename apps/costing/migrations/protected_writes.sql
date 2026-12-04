@@ -361,7 +361,9 @@ AS $$
     GROUP BY move.destination_id
 $$;
 
-CREATE FUNCTION public.cst_validate_allocation(target_proof uuid, body jsonb, frozen jsonb, current_total numeric)
+CREATE FUNCTION public.cst_validate_allocation(
+    target_proof uuid, target_project uuid, body jsonb, frozen jsonb, current_total numeric
+)
 RETURNS void
 LANGUAGE plpgsql SET search_path = pg_catalog
 AS $$
@@ -374,6 +376,15 @@ BEGIN
        OR EXISTS (
            SELECT 1 FROM jsonb_each_text(frozen->'weights') AS weight
            WHERE public.cst_exact_numeric(weight.value, 4) <= 0 OR weight.value IS NULL
+              OR NOT EXISTS (
+                  SELECT 1 FROM public.projects_worknode AS node
+                  WHERE node.id::text = weight.key AND node.project_id = target_project
+                    AND node.node_type IN ('ITEM', 'ACTIVITY_1', 'ACTIVITY_2')
+                    AND node.status = 'ACTIVE'
+                    AND NOT EXISTS (
+                        SELECT 1 FROM public.projects_worknode AS child WHERE child.parent_id = node.id
+                    )
+              )
        ) THEN
         RAISE EXCEPTION 'Invalid protected allocation basis' USING ERRCODE = '22023';
     END IF;
@@ -647,15 +658,17 @@ BEGIN
                 USING ERRCODE = '22023';
         END IF;
     ELSE
+        -- The report cut holds the window lock and its membership FK may take
+        -- KEY SHARE on these effects. Neither writer changes effect keys.
         SELECT effect.* INTO STRICT original
         FROM public.costing_costeffect AS effect
         WHERE effect.id = original_id AND effect.scope_id = request.scope_id
-        FOR UPDATE;
+        FOR NO KEY UPDATE;
         proof_id := (request.payload->>'part_id')::uuid;
         SELECT effect.* INTO STRICT proof
         FROM public.costing_costeffect AS effect
         WHERE effect.id = proof_id AND effect.scope_id = request.scope_id AND effect.original_id IS NULL
-        FOR UPDATE;
+        FOR NO KEY UPDATE;
         IF performance_date IS DISTINCT FROM proof.performance_date
             OR (request.kind IN ('ALLOCATE', 'CORRECT') AND original_id IS DISTINCT FROM proof_id)
             OR (request.kind <> 'INVOICE' AND (invoice_series <> '' OR invoice_revision <> ''))
@@ -764,7 +777,7 @@ BEGIN
             THEN
                 RAISE EXCEPTION 'Allocation conflicts with protected coverage' USING ERRCODE = '22023';
             END IF;
-            PERFORM public.cst_validate_allocation(proof_id, body, request.payload, current_total);
+            PERFORM public.cst_validate_allocation(proof_id, target_project, body, request.payload, current_total);
         ELSIF request.kind = 'CORRECT' THEN
             IF scope.indivisible OR quantity >= 0 OR current_corrected_quantity - quantity > proof.quantity
                OR quantity IS DISTINCT FROM -public.cst_exact_numeric(request.payload->>'quantity', 4)
@@ -949,7 +962,7 @@ REVOKE ALL ON FUNCTION public.cst_exact_numeric(text, integer),
     public.cst_transition(uuid, integer, integer, text, text, uuid, text),
     public.cst_grant_period(uuid, integer, integer, uuid, text),
     public.cst_balances(uuid),
-    public.cst_validate_allocation(uuid, jsonb, jsonb, numeric),
+    public.cst_validate_allocation(uuid, uuid, jsonb, jsonb, numeric),
     public.cst_validate_correction(uuid, jsonb, numeric, numeric, numeric),
     public.cst_post(uuid, integer, integer, uuid, text, jsonb)
 FROM PUBLIC;

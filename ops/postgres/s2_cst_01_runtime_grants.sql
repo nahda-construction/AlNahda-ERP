@@ -57,7 +57,7 @@ BEGIN
         ('public.cst_grant_period(uuid,integer,integer,uuid,text)'::regprocedure, true),
         ('public.cst_post(uuid,integer,integer,uuid,text,jsonb)'::regprocedure, true),
         ('public.cst_balances(uuid)'::regprocedure, false),
-        ('public.cst_validate_allocation(uuid,jsonb,jsonb,numeric)'::regprocedure, false),
+        ('public.cst_validate_allocation(uuid,uuid,jsonb,jsonb,numeric)'::regprocedure, false),
         ('public.cst_validate_correction(uuid,jsonb,numeric,numeric,numeric)'::regprocedure, false),
         ('public.cst_exact_numeric(text,integer)'::regprocedure, false),
         ('public.cst_authorize(uuid,integer,text[],text)'::regprocedure, false),
