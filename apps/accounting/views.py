@@ -197,10 +197,19 @@ def detail(request, journal_id):
     owns = journal.created_by_id == request.user.pk
     prepare = owns and _check_scope(request.user, Action.ACC_PREPARE, journal.project_id)
     review = not owns and _check_scope(request.user, Action.ACC_REVIEW, journal.project_id)
+    history = list(journal.audit_events.select_related("actor", "revision").order_by("occurred_at", "pk"))
+    approval = None
+    if journal.status == "APPROVED" and journal.approved_fingerprint == version.fingerprint:
+        approval = next((
+            event for event in history
+            if event.event == "APPROVED" and event.revision_id == version.pk
+            and event.actor_id == journal.approved_by_id
+        ), None)
     return _render(
         request, "detail", journal=journal, status=STATUSES[journal.status], version=version,
         lines=version.lines.order_by("position"),
-        history=[(item, AUDIT_EVENTS.get(item.event, item.event)) for item in journal.audit_events.order_by("occurred_at", "pk")],
+        approval=approval,
+        history=[(item, AUDIT_EVENTS.get(item.event, item.event)) for item in history],
         can_edit=prepare and journal.status in {"DRAFT", "REJECTED", "WITHDRAWN"},
         can_submit=prepare and journal.status == "DRAFT",
         can_withdraw=prepare and journal.status in {"DRAFT", "SUBMITTED", "APPROVED"},

@@ -26,6 +26,7 @@ from psycopg.types.json import Jsonb
 
 from apps.access_control.models import ProjectAccess
 from apps.access_control.policies import EMPLOYEE_GROUP
+from apps.access_control.services import revoke_project_access
 from apps.accounting import models, services
 from apps.projects.models import Party, Project, WorkNode
 
@@ -394,6 +395,201 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
         direct.refresh_from_db()
         self.assertEqual(direct.status, "SUBMITTED")
 
+    def review_authority(self, method, stage):
+        reviewer = self.employee(f"acc-{stage}-{method}", "MANAGER", "acc_review")
+        permission = self.permission("acc_review")
+        if method == "direct_grant":
+            return reviewer, lambda: reviewer.user_permissions.remove(permission)
+        if method in {"group_grant", "group_membership"}:
+            reviewer.user_permissions.remove(permission)
+            group = Group.objects.create(name=f"Synthetic reviewers {stage}-{method}")
+            group.permissions.add(permission)
+            reviewer.groups.add(group)
+            if method == "group_grant":
+                return reviewer, lambda: group.permissions.remove(permission)
+            return reviewer, lambda: reviewer.groups.remove(group)
+        if method == "project_member":
+            self.approver.user_permissions.add(self.permission("manage_project_access"))
+            membership = ProjectAccess.objects.get(user=reviewer, project=self.project, role="MANAGER")
+            return reviewer, lambda: revoke_project_access(actor=self.approver, membership_id=membership.pk)
+        if method == "inactive_account":
+            return reviewer, lambda: get_user_model().objects.filter(pk=reviewer.pk).update(is_active=False)
+        raise AssertionError(f"Unknown authority case: {method}")
+
+    def committed_approval_evidence(self, journal):
+        journal.refresh_from_db()
+        self.assertEqual(journal.status, "APPROVED")
+        revision = models.JournalRevision.objects.get(journal=journal, number=journal.revision)
+        audit = journal.audit_events.get(event="APPROVED", revision=revision)
+        self.assertEqual(journal.approved_by_id, audit.actor_id)
+        self.assertTrue(timezone.is_aware(audit.occurred_at))
+        self.assertEqual(journal.approved_fingerprint, revision.fingerprint)
+        self.assertEqual(len(revision.fingerprint), 64)
+        return revision.pk, revision.number, revision.fingerprint, audit.pk, audit.actor_id, audit.occurred_at, audit.reason
+
+    def test_db04_committed_approval_survives_subsequent_authority_revocation(self):
+        for method in ("direct_grant", "group_grant", "group_membership", "project_member", "inactive_account"):
+            with self.subTest(method=method):
+                reviewer, revoke = self.review_authority(method, "after")
+                target = self.submit(self.prepare())
+                fresh = self.submit(self.prepare())
+                self.review(target, actor=reviewer, reason="Synthetic approval authorized at the time")
+                evidence = self.committed_approval_evidence(target)
+                self.assertEqual(evidence[4], reviewer.pk)
+                with transaction.atomic():
+                    revoke()
+                with self.assertRaises(TEST_REFUSALS):
+                    self.review(fresh, actor=reviewer)
+                self.assertEqual(self.committed_approval_evidence(target), evidence)
+                viewer = Client()
+                viewer.force_login(self.publisher)
+                displayed = viewer.get(reverse("accounting:detail", args=[target.pk]), HTTP_HOST="localhost")
+                self.assertContains(displayed, evidence[2])
+                self.assertContains(displayed, reviewer.username)
+                self.assertEqual(displayed.context["approval"].occurred_at, evidence[5])
+                fresh.refresh_from_db()
+                self.assertEqual(fresh.status, "SUBMITTED")
+                self.assertFalse(fresh.audit_events.filter(event="APPROVED").exists())
+
+    def test_ver03_revocation_committed_before_review_never_creates_approval_evidence(self):
+        for method in ("direct_grant", "group_grant", "group_membership", "project_member", "inactive_account"):
+            with self.subTest(method=method):
+                reviewer, revoke = self.review_authority(method, "before")
+                target = self.submit(self.prepare())
+                audit_ids = set(target.audit_events.values_list("pk", flat=True))
+                with transaction.atomic():
+                    revoke()
+                with self.assertRaises(TEST_REFUSALS):
+                    self.review(target, actor=reviewer)
+                target.refresh_from_db()
+                self.assertEqual(target.status, "SUBMITTED")
+                self.assertIsNone(target.approved_by_id)
+                self.assertEqual(target.approved_fingerprint, "")
+                self.assertEqual(set(target.audit_events.values_list("pk", flat=True)), audit_ids)
+
+    def test_db04_withdrawn_or_revised_content_cannot_reuse_historical_approval(self):
+        voucher = "ACC-HISTORICAL-APPROVAL"
+        target = self.submit(self.prepare(voucher_reference=voucher))
+        reviewed = self.review(target, reason="Synthetic original approval")
+        old_revision, old_number, old_hash, old_audit, old_actor, old_time, old_reason = (
+            self.committed_approval_evidence(reviewed)
+        )
+        self.approver.user_permissions.remove(self.permission("acc_review"))
+        with self.assertRaises(TEST_REFUSALS):
+            self.prepare(
+                voucher_reference=voucher, draft_id=target.pk, expected_revision=old_number,
+                lines=self.lines("1000.01"),
+            )
+        withdrawn = services.withdraw(
+            self.preparer, target.pk, expected_revision=old_number, reason="Synthetic source evidence changed",
+        )
+        self.assertEqual(withdrawn.status, "WITHDRAWN")
+        self.assertIsNone(withdrawn.approved_by_id)
+        self.assertEqual(withdrawn.approved_fingerprint, "")
+        self.assertEqual(withdrawn.audit_events.get(event="WITHDRAWN").actor_id, self.preparer.pk)
+
+        changed = self.prepare(
+            voucher_reference=voucher, draft_id=target.pk, expected_revision=withdrawn.revision,
+            lines=self.lines("1000.01"),
+        )
+        self.assertGreater(changed.revision, old_number)
+        self.assertEqual(changed.approved_fingerprint, "")
+        pending = self.submit(changed)
+        replacement = self.employee("acc-replacement", "MANAGER", "acc_review")
+        with self.assertRaises(TEST_REFUSALS):
+            services.review(replacement, pending.pk, expected_revision=old_number, approve=True)
+        self.assertEqual(
+            models.JournalDraft.objects.get(pk=pending.pk).status, "SUBMITTED",
+        )
+        fresh_approval = self.review(pending, actor=replacement, reason="Synthetic new version approved")
+        evidence = self.committed_approval_evidence(fresh_approval)
+        self.assertNotEqual(evidence[2], old_hash)
+        self.assertEqual(evidence[4], replacement.pk)
+        old_event = models.JournalAudit.objects.get(pk=old_audit)
+        self.assertEqual((old_event.revision_id, old_event.actor_id, old_event.occurred_at, old_event.reason),
+                         (old_revision, old_actor, old_time, old_reason))
+        self.assertEqual(models.JournalRevision.objects.get(pk=old_revision).fingerprint, old_hash)
+
+    def test_ver03_approval_evidence_has_one_event_and_matches_approver_and_revision(self):
+        target = self.review(self.submit(self.prepare()))
+        original = self.committed_approval_evidence(target)
+        current_revision_id = original[0]
+        for actor_id, expected_state in ((self.publisher.pk, "23514"), (self.approver.pk, "23505")):
+            with self.subTest(actor_id=actor_id):
+                with self.assertRaises(IntegrityError) as error, transaction.atomic():
+                    models.JournalAudit.objects.create(
+                        journal=target, revision_id=current_revision_id, actor_id=actor_id,
+                        event="APPROVED", reason="Synthetic invalid duplicate", occurred_at=timezone.now(),
+                    )
+                self.assertEqual(error.exception.__cause__.sqlstate, expected_state)
+        self.assertEqual(self.committed_approval_evidence(target), original)
+
+    def test_db04_committed_review_keeps_direct_or_group_witness_until_audit_commit(self):
+        audit_gate = 3013680001
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                CREATE FUNCTION public.test_acc_pause_after_approval() RETURNS trigger
+                LANGUAGE plpgsql AS $$
+                BEGIN
+                    PERFORM pg_advisory_xact_lock(3013680001::bigint);
+                    RETURN NEW;
+                END $$;
+                CREATE TRIGGER test_acc_pause_after_approval AFTER INSERT ON public.accounting_journalaudit
+                FOR EACH ROW WHEN (NEW.event = 'APPROVED')
+                EXECUTE FUNCTION public.test_acc_pause_after_approval();
+            """)
+
+        def separate_connection(operation, backends):
+            connections.close_all()
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_backend_pid()")
+                    backends.put(cursor.fetchone()[0])
+                return operation()
+            finally:
+                connections.close_all()
+
+        try:
+            for method in ("direct_grant", "group_grant", "group_membership"):
+                with self.subTest(method=method):
+                    reviewer, revoke = self.review_authority(method, "during")
+                    target = self.submit(self.prepare())
+                    review_backends, revoke_backends = Queue(), Queue()
+                    with ThreadPoolExecutor(max_workers=2) as pool:
+                        with transaction.atomic(), connection.cursor() as cursor:
+                            cursor.execute("SELECT pg_backend_pid(), pg_advisory_xact_lock(%s::bigint)", [audit_gate])
+                            gate_holder = cursor.fetchone()[0]
+                            approving = pool.submit(
+                                separate_connection, lambda: self.review(target, actor=reviewer), review_backends,
+                            )
+                            approving_pid = review_backends.get(timeout=10)
+                            self.assertNotEqual(gate_holder, approving_pid)
+                            self.wait_for_blocker(cursor, waiting=approving_pid, blocker=gate_holder, future=approving)
+                            revoking = pool.submit(separate_connection, revoke, revoke_backends)
+                            revoking_pid = revoke_backends.get(timeout=10)
+                            self.assertNotIn(revoking_pid, (gate_holder, approving_pid))
+                            self.wait_for_blocker(cursor, waiting=revoking_pid, blocker=approving_pid, future=revoking)
+                        self.assertEqual(approving.result(timeout=15).status, "APPROVED")
+                        revoking.result(timeout=15)
+                    self.assertEqual(self.committed_approval_evidence(target)[4], reviewer.pk)
+                    fresh = self.submit(self.prepare())
+                    with self.assertRaises(TEST_REFUSALS):
+                        self.review(fresh, actor=reviewer)
+        finally:
+            with connection.cursor() as cursor:
+                cursor.execute("DROP TRIGGER test_acc_pause_after_approval ON public.accounting_journalaudit")
+                cursor.execute("DROP FUNCTION public.test_acc_pause_after_approval()")
+
+    def wait_for_blocker(self, cursor, *, waiting, blocker, future):
+        deadline = monotonic() + 10
+        while True:
+            cursor.execute("SELECT %s = ANY(pg_blocking_pids(%s))", [blocker, waiting])
+            if cursor.fetchone()[0]:
+                return
+            if future.done() or monotonic() >= deadline:
+                self.fail("The expected PostgreSQL lock dependency between separate connections was not observed.")
+            sleep(0.02)
+
     def test_ver03_direct_permission_revoked_during_window_wait_blocks_preposting_approval(self):
         submitted = self.submit(self.prepare())
         review_permission = self.permission("acc_review")
@@ -417,14 +613,7 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
                 review = pool.submit(approve)
                 waiting = backends.get(timeout=10)
                 self.assertNotEqual(waiting, holding)
-                deadline = monotonic() + 10
-                while True:
-                    cursor.execute("SELECT %s = ANY(pg_blocking_pids(%s))", [holding, waiting])
-                    if cursor.fetchone()[0]:
-                        break
-                    if review.done() or monotonic() >= deadline:
-                        self.fail("The distinct reviewer connection did not wait on the window held by this test.")
-                    sleep(0.02)
+                self.wait_for_blocker(cursor, waiting=waiting, blocker=holding, future=review)
                 self.approver.user_permissions.remove(review_permission)
             with self.assertRaises(PermissionDenied):
                 review.result(timeout=15)

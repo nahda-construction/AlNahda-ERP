@@ -12,6 +12,14 @@
     <dt>إصدار القاعدة</dt><dd><bdi>{{ version.rule_version }}</bdi></dd>
     <dt>دليل الاعتراف</dt><dd>{{ version.evidence_reference }} — {{ version.recognition_reason }}</dd>
 </dl>
+{% if approval %}
+<h2>اعتماد النسخة الحالية</h2>
+<dl>
+    <dt>المعتمد</dt><dd>{{ approval.actor.get_username }} <bdi>#{{ approval.actor_id }}</bdi></dd>
+    <dt>وقت الاعتماد</dt><dd>{{ approval.occurred_at }}</dd>
+    <dt>بصمة النسخة</dt><dd><bdi>{{ version.fingerprint }}</bdi></dd>
+</dl>
+{% endif %}
 <table>
     <thead><tr><th scope="col">الحساب التاريخي</th><th scope="col">الأبعاد المثبتة</th><th scope="col">مدين</th><th scope="col">دائن</th></tr></thead>
     <tbody>
@@ -42,7 +50,7 @@
 <h2>سجل الإجراءات</h2>
 <ul>
 {% for event, label in history %}
-    <li>{{ event.occurred_at }} — {{ event.actor.get_username }} — {{ label }}{% if event.reason %} — {{ event.reason }}{% endif %}</li>
+    <li>{{ event.occurred_at }} — {{ event.actor.get_username }} — {{ label }} — نسخة {{ event.revision.number }}{% if event.reason %} — {{ event.reason }}{% endif %}</li>
 {% empty %}<li>لا توجد أحداث.</li>{% endfor %}
 </ul>
 {% endblock %}

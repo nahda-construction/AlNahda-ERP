@@ -172,6 +172,9 @@ class JournalAudit(models.Model):
 
     class Meta:
         constraints = [
+            models.UniqueConstraint(
+                fields=("revision",), condition=Q(event="APPROVED"), name="acc_one_approval_per_revision",
+            ),
             models.CheckConstraint(
                 condition=Q(event__in=("PREPARED", "REVISED", "SUBMITTED", "APPROVED", "REJECTED", "WITHDRAWN")),
                 name="acc_audit_event",
