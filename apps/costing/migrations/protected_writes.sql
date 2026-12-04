@@ -153,16 +153,17 @@ END
 $$;
 
 CREATE FUNCTION public.cst_audit(
-    target_request uuid, target_scope uuid, actor integer, event text, revision integer, reason text
+    target_request uuid, target_scope uuid, actor integer, audit_event text,
+    audit_revision integer, audit_reason text
 )
 RETURNS void
 LANGUAGE sql SET search_path = pg_catalog
 AS $$
     INSERT INTO public.costing_costaudit
         (id, request_id, scope_id, actor_id, event, revision, reason, occurred_at, snapshot)
-    SELECT gen_random_uuid(), target_request, target_scope, actor, event, revision, reason, clock_timestamp(),
-           jsonb_build_object('kind', request.kind, 'content', request.payload)
-    FROM public.costing_costrequest AS request WHERE id = target_request
+    SELECT gen_random_uuid(), target_request, target_scope, actor, audit_event, audit_revision, audit_reason,
+           clock_timestamp(), jsonb_build_object('kind', request.kind, 'content', request.payload)
+    FROM public.costing_costrequest AS request WHERE request.id = target_request
 $$;
 
 CREATE FUNCTION public.cst_create_scope(

@@ -292,16 +292,22 @@ class CostSourceAcceptanceTests(TransactionTestCase):
         held = self.prepare("PROOF", new_part)
         self.refused(held)
         self.assertEqual(models.CostRequest.objects.get(pk=held.pk).status, "HELD")
-        for kind, content, classification in (
-            ("PROOF", new_part, "LATE"),
-            ("INVOICE", self.invoice(earlier, "103"), "SETTLEMENT"),
+        submitted = self.prepare("INVOICE", self.invoice(earlier, "103"))
+        for review, previous_status, classification in (
+            (held, "HELD", "LATE"),
+            (submitted, "SUBMITTED", "SETTLEMENT"),
         ):
-            with self.subTest(kind=kind):
-                review = self.prepare(kind, content)
+            with self.subTest(previous_status=previous_status):
+                review.refresh_from_db()
+                self.assertEqual(review.status, previous_status)
+                reason = f"Accounting approved a later window for {previous_status}"
                 services.authorize_alternate_period(
                     self.accountant, self.project.pk, review.pk,
-                    expected_revision=review.revision, period_id=alternate.pk, reason="Performance report issued",
+                    expected_revision=review.revision, period_id=alternate.pk, reason=reason,
                 )
+                authorization_event = review.audit_events.get(event="PERIOD_AUTHORIZED")
+                self.assertEqual(authorization_event.reason, reason)
+                self.assertEqual(authorization_event.actor_id, self.accountant.pk)
                 review.refresh_from_db()
                 movement = self.effect(self.decide(review))
                 self.assertEqual(movement.classification, classification)
