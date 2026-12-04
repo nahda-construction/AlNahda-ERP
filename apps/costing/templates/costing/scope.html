@@ -1,0 +1,24 @@
+{% extends "costing/base.html" %}
+{% block content %}
+<h1>{{ scope.reference }}</h1>
+<dl>
+    <dt>نسخة الاتفاق</dt><dd>{{ scope.agreement_evidence }}</dd>
+    <dt>سقف الكمية</dt><dd>{{ scope.ceiling }} {{ scope.unit }}</dd>
+</dl>
+{% if can_prepare %}
+<ul aria-label="إعداد طلب جديد">
+    {% for code, label in kinds.items %}
+    <li><a href="{% url 'costing:draft' project.id scope.id code %}">{{ label }}</a></li>
+    {% endfor %}
+</ul>
+{% endif %}
+<h2>الطلبات والأثر التاريخي</h2>
+<ul>
+    {% for entry, kind, status in displayed_requests %}
+    <li><a href="{% url 'costing:request' project.id entry.id %}">{{ kind }} — {{ status }} — <bdi>{{ entry.id }}</bdi></a></li>
+    {% empty %}
+    <li>لا توجد طلبات مسجلة.</li>
+    {% endfor %}
+</ul>
+{% include "costing/page.html" with page=requests only %}
+{% endblock %}

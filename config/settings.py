@@ -38,6 +38,7 @@ INSTALLED_APPS = [
     "apps.contracts.apps.ContractsConfig",
     "apps.access_control.apps.AccessControlConfig",
     "apps.test_transactions.apps.TestTransactionsConfig",
+    "apps.costing.apps.CostingConfig",
     "apps.inventory.apps.InventoryConfig",
 ]
 MIDDLEWARE = [

@@ -1,0 +1,15 @@
+{% extends "costing/base.html" %}
+{% block content %}
+<h1>نطاقات الخدمة</h1>
+{% if can_create_scope %}
+<p><a href="{% url 'costing:scope_create' project.id %}">ربط نطاق خدمة</a></p>
+{% endif %}
+<ul>
+    {% for scope in scopes %}
+        <li><a href="{% url 'costing:scope_detail' project.id scope.id %}">{{ scope.reference }}</a></li>
+    {% empty %}
+        <li>لا توجد نطاقات خدمة مسجلة.</li>
+    {% endfor %}
+</ul>
+{% include "costing/page.html" with page=scopes only %}
+{% endblock %}

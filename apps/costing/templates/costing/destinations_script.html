@@ -1,0 +1,24 @@
+const section = document.querySelector("[data-destinations]");
+const add = section.querySelector("[data-add-destination]");
+const count = section.querySelector('[name="destinations-TOTAL_FORMS"]');
+const limit = Number(section.querySelector('[name="destinations-MAX_NUM_FORMS"]').value);
+const template = section.querySelector("[data-destination-template]");
+const container = section.querySelector("[data-destination-rows]");
+
+add.hidden = false;
+add.disabled = Number(count.value) >= limit;
+add.addEventListener("click", () => {
+    const index = Number(count.value);
+    if (index >= limit) return;
+    const row = template.content.cloneNode(true);
+    for (const field of row.querySelectorAll("[name], [id], [for]")) {
+        for (const attribute of ["name", "id", "for"]) {
+            if (field.hasAttribute(attribute)) {
+                field.setAttribute(attribute, field.getAttribute(attribute).replaceAll("__prefix__", String(index)));
+            }
+        }
+    }
+    container.append(row);
+    count.value = String(index + 1);
+    add.disabled = index + 1 >= limit;
+});

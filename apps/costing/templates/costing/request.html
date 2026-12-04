@@ -1,0 +1,82 @@
+{% extends "costing/base.html" %}
+{% block title %}{{ kind }}{% endblock %}
+{% block content %}
+<h1>{{ kind }}</h1>
+<dl>
+    <dt>معرّف الطلب</dt><dd><bdi>{{ entry.id }}</bdi></dd>
+    <dt>الحالة</dt><dd>{{ status }}</dd>
+    <dt>نسخة المحتوى</dt><dd>{{ entry.revision }}</dd>
+    {% if entry.reason %}<dt>سبب القرار</dt><dd>{{ entry.reason }}</dd>{% endif %}
+    {% for label, value in displayed_fields %}
+        <dt>{{ label }}</dt><dd><bdi>{{ value }}</bdi></dd>
+    {% endfor %}
+</dl>
+{% if effect %}
+<h2>الأثر المعتمد</h2>
+<dl>
+    <dt>معرّف الأثر</dt><dd><bdi>{{ effect.id }}</bdi></dd>
+    {% if effect.original_id %}<dt>الطلب الأصلي</dt><dd><a href="{% url 'costing:request' project.id effect.original.request_id %}"><bdi>{{ effect.original.request_id }}</bdi></a></dd>{% endif %}
+    <dt>تاريخ الأداء</dt><dd>{{ effect.performance_date }}</dd>
+    <dt>وقت الاعتماد</dt><dd>{{ effect.approved_at }}</dd>
+    <dt>الفترة التحليلية</dt><dd>{{ effect.window.starts_on }} إلى ما قبل {{ effect.window.ends_on }}</dd>
+    <dt>التصنيف</dt><dd>{% if effect.classification == "LATE" %}إثبات متأخر{% elif effect.classification == "SETTLEMENT" %}أثر لاحق{% else %}إثبات أصلي{% endif %}</dd>
+    <dt>الكمية</dt><dd><bdi>{{ effect.quantity }}</bdi> {{ scope.unit }}</dd>
+    <dt>صافي الحركة</dt><dd><bdi>{{ effect.amount }}</bdi></dd>
+</dl>
+<table>
+    <caption>حركة الوجهات والباقي غير الموزع</caption>
+    <thead><tr><th scope="col">الوجهة</th><th scope="col">قيمة الحركة</th></tr></thead>
+    <tbody>
+    {% for movement in movements %}
+        <tr>
+            <td>{% if movement.destination %}{{ movement.destination.code }}{% else %}غير موزع{% endif %}</td>
+            <td><bdi>{{ movement.amount }}</bdi></td>
+        </tr>
+    {% empty %}
+        <tr><td colspan="2">لا توجد حركة نقدية.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+<h2>السجل التدقيقي</h2>
+<ul>
+{% for item, event_label in history %}
+    <li>{{ item.occurred_at }} — {{ item.actor.get_username }} — {{ event_label }} — نسخة {{ item.revision }}{% if item.reason %} — {{ item.reason }}{% endif %}</li>
+{% empty %}
+    <li>لا توجد أحداث مسجلة.</li>
+{% endfor %}
+</ul>
+{% if can_return %}
+<form method="post" action="{% url 'costing:action' project.id entry.id %}">
+    {% csrf_token %}
+    {{ return_form.as_p }}
+    <button name="operation" value="RETURN">إرجاع للمسودة</button>
+</form>
+{% endif %}
+{% if can_edit %}
+<p><a href="{% url 'costing:draft_edit' project.id entry.id %}">تعديل المسودة</a></p>
+<form method="post" action="{% url 'costing:action' project.id entry.id %}">
+    {% csrf_token %}
+    {{ version }}
+    <button name="operation" value="SUBMIT">تقديم للاعتماد</button>
+</form>
+{% endif %}
+{% if can_authorize_period %}
+<form method="post" action="{% url 'costing:action' project.id entry.id %}">
+    {% csrf_token %}
+    {{ period_form.as_p }}
+    <button name="operation" value="PERIOD">التصريح بالفترة البديلة</button>
+</form>
+{% endif %}
+{% if can_approve or can_reject %}
+<form method="post" action="{% url 'costing:action' project.id entry.id %}">
+    {% csrf_token %}
+    {{ decision_form.as_p }}
+    {% if can_approve %}<button name="operation" value="APPROVE">اعتماد</button>{% endif %}
+    {% if can_reject %}
+        <button name="operation" value="REJECT">رفض</button>
+        <button name="operation" value="CANCEL">إلغاء</button>
+    {% endif %}
+</form>
+{% endif %}
+{% endblock %}

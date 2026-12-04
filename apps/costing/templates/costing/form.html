@@ -1,0 +1,28 @@
+{% extends "costing/base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<h1>{{ heading }}</h1>
+<form method="post">
+    {% csrf_token %}
+    {{ version }}
+    {{ form.as_p }}
+    {% if destinations %}
+    <fieldset data-destinations>
+        <legend>وجهات توزيع التكلفة</legend>
+        {{ destinations.management_form }}
+        {{ destinations.non_form_errors }}
+        <div data-destination-rows>
+            {% for item in destinations %}
+                <fieldset><legend>وجهة {{ forloop.counter }}</legend>{{ item.as_p }}</fieldset>
+            {% endfor %}
+        </div>
+        <template data-destination-template>
+            <fieldset><legend>وجهة إضافية</legend>{{ destinations.empty_form.as_p }}</fieldset>
+        </template>
+        <button type="button" data-add-destination hidden>إضافة وجهة</button>
+    </fieldset>
+    <script>{% include "costing/destinations_script.html" %}</script>
+    {% endif %}
+    <button type="submit">حفظ</button>
+</form>
+{% endblock %}

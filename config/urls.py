@@ -20,6 +20,7 @@ def healthz(request):
 urlpatterns = [
     path("healthz/", healthz, name="healthz"),
     path("employees/", include("apps.test_transactions.urls")),
+    path("employees/costing/", include("apps.costing.urls")),
     path("api/v1/docs/assets/ninja/<str:asset>", docs_asset, name="internal-api-docs-asset"),
     path("api/v1/", api.urls),
 ]
