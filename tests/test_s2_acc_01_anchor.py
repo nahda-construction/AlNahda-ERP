@@ -144,3 +144,17 @@ class AuthorizationAnchorDiagnosticTests(TransactionTestCase):
             ),
             "committed",
         )
+
+    def test_accounting_only_advisory_anchor_does_not_serialize_shared_permission_revoke(self):
+        self.actor.user_permissions.add(self.review)
+        with ThreadPoolExecutor(max_workers=1) as worker, transaction.atomic():
+            reader_pid = self.pid()
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", [20101, self.actor.pk])
+            self.assertTrue(projects_for(self.actor, Action.ACC_REVIEW).filter(pk=self.project.pk).exists())
+            writer_pid, outcome = worker.submit(
+                self.run_writer, lambda: self.actor.user_permissions.remove(self.review),
+            ).result(timeout=10)
+            self.assertNotEqual(reader_pid, writer_pid)
+            self.assertEqual(outcome, "committed")
+            self.assertFalse(projects_for(self.actor, Action.ACC_REVIEW).filter(pk=self.project.pk).exists())
