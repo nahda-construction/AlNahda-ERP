@@ -1,0 +1,11 @@
+{% extends "costing/base.html" %}
+{% block content %}
+<h1>تكلفة الخدمات المباشرة</h1>
+<ul>
+    {% for project in projects %}
+        <li><a href="{% url 'costing:register' project.id %}">{{ project.code }} — {{ project.name }}</a></li>
+    {% empty %}
+        <li>لا توجد مشروعات متاحة لهذا الحساب.</li>
+    {% endfor %}
+</ul>
+{% endblock %}
