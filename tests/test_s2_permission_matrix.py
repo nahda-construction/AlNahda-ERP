@@ -22,7 +22,7 @@ from django.utils import timezone
 from apps.access_control import permission_matrix as matrix
 from apps.access_control.models import ProjectAccess
 from apps.access_control.policies import EMPLOYEE_GROUP
-from apps.projects.models import Project
+from apps.projects.models import Party, Project
 
 
 REFUSALS = (PermissionDenied, ValidationError)
@@ -162,6 +162,16 @@ class PermissionMatrixTests(MatrixFixture, TransactionTestCase):
         self.assertFalse(any(row["direct"] or row["groups"] or row["company"] for row in company))
         with self.assertRaises(PermissionDenied):
             self.preview("revoke")
+
+    def test_inactive_company_disables_accounting_and_blocks_changes(self):
+        Party.objects.filter(identity_kind=Party.Kind.COMPANY).update(active=False)
+        rows = matrix.matrix_for(self.manager)
+        accounting_rows = [row for row in rows if row["action"].startswith("acc_")]
+        self.assertTrue(accounting_rows)
+        self.assertFalse(any(row["effective"] or row["editable"] for row in accounting_rows))
+        with self.assertRaises(REFUSALS):
+            self.preview("revoke")
+        self.assertFalse(matrix.PermissionMatrixAudit.objects.exists())
 
     def test_restricted_runtime_only_executes_protected_commands(self):
         role_name = f"matrix_qa_{uuid4().hex}"
