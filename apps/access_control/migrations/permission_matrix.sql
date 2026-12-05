@@ -131,6 +131,7 @@ DECLARE
     company_source jsonb := current_state->'permissions'->'acc_company';
 BEGIN
     IF current_state IS NULL OR NOT public.perm_matrix_employee(account_id)
+        OR (action_code <> 'perm_matrix_manage' AND NOT (current_state->>'company_available')::boolean)
         OR NOT (action_source->>'direct' IS NOT NULL OR jsonb_array_length(action_source->'groups') > 0) THEN
         RETURN false;
     END IF;
@@ -174,7 +175,8 @@ DECLARE
     shown_projects jsonb := '[]'::jsonb;
     company_flag boolean := false;
 BEGIN
-    IF source_flag AND (action_code NOT IN ('acc_prepare', 'acc_review', 'acc_post') OR view_flag) THEN
+    IF source_flag AND (action_code = 'perm_matrix_manage' OR (data->>'company_available')::boolean)
+        AND (action_code NOT IN ('acc_prepare', 'acc_review', 'acc_post') OR view_flag) THEN
         company_flag := (actor_scope->>'company')::boolean AND (subject_scope->>'company')::boolean
                         AND (data->>'company_available')::boolean;
         IF action_code <> 'acc_company' THEN
@@ -323,6 +325,9 @@ BEGIN
     PERFORM public.perm_matrix_manager(actor_id);
     IF NOT coalesce(public.perm_matrix_cover(actor_id, subject_id), false) THEN
         RAISE EXCEPTION 'Cannot change this employee or their complete scope' USING ERRCODE = '42501';
+    END IF;
+    IF NOT (public.perm_matrix_snapshot(subject_id)->>'company_available')::boolean THEN
+        RAISE EXCEPTION 'The accounting company is inactive' USING ERRCODE = '22023';
     END IF;
     IF action_code IS NULL OR NOT EXISTS (
         SELECT 1 FROM public.perm_matrix_codes() WHERE code = action_code AND editable
