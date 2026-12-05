@@ -1,0 +1,55 @@
+{% extends "accounting/base.html" %}
+{% block title %}مصفوفة الصلاحيات{% endblock %}
+{% block content %}
+<h1>مصفوفة الصلاحيات</h1>
+<nav aria-label="طريقة عرض الصلاحيات">
+    <a href="?by=employee"{% if mode == 'employee' %} aria-current="page"{% endif %}>حسب الموظف</a>
+    <a href="?by=action"{% if mode == 'action' %} aria-current="page"{% endif %}>حسب الإجراء</a>
+</nav>
+{% if message %}<p role="alert">{{ message }}</p>{% endif %}
+{% if errors %}<div role="alert">{{ errors }}</div>{% endif %}
+{% if confirmation %}
+<section aria-labelledby="preview-title">
+    <h2 id="preview-title">معاينة التغيير</h2>
+    <p>{{ confirmation.before.username }} — {{ confirmation.before.action_label }}</p>
+    <table>
+        <thead><tr><th scope="col">الحالة</th><th scope="col">مباشر</th><th scope="col">المجموعات</th><th scope="col">فعلي</th><th scope="col">الشركة</th><th scope="col">المشروعات</th></tr></thead>
+        <tbody>
+            <tr><th scope="row">قبل</th>{% include "access_control/permission_cells.html" with row=confirmation.before only %}</tr>
+            <tr><th scope="row">بعد</th>{% include "access_control/permission_cells.html" with row=confirmation.after only %}</tr>
+        </tbody>
+    </table>
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="intent" value="apply">
+        {{ confirmation.form.token }}
+        <button type="submit">حفظ التغيير</button>
+        <a href="?by={{ mode }}">إلغاء المعاينة</a>
+    </form>
+</section>
+{% endif %}
+<table>
+    <caption>الصلاحيات الفعلية ومصادرها</caption>
+    <thead><tr>{% if mode == "action" %}<th scope="col">الإجراء</th><th scope="col">الموظف</th>{% else %}<th scope="col">الموظف</th><th scope="col">الإجراء</th>{% endif %}<th scope="col">مباشر</th><th scope="col">المجموعات</th><th scope="col">فعلي</th><th scope="col">الشركة</th><th scope="col">المشروعات</th></tr></thead>
+    <tbody>
+        {% for row in rows %}
+        <tr>
+            {% if mode == "action" %}<th scope="row">{{ row.action_label }}</th><td>{{ row.username }}</td>{% else %}<th scope="row">{{ row.username }}</th><td>{{ row.action_label }}</td>{% endif %}
+            {% include "access_control/permission_cells.html" with row=row only %}
+        </tr>
+        {% empty %}<tr><td colspan="7">لا توجد صلاحيات ضمن نطاق العرض.</td></tr>{% endfor %}
+    </tbody>
+</table>
+<section aria-labelledby="change-title">
+    <h2 id="change-title">تغيير منح مباشر</h2>
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="intent" value="preview">
+        {{ change.subject.as_field_group }}
+        {{ change.action.as_field_group }}
+        {{ change.operation.as_field_group }}
+        {{ change.reason.as_field_group }}
+        <button type="submit">معاينة التغيير</button>
+    </form>
+</section>
+{% endblock %}
