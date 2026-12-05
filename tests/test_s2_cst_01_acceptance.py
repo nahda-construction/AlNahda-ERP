@@ -23,6 +23,7 @@ from django.utils import timezone
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
+from apps.accounting.ledger_models import LedgerPosting
 from apps.access_control.models import ProjectAccess
 from apps.access_control.policies import EMPLOYEE_GROUP
 from apps.costing import models, services
@@ -284,6 +285,7 @@ class CostSourceAcceptanceTests(TransactionTestCase):
         first = self.prepare("PROOF", self.proof(end="1", net="100.00"))
         key = str(uuid4())
         earlier = self.effect(self.decide(first, key=key))
+        candidate = models.ServiceAccrualCandidate.objects.get(effect_id=earlier.pk)
         snapshot = self.cut(self.window)
         self.assertEqual(list(snapshot.memberships.values_list("effect_id", flat=True)), [earlier.pk])
         self.assertEqual(self.effect(self.decide(first, key=key)).pk, earlier.pk)
@@ -313,7 +315,9 @@ class CostSourceAcceptanceTests(TransactionTestCase):
                 self.assertEqual(movement.classification, classification)
                 self.assertEqual(movement.window_id, alternate.pk)
                 self.assertEqual(movement.performance_date, date(2026, 11, 20))
+                self.assertFalse(models.ServiceAccrualCandidate.objects.filter(effect=movement).exists())
         self.assertEqual(list(snapshot.memberships.values_list("effect_id", flat=True)), [earlier.pk])
+        self.assertEqual(list(models.ServiceAccrualCandidate.objects.all()), [candidate])
 
     def test_d07_zero_cash_correction_reverses_quantity_and_original_cent_vector_is_preserved(self):
         source = self.approved("PROOF", self.proof(net="0.02"))
@@ -359,6 +363,7 @@ class CostSourceAcceptanceTests(TransactionTestCase):
             self.assertFalse(models.CostEffect.objects.filter(request_id=draft.pk).exists())
             self.assertFalse(models.CostReceipt.objects.filter(request_id=draft.pk).exists())
             self.assertFalse(models.CostMovement.objects.exists())
+            self.assertFalse(models.ServiceAccrualCandidate.objects.exists())
         finally:
             with connection.cursor() as cursor:
                 cursor.execute("DROP TRIGGER qa_cost_audit_failure ON costing_costaudit")
@@ -639,6 +644,16 @@ class CostSourceAcceptanceTests(TransactionTestCase):
                         with self.assertRaises(DatabaseError) as denied, transaction.atomic():
                             cursor.execute(statement)
                         self.assertEqual(denied.exception.__cause__.sqlstate, "42501")
+            for statement in (
+                "SELECT effect_id FROM public.costing_serviceaccrualcandidate",
+                "INSERT INTO public.costing_serviceaccrualcandidate DEFAULT VALUES",
+                "UPDATE public.costing_serviceaccrualcandidate SET source_revision = 2",
+                "DELETE FROM public.costing_serviceaccrualcandidate",
+            ):
+                with self.subTest(statement=statement):
+                    with self.assertRaises(DatabaseError) as denied, transaction.atomic():
+                        cursor.execute(statement)
+                    self.assertEqual(denied.exception.__cause__.sqlstate, "42501")
             with self.assertRaises(DatabaseError) as denied, transaction.atomic():
                 cursor.execute("SELECT public.cst_cut_window(%s, %s, false)", [self.window.pk, uuid4()])
             self.assertEqual(denied.exception.__cause__.sqlstate, "42501")
@@ -781,13 +796,40 @@ class CostSourceAcceptanceTests(TransactionTestCase):
         self.assertEqual((reversal.amount, reversal.quantity), (Decimal("0.16"), Decimal("1")))
 
     def test_d09_migration_rollback_refuses_to_delete_an_approved_effect(self):
-        proof = self.approved("PROOF", self.proof())
-        recorder = MigrationExecutor(connection)
-        with self.assertRaisesMessage(DatabaseError, "approved effects"):
-            recorder.migrate([("costing", None)])
-        self.assertTrue(models.CostEffect.objects.filter(pk=proof.pk).exists())
-        self.assertTrue(models.CostReceipt.objects.filter(request_id=proof.request_id).exists())
-        self.assertTrue(models.CostAudit.objects.filter(request_id=proof.request_id).exists())
+        MigrationExecutor(connection).migrate([("costing", "0002_protected_writes")])
+        try:
+            proof = self.approved("PROOF", self.proof())
+            with self.assertRaisesMessage(DatabaseError, "approved effects"):
+                MigrationExecutor(connection).migrate([("costing", None)])
+            self.assertTrue(models.CostEffect.objects.filter(pk=proof.pk).exists())
+            self.assertTrue(models.CostReceipt.objects.filter(request_id=proof.request_id).exists())
+            self.assertTrue(models.CostAudit.objects.filter(request_id=proof.request_id).exists())
+        finally:
+            MigrationExecutor(connection).migrate([("accounting", "0009_service_accrual_controls")])
+        self.assertFalse(models.ServiceAccrualCandidate.objects.exists())
+
+    def test_accrual_candidate_is_immutable_and_replay_preserves_source_identity(self):
+        draft = self.prepare("PROOF", self.proof(net="1000.00"))
+        key = str(uuid4())
+        with self.assertRaisesMessage(RuntimeError, "synthetic interruption"):
+            with transaction.atomic():
+                pending = self.effect(self.decide(draft, key=key))
+                self.assertTrue(models.ServiceAccrualCandidate.objects.filter(effect=pending).exists())
+                raise RuntimeError("synthetic interruption")
+        self.assertFalse(models.ServiceAccrualCandidate.objects.exists())
+        source = self.effect(self.decide(draft, key=key))
+        self.assertEqual(self.effect(self.decide(draft, key=key)).pk, source.pk)
+        candidate = models.ServiceAccrualCandidate.objects.get()
+        self.assertEqual((candidate.pk, candidate.source_revision), (source.pk, draft.revision))
+        self.assertRegex(candidate.source_fingerprint, r"^[0-9a-f]{64}$")
+        self.assertFalse(LedgerPosting.objects.exists())
+        with self.assertRaisesMessage(DatabaseError, "Service accrual candidates are immutable"):
+            with transaction.atomic():
+                models.ServiceAccrualCandidate.objects.filter(pk=candidate.pk).update(source_revision=2)
+        with self.assertRaisesMessage(DatabaseError, "protected candidates"), transaction.atomic():
+            MigrationExecutor(connection).migrate([("costing", "0002_protected_writes")])
+        self.assertEqual(models.ServiceAccrualCandidate.objects.get().source_fingerprint,
+                         candidate.source_fingerprint)
 
     def test_d01_purchase_order_and_payment_cannot_be_recognized_as_service_proof(self):
         for kind in ("PURCHASE_ORDER", "PAYMENT"):

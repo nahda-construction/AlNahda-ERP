@@ -854,6 +854,17 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
         )
         self.assertTrue(models.JournalDraft.objects.filter(pk=draft.pk).exists())
 
+    def test_empty_protected_cutoff_blocks_service_migration_rollback(self):
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT public.acc_create_cutoff(%s)", [self.window.pk])
+            cutoff = cursor.fetchone()[0]
+        self.assertFalse(models.JournalDraft.objects.exists())
+        before = set(connection.introspection.table_names())
+        with self.assertRaisesMessage(DatabaseError, "Protected accounting history"):
+            MigrationExecutor(connection).migrate([("accounting", None)])
+        self.assertEqual(set(connection.introspection.table_names()), before)
+        self.assertTrue(models.AnalysisCutoff.objects.filter(pk=cutoff).exists())
+
     def test_db01_runtime_role_may_post_only_via_protected_entry_and_no_direct_write(self):
         role_name = f"acc_qa_{uuid4().hex}"
         role = sql.Identifier(role_name)

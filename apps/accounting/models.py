@@ -3,6 +3,8 @@ from .draft_models import AnalysisWindow, JournalAudit, JournalDraft, JournalLin
 from .ledger_models import LedgerLine, LedgerPosting, PostingReceipt, ReversalIntent, SupplierMovement
 from .report_models import AnalysisCutoff, CutoffPayable, CutoffPosting, PostingDependency
 
+from .service_accrual_models import ServiceAccrualClaim, ServiceAccrualSample, ServiceAccrualWitness
+
 __all__ = [
     "Account",
     "AnalysisCutoff",
@@ -19,6 +21,9 @@ __all__ = [
     "PostingDependency",
     "PostingReceipt",
     "ReversalIntent",
+    "ServiceAccrualClaim",
+    "ServiceAccrualSample",
+    "ServiceAccrualWitness",
     "SupplierEnrollment",
     "SupplierMovement",
 ]

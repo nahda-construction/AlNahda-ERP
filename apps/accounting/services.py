@@ -239,6 +239,16 @@ def _posting_command(function, actor, journal_id, expected_revision, request_key
 
 
 @transaction.atomic
+def bind_service_witness(actor, journal_id, *, expected_revision, candidate_id, source_fingerprint):
+    """Attest one registered service candidate against this exact approved revision."""
+    journal = _read_current(actor, journal_id, expected_revision, Action.ACC_REVIEW)
+    return _exec("acc_bind_service_witness", [
+        _identifier(candidate_id), _text(source_fingerprint, 64), journal.pk,
+        actor.pk, _positive_revision(expected_revision),
+    ], "uuid text uuid integer integer")
+
+
+@transaction.atomic
 def post(actor, journal_id, *, expected_revision, request_key):
     return _posting_command("acc_post", actor, journal_id, expected_revision, request_key)
 
