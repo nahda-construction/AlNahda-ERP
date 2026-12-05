@@ -36,6 +36,15 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'Receipt line does not belong to its purchase document' USING ERRCODE = '23514';
     END IF;
+    IF NEW.service_effect_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM public.costing_costeffect AS effect
+        JOIN public.costing_servicescope AS scope ON scope.id = effect.scope_id
+        JOIN public.purchasing_receiptevidence AS receipt ON receipt.id = NEW.receipt_id
+        JOIN public.purchasing_purchaseevidence AS purchase ON purchase.id = receipt.purchase_id
+        WHERE effect.id = NEW.service_effect_id AND scope.project_id = purchase.project_id
+    ) THEN
+        RAISE EXCEPTION 'Service coverage does not belong to the purchase project' USING ERRCODE = '23514';
+    END IF;
     RETURN NEW;
 END
 $$;
@@ -44,7 +53,7 @@ CREATE TRIGGER purch_check_receipt_line BEFORE INSERT ON public.purchasing_recei
 FOR EACH ROW EXECUTE FUNCTION public.purch_check_receipt_line();
 
 CREATE FUNCTION public.purch_match_invoice(target_invoice uuid, actor integer)
-RETURNS uuid
+RETURNS TABLE (matched_line uuid, decision_reason text, checked_by integer, decision_time timestamptz)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog
 AS $$
 DECLARE
@@ -57,6 +66,10 @@ DECLARE
     outstanding numeric;
     taken numeric;
 BEGIN
+    IF current_setting('transaction_isolation') <> 'read committed' THEN
+        RAISE EXCEPTION 'Purchase matching requires READ COMMITTED for cumulative coverage'
+            USING ERRCODE = '25000';
+    END IF;
     -- Existing ACL writers take this anchor before touching membership or grants.
     PERFORM public.erp_lock_authorization();
     SELECT * INTO invoice FROM public.purchasing_supplierinvoice WHERE id = target_invoice;
@@ -113,21 +126,21 @@ BEGIN
             WHEN EXISTS (
                 SELECT 1 FROM public.accounting_ledgerposting AS effect
                 JOIN public.accounting_journalrevision AS version ON version.id = effect.revision_id
-                WHERE version.supplier_id = invoice.supplier_id
+                JOIN public.accounting_journaldraft AS journal ON journal.id = effect.journal_id
+                WHERE (journal.project_id = invoice.project_id OR journal.project_id IS NULL)
+                  AND version.supplier_id = invoice.supplier_id
                   AND version.payable_reference = invoice.supplier_reference
                   AND effect.reversal_of_id IS NULL
             ) THEN 'ACCRUAL_OVERLAP'
-            WHEN source.kind = 'SERVICE' AND (
+            WHEN (source.kind = 'SERVICE' AND
                 EXISTS (
                     SELECT 1 FROM public.accounting_serviceaccrualsample AS sample
-                    WHERE sample.project_id = invoice.project_id AND sample.supplier_id = invoice.supplier_id
-                      AND (source.work_node_id IS NULL OR sample.work_node_id = source.work_node_id)
-                ) OR EXISTS (
+                    WHERE sample.project_id = invoice.project_id
+                )) OR EXISTS (
                     SELECT 1 FROM public.purchasing_receiptline AS proof
-                    JOIN public.costing_serviceaccrualcandidate AS candidate ON candidate.effect_id = proof.service_effect_id
-                    WHERE proof.purchase_line_id = source.id
+                    WHERE proof.purchase_line_id = source.id AND proof.service_effect_id IS NOT NULL
                 )
-            ) THEN 'ACCRUAL_OVERLAP'
+            THEN 'ACCRUAL_OVERLAP'
             WHEN item.quantity > source.quantity - coalesce((
                 SELECT sum(used.quantity) FROM public.purchasing_matchallocation AS used
                 JOIN public.purchasing_receiptline AS proof ON proof.id = used.receipt_line_id
@@ -175,7 +188,11 @@ BEGIN
             RAISE EXCEPTION 'Accepted quantity could not be allocated atomically' USING ERRCODE = '23514';
         END IF;
     END LOOP;
-    RETURN target_invoice;
+    RETURN QUERY
+    SELECT decision.invoice_line_id, decision.reason::text, decision.actor_id, decision.checked_at
+    FROM public.purchasing_matchdecision AS decision
+    JOIN public.purchasing_invoiceline AS line ON line.id = decision.invoice_line_id
+    WHERE line.invoice_id = target_invoice ORDER BY line.number;
 END
 $$;
 

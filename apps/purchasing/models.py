@@ -23,7 +23,7 @@ class PurchaseEvidence(models.Model):
             models.UniqueConstraint(fields=("project", "supplier", "identity"), name="purch_evidence_identity_once"),
             models.CheckConstraint(
                 condition=Q(route__in=("FORMAL", "DIRECT")) & Q(currency__regex=r"^[A-Z]{3}$")
-                & ~Q(identity="") & ~Q(document_reference=""),
+                & ~Q(identity__regex=r"^\s*$") & ~Q(document_reference__regex=r"^\s*$"),
                 name="purch_evidence_shape",
             ),
         ]
@@ -50,7 +50,7 @@ class PurchaseLine(models.Model):
             models.CheckConstraint(
                 condition=Q(kind__in=("GOODS", "SERVICE"), number__gt=0,
                             quantity__gt=0, quantity__lt=10**16, unit_price__gte=0, unit_price__lt=10**16)
-                & ~Q(item_code="") & ~Q(unit=""),
+                & ~Q(item_code__regex=r"^\s*$") & ~Q(unit__regex=r"^\s*$"),
                 name="purch_source_line_shape",
             ),
         ]
@@ -63,7 +63,7 @@ class ReceiptEvidence(models.Model):
 
     class Meta:
         constraints = [
-            models.CheckConstraint(condition=~Q(document_reference=""), name="purch_receipt_reference_present"),
+            models.CheckConstraint(condition=~Q(document_reference__regex=r"^\s*$"), name="purch_receipt_reference_present"),
         ]
 
 
@@ -82,7 +82,7 @@ class ReceiptLine(models.Model):
         constraints = [
             models.CheckConstraint(
                 condition=Q(received__gt=0, received__lt=10**16, accepted__gte=0, rejected__gte=0)
-                & Q(received__gte=F("accepted") + F("rejected")) & ~Q(unit="") & ~Q(coverage_reference=""),
+                & Q(received__gte=F("accepted") + F("rejected")) & ~Q(unit__regex=r"^\s*$") & ~Q(coverage_reference__regex=r"^\s*$"),
                 name="purch_receipt_quantities",
             ),
         ]
@@ -99,7 +99,7 @@ class SupplierInvoice(models.Model):
         constraints = [
             models.UniqueConstraint(fields=("supplier", "supplier_reference"), name="purch_supplier_invoice_once"),
             models.CheckConstraint(
-                condition=~Q(supplier_reference="") & Q(currency__regex=r"^[A-Z]{3}$"), name="purch_invoice_shape",
+                condition=~Q(supplier_reference__regex=r"^\s*$") & Q(currency__regex=r"^[A-Z]{3}$"), name="purch_invoice_shape",
             ),
         ]
 
@@ -119,23 +119,23 @@ class InvoiceLine(models.Model):
             models.UniqueConstraint(fields=("invoice", "number"), name="purch_invoice_line_once"),
             models.CheckConstraint(
                 condition=Q(number__gt=0, quantity__gt=0, quantity__lt=10**16, unit_price__gte=0, unit_price__lt=10**16)
-                & ~Q(item_code="") & ~Q(unit=""), name="purch_invoice_line_shape",
+                & ~Q(item_code__regex=r"^\s*$") & ~Q(unit__regex=r"^\s*$"), name="purch_invoice_line_shape",
             ),
         ]
 
 
 class MatchDecision(models.Model):
     class Reason(models.TextChoices):
-        MATCHED = "MATCHED", "Matched"
-        MISSING_PURCHASE = "MISSING_PURCHASE", "Missing purchase evidence"
-        WRONG_SCOPE = "WRONG_SCOPE", "Project or supplier differs"
-        WRONG_ITEM = "WRONG_ITEM", "Item differs"
-        WRONG_UNIT = "WRONG_UNIT", "Unit differs"
-        WRONG_CURRENCY = "WRONG_CURRENCY", "Currency differs"
-        PRICE_DIFFERENCE = "PRICE_DIFFERENCE", "Unit price differs"
-        ACCEPTED_QUANTITY = "ACCEPTED_QUANTITY", "Insufficient unmatched accepted quantity"
-        ORDER_QUANTITY = "ORDER_QUANTITY", "Insufficient unmatched purchase quantity"
-        ACCRUAL_OVERLAP = "ACCRUAL_OVERLAP", "Existing or unresolved service accrual coverage"
+        MATCHED = "MATCHED", "مطابق"
+        MISSING_PURCHASE = "MISSING_PURCHASE", "دليل الشراء غير متوفر"
+        WRONG_SCOPE = "WRONG_SCOPE", "المشروع أو المورد غير مطابق"
+        WRONG_ITEM = "WRONG_ITEM", "الصنف غير مطابق"
+        WRONG_UNIT = "WRONG_UNIT", "وحدة القياس غير مطابقة"
+        WRONG_CURRENCY = "WRONG_CURRENCY", "العملة غير مطابقة"
+        PRICE_DIFFERENCE = "PRICE_DIFFERENCE", "سعر الوحدة غير مطابق"
+        ACCEPTED_QUANTITY = "ACCEPTED_QUANTITY", "الكمية المستلمة والمقبولة والمتبقية غير كافية"
+        ORDER_QUANTITY = "ORDER_QUANTITY", "كمية مستند الشراء المتبقية غير كافية"
+        ACCRUAL_OVERLAP = "ACCRUAL_OVERLAP", "تغطية استحقاق خدمة قائمة أو غير محسومة"
 
     invoice_line = models.OneToOneField(InvoiceLine, on_delete=models.PROTECT, primary_key=True)
     reason = models.CharField(max_length=20, choices=Reason)

@@ -93,7 +93,7 @@ class Migration(migrations.Migration):
             name='MatchDecision',
             fields=[
                 ('invoice_line', models.OneToOneField(on_delete=django.db.models.deletion.PROTECT, primary_key=True, serialize=False, to='purchasing.invoiceline')),
-                ('reason', models.CharField(choices=[('MATCHED', 'Matched'), ('MISSING_PURCHASE', 'Missing purchase evidence'), ('WRONG_SCOPE', 'Project or supplier differs'), ('WRONG_ITEM', 'Item differs'), ('WRONG_UNIT', 'Unit differs'), ('WRONG_CURRENCY', 'Currency differs'), ('PRICE_DIFFERENCE', 'Unit price differs'), ('ACCEPTED_QUANTITY', 'Insufficient unmatched accepted quantity'), ('ORDER_QUANTITY', 'Insufficient unmatched purchase quantity'), ('ACCRUAL_OVERLAP', 'Existing or unresolved service accrual coverage')], max_length=20)),
+                ('reason', models.CharField(choices=[('MATCHED', 'مطابق'), ('MISSING_PURCHASE', 'دليل الشراء غير متوفر'), ('WRONG_SCOPE', 'المشروع أو المورد غير مطابق'), ('WRONG_ITEM', 'الصنف غير مطابق'), ('WRONG_UNIT', 'وحدة القياس غير مطابقة'), ('WRONG_CURRENCY', 'العملة غير مطابقة'), ('PRICE_DIFFERENCE', 'سعر الوحدة غير مطابق'), ('ACCEPTED_QUANTITY', 'الكمية المستلمة والمقبولة والمتبقية غير كافية'), ('ORDER_QUANTITY', 'كمية مستند الشراء المتبقية غير كافية'), ('ACCRUAL_OVERLAP', 'تغطية استحقاق خدمة قائمة أو غير محسومة')], max_length=20)),
                 ('checked_at', models.DateTimeField()),
                 ('actor', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to=settings.AUTH_USER_MODEL)),
             ],
@@ -113,7 +113,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name='purchaseevidence',
-            constraint=models.CheckConstraint(condition=models.Q(('route__in', ('FORMAL', 'DIRECT')), ('currency__regex', '^[A-Z]{3}$'), models.Q(('identity', ''), _negated=True), models.Q(('document_reference', ''), _negated=True)), name='purch_evidence_shape'),
+            constraint=models.CheckConstraint(condition=models.Q(('route__in', ('FORMAL', 'DIRECT')), ('currency__regex', '^[A-Z]{3}$'), models.Q(('identity__regex', r'^\s*$'), _negated=True), models.Q(('document_reference__regex', r'^\s*$'), _negated=True)), name='purch_evidence_shape'),
         ),
         migrations.AddConstraint(
             model_name='purchaseline',
@@ -121,15 +121,15 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name='purchaseline',
-            constraint=models.CheckConstraint(condition=models.Q(('kind__in', ('GOODS', 'SERVICE')), ('number__gt', 0), ('quantity__gt', 0), ('quantity__lt', 10000000000000000), ('unit_price__gte', 0), ('unit_price__lt', 10000000000000000), models.Q(('item_code', ''), _negated=True), models.Q(('unit', ''), _negated=True)), name='purch_source_line_shape'),
+            constraint=models.CheckConstraint(condition=models.Q(('kind__in', ('GOODS', 'SERVICE')), ('number__gt', 0), ('quantity__gt', 0), ('quantity__lt', 10000000000000000), ('unit_price__gte', 0), ('unit_price__lt', 10000000000000000), models.Q(('item_code__regex', r'^\s*$'), _negated=True), models.Q(('unit__regex', r'^\s*$'), _negated=True)), name='purch_source_line_shape'),
         ),
         migrations.AddConstraint(
             model_name='receiptevidence',
-            constraint=models.CheckConstraint(condition=models.Q(('document_reference', ''), _negated=True), name='purch_receipt_reference_present'),
+            constraint=models.CheckConstraint(condition=models.Q(('document_reference__regex', r'^\s*$'), _negated=True), name='purch_receipt_reference_present'),
         ),
         migrations.AddConstraint(
             model_name='receiptline',
-            constraint=models.CheckConstraint(condition=models.Q(('accepted__gte', 0), ('received__gt', 0), ('received__lt', 10000000000000000), ('rejected__gte', 0), ('received__gte', django.db.models.expressions.CombinedExpression(models.F('accepted'), '+', models.F('rejected'))), models.Q(('unit', ''), _negated=True), models.Q(('coverage_reference', ''), _negated=True)), name='purch_receipt_quantities'),
+            constraint=models.CheckConstraint(condition=models.Q(('accepted__gte', 0), ('received__gt', 0), ('received__lt', 10000000000000000), ('rejected__gte', 0), ('received__gte', django.db.models.expressions.CombinedExpression(models.F('accepted'), '+', models.F('rejected'))), models.Q(('unit__regex', r'^\s*$'), _negated=True), models.Q(('coverage_reference__regex', r'^\s*$'), _negated=True)), name='purch_receipt_quantities'),
         ),
         migrations.AddConstraint(
             model_name='supplierinvoice',
@@ -137,7 +137,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name='supplierinvoice',
-            constraint=models.CheckConstraint(condition=models.Q(models.Q(('supplier_reference', ''), _negated=True), ('currency__regex', '^[A-Z]{3}$')), name='purch_invoice_shape'),
+            constraint=models.CheckConstraint(condition=models.Q(models.Q(('supplier_reference__regex', r'^\s*$'), _negated=True), ('currency__regex', '^[A-Z]{3}$')), name='purch_invoice_shape'),
         ),
         migrations.AddConstraint(
             model_name='invoiceline',
@@ -145,7 +145,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name='invoiceline',
-            constraint=models.CheckConstraint(condition=models.Q(('number__gt', 0), ('quantity__gt', 0), ('quantity__lt', 10000000000000000), ('unit_price__gte', 0), ('unit_price__lt', 10000000000000000), models.Q(('item_code', ''), _negated=True), models.Q(('unit', ''), _negated=True)), name='purch_invoice_line_shape'),
+            constraint=models.CheckConstraint(condition=models.Q(('number__gt', 0), ('quantity__gt', 0), ('quantity__lt', 10000000000000000), ('unit_price__gte', 0), ('unit_price__lt', 10000000000000000), models.Q(('item_code__regex', r'^\s*$'), _negated=True), models.Q(('unit__regex', r'^\s*$'), _negated=True)), name='purch_invoice_line_shape'),
         ),
         migrations.AddConstraint(
             model_name='matchdecision',
