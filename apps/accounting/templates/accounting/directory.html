@@ -1,0 +1,21 @@
+{% extends "accounting/base.html" %}
+{% block content %}
+<h1>الحسابات ومراكز التكلفة</h1>
+<h2>دليل الحسابات الاصطناعي</h2>
+<table>
+    <thead><tr><th scope="col">الرمز</th><th scope="col">الحساب</th><th scope="col">الأب</th><th scope="col">الحالة</th></tr></thead>
+    <tbody>
+    {% for account in accounts %}
+        <tr><td><bdi>{{ account.code }}</bdi></td><td>{{ account.name }}</td>
+            <td>{% if account.parent %}<bdi>{{ account.parent.code }}</bdi>{% endif %}</td>
+            <td>{% if not account.active %}معطل{% elif account.posting %}قابل للترحيل{% else %}تجميعي{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="4">لا توجد حسابات في العينة.</td></tr>{% endfor %}
+    </tbody>
+</table>
+<h2>مراكز التكلفة المتاحة</h2>
+<ul>
+    {% for center in centers %}
+        <li><bdi>{{ center.code }}</bdi> — {{ center.name }}{% if center.kind == "SHARED" %} — مشترك غير موزع{% endif %}</li>
+    {% empty %}<li>لا توجد مراكز متاحة.</li>{% endfor %}
+</ul>
+{% endblock %}

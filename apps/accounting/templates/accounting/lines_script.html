@@ -1,0 +1,33 @@
+const form = document.querySelector("#journal-form");
+const rows = document.querySelector("#journal-lines");
+const template = document.querySelector("#journal-empty-line");
+const add = document.querySelector("#journal-add-line");
+const total = form.elements.namedItem("lines-TOTAL_FORMS");
+const maximum = Number(form.elements.namedItem("lines-MAX_NUM_FORMS").value);
+
+add.hidden = false;
+add.disabled = Number(total.value) >= maximum;
+add.addEventListener("click", () => {
+    const index = Number(total.value);
+    if (index >= maximum) return;
+    const row = template.content.cloneNode(true);
+    for (const element of row.querySelectorAll("[name], [id], [for]")) {
+        for (const attribute of ["name", "id", "for"]) {
+            if (element.hasAttribute(attribute)) {
+                element.setAttribute(attribute, element.getAttribute(attribute).replaceAll("__prefix__", String(index)));
+            }
+        }
+    }
+    rows.append(row);
+    total.value = String(index + 1);
+    add.disabled = index + 1 >= maximum;
+});
+
+form.addEventListener("submit", () => {
+    // Pack only the line formset to keep large journals below the HTTP form field count limit.
+    const data = [...new FormData(form)].filter(([name]) => name.startsWith("lines-"));
+    document.querySelector("#journal-line-data").value = JSON.stringify(Object.fromEntries(data));
+    for (const input of form.querySelectorAll("[name^='lines-']")) {
+        input.disabled = true;
+    }
+});

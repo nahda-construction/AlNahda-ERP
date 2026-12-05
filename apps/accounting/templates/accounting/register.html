@@ -1,0 +1,22 @@
+{% extends "accounting/base.html" %}
+{% block content %}
+<h1>دفتر المسودات المحاسبية</h1>
+<p>عينة اصطناعية للإعداد والمراجعة.</p>
+{% if can_prepare %}<p><a href="{% url 'accounting:new' %}">إعداد قيد يدوي</a></p>{% endif %}
+<table>
+    <thead><tr><th scope="col">رقم السند</th><th scope="col">الحالة</th><th scope="col">النسخة</th></tr></thead>
+    <tbody>
+    {% for entry, status in entries %}
+        <tr><td><a href="{% url 'accounting:detail' entry.pk %}"><bdi>{{ entry.voucher_reference }}</bdi></a></td>
+            <td>{{ status }}</td><td>{{ entry.revision }}</td></tr>
+    {% empty %}<tr><td colspan="3">لا توجد قيود متاحة لهذا الحساب.</td></tr>{% endfor %}
+    </tbody>
+</table>
+{% if page.has_other_pages %}
+<nav aria-label="صفحات المسودات">
+    {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">السابق</a>{% endif %}
+    <span>صفحة {{ page.number }} من {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?page={{ page.next_page_number }}">التالي</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}
