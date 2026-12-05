@@ -67,3 +67,18 @@ class ProjectAccessEvent(models.Model):
                 name="project_access_event_type_valid",
             ),
         ]
+
+
+class PermissionMatrixAudit(models.Model):
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="permission_matrix_actions",
+    )
+    subject = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="permission_matrix_changes",
+    )
+    action = models.CharField(max_length=24)
+    operation = models.CharField(max_length=6)
+    reason = models.TextField()
+    before = models.JSONField()
+    after = models.JSONField()
+    occurred_at = models.DateTimeField()

@@ -1,0 +1,5 @@
+<td>{{ row.direct|yesno:"نعم,لا" }}</td>
+<td>{% for group in row.groups %}{{ group }}{% if not forloop.last %}، {% endif %}{% empty %}—{% endfor %}</td>
+<td>{{ row.effective|yesno:"نعم,لا" }}</td>
+<td>{{ row.company|yesno:"نعم,لا" }}</td>
+<td>{% for project in row.projects %}{{ project }}{% if not forloop.last %}، {% endif %}{% empty %}—{% endfor %}</td>
