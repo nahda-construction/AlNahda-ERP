@@ -186,3 +186,19 @@ class ReportMembership(models.Model):
         constraints = [
             models.UniqueConstraint(fields=("snapshot", "effect"), name="cst_report_once"),
         ]
+
+
+class ServiceAccrualCandidate(models.Model):
+    """Immutable source event; eligibility to post is decided separately."""
+
+    effect = models.OneToOneField(CostEffect, on_delete=models.PROTECT, primary_key=True)
+    source_revision = models.PositiveIntegerField()
+    source_fingerprint = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(source_revision__gt=0, source_fingerprint__regex=r"^[0-9a-f]{64}$"),
+                name="cst_accrual_candidate_source",
+            ),
+        ]
