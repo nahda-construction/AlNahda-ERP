@@ -38,7 +38,7 @@ def uninstall_matrix(apps, schema_editor):
             DROP FUNCTION public.perm_matrix_digest(integer, integer, text, text);
             DROP FUNCTION public.perm_matrix_lock_scopes(integer, integer);
             DROP FUNCTION public.perm_matrix_list(integer);
-            DROP FUNCTION public.perm_matrix_manager_guard(integer, integer, text, boolean);
+            DROP FUNCTION public.perm_matrix_manager_guard(integer, text, boolean);
             DROP FUNCTION public.perm_matrix_row(integer, integer, text, boolean);
             DROP FUNCTION public.perm_matrix_effect(integer, text, text, boolean);
             DROP FUNCTION public.perm_matrix_cover(integer, integer);

@@ -75,6 +75,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog
 AS $$
     SELECT jsonb_build_object(
         'company', public.perm_matrix_employee(account_id)
+          AND (NOT manager_only OR (source->>'company_available')::boolean)
           AND (source->'permissions'->'acc_company'->>'direct' IS NOT NULL
                OR jsonb_array_length(source->'permissions'->'acc_company'->'groups') > 0),
         'projects', coalesce((
@@ -241,7 +242,7 @@ BEGIN
 END
 $$;
 
-CREATE FUNCTION public.perm_matrix_manager_guard(actor_id integer, subject_id integer, action_code text, desired boolean)
+CREATE FUNCTION public.perm_matrix_manager_guard(subject_id integer, action_code text, desired boolean)
 RETURNS void
 LANGUAGE plpgsql STABLE SET search_path = pg_catalog
 AS $$
@@ -333,7 +334,7 @@ BEGIN
     IF (before_row->>'direct')::boolean = desired THEN
         RAISE EXCEPTION 'The direct assignment is already in the requested state' USING ERRCODE = '22023';
     END IF;
-    PERFORM public.perm_matrix_manager_guard(actor_id, subject_id, action_code, desired);
+    PERFORM public.perm_matrix_manager_guard(subject_id, action_code, desired);
     RETURN jsonb_build_object(
         'before', before_row,
         'after', public.perm_matrix_row(actor_id, subject_id, action_code, desired),
@@ -420,7 +421,7 @@ REVOKE ALL ON FUNCTION public.perm_matrix_codes(), public.perm_matrix_employee(i
     public.perm_matrix_snapshot(integer), public.perm_matrix_scope(integer, boolean),
     public.perm_matrix_manager(integer), public.perm_matrix_cover(integer, integer),
     public.perm_matrix_effect(integer, text, text, boolean), public.perm_matrix_row(integer, integer, text, boolean),
-    public.perm_matrix_list(integer), public.perm_matrix_manager_guard(integer, integer, text, boolean),
+    public.perm_matrix_list(integer), public.perm_matrix_manager_guard(integer, text, boolean),
     public.perm_matrix_lock_scopes(integer, integer), public.perm_matrix_digest(integer, integer, text, text),
     public.perm_matrix_plan(integer, integer, text, text), public.perm_matrix_preview(integer, integer, text, text),
     public.perm_matrix_apply(integer, integer, text, text, text, text), public.perm_matrix_audit_guard()
