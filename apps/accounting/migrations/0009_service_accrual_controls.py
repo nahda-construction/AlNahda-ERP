@@ -1,9 +1,9 @@
 from importlib import import_module
 from pathlib import Path
+
 import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
-
 
 
 BUNDLE_SIGNATURE = (
@@ -50,14 +50,16 @@ def install(apps, schema_editor):
 
 def remove(apps, schema_editor):
     schema_editor.execute("""
-        LOCK TABLE public.accounting_journaldraft, public.accounting_ledgerposting, public.accounting_serviceaccrualsample,
-            public.accounting_serviceaccrualwitness, public.accounting_serviceaccrualclaim IN ACCESS EXCLUSIVE MODE;
+        LOCK TABLE public.accounting_journaldraft, public.accounting_ledgerposting, public.accounting_analysiscutoff,
+            public.accounting_serviceaccrualsample, public.accounting_serviceaccrualwitness,
+            public.accounting_serviceaccrualclaim IN ACCESS EXCLUSIVE MODE;
         DO $guard$
         BEGIN
             IF EXISTS (SELECT FROM public.accounting_serviceaccrualsample) THEN
                 RAISE EXCEPTION 'Protected service accrual reservation prevents rollback' USING ERRCODE = '23514';
             END IF;
-            IF EXISTS (SELECT FROM public.accounting_journaldraft) THEN
+            IF EXISTS (SELECT FROM public.accounting_journaldraft)
+               OR EXISTS (SELECT FROM public.accounting_analysiscutoff) THEN
                 RAISE EXCEPTION 'Protected accounting history prevents destructive rollback' USING ERRCODE = '23514';
             END IF;
         END
