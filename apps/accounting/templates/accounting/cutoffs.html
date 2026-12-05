@@ -1,0 +1,38 @@
+{% extends "accounting/base.html" %}
+
+{% block title %}اللقطات المحاسبية الاصطناعية{% endblock %}
+
+{% block content %}
+<h1>اللقطات المحاسبية الاصطناعية</h1>
+<form method="get" action="{% url 'accounting:cutoffs' %}">
+    <label for="cutoff-project">نطاق التقرير</label>
+    <select id="cutoff-project" name="project">
+        {% if company_scope %}<option value=""{% if not project %} selected{% endif %}>الشركة</option>{% endif %}
+        {% for item in projects %}
+            <option value="{{ item.pk }}"{% if project.pk == item.pk %} selected{% endif %}>{{ item.code }} — {{ item.name }}</option>
+        {% endfor %}
+    </select>
+    <button type="submit">عرض</button>
+</form>
+<ul>
+    {% for cutoff in cutoffs %}
+        <li>
+            <a href="{% url 'accounting:cutoff_detail' cutoff.pk %}{% if project %}?project={{ project.pk }}{% endif %}">
+                {{ cutoff.starts_on }} حتى {{ cutoff.ends_on }} · {{ cutoff.captured_at }}
+            </a>
+        </li>
+    {% empty %}
+        <li>لا توجد لقطات متاحة في هذا النطاق.</li>
+    {% endfor %}
+</ul>
+{% if cutoffs.has_other_pages %}
+<nav aria-label="صفحات اللقطات">
+    {% if cutoffs.has_previous %}
+        <a href="?page={{ cutoffs.previous_page_number }}{% if project %}&amp;project={{ project.pk }}{% endif %}">السابق</a>
+    {% endif %}
+    {% if cutoffs.has_next %}
+        <a href="?page={{ cutoffs.next_page_number }}{% if project %}&amp;project={{ project.pk }}{% endif %}">التالي</a>
+    {% endif %}
+</nav>
+{% endif %}
+{% endblock %}

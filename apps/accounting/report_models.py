@@ -13,6 +13,7 @@ class AnalysisCutoff(models.Model):
     starts_on = models.DateField()
     ends_on = models.DateField()
     captured_at = models.DateTimeField()
+    sealed = models.BooleanField(default=False, db_default=False, editable=False)
 
     class Meta:
         constraints = [models.CheckConstraint(condition=Q(starts_on__lt=models.F("ends_on")), name="acc_cutoff_positive_duration")]

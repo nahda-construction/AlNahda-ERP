@@ -1,0 +1,82 @@
+{% extends "accounting/base.html" %}
+
+{% block title %}لقطة محاسبية اصطناعية{% endblock %}
+
+{% block content %}
+<h1>{% if project %}حركة المشروع {{ project.code }}{% else %}ميزان المراجعة للشركة{% endif %}</h1>
+<p>
+    الفترة من {{ report.cutoff.starts_on }} حتى {{ report.cutoff.ends_on }} دون يوم النهاية.
+    وقت القطع {{ report.cutoff.captured_at }}.
+    عدد القيود {{ report.posting_count }}.
+</p>
+<table>
+    <caption>{% if project %}الحركة التحليلية للمشروع{% else %}أرصدة الأستاذ وحركته{% endif %}</caption>
+    <thead>
+        <tr>
+            <th scope="col">رمز الحساب</th>
+            <th scope="col">العملة</th>
+            <th scope="col">افتتاحي مدين</th>
+            <th scope="col">افتتاحي دائن</th>
+            <th scope="col">حركة مدين</th>
+            <th scope="col">حركة دائن</th>
+            <th scope="col">صافي الرصيد المدين</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for row in report.activity %}
+        <tr>
+            <th scope="row">{{ row.account_code }}</th>
+            <td>{{ row.currency }}</td>
+            <td>{{ row.opening_debit }}</td>
+            <td>{{ row.opening_credit }}</td>
+            <td>{{ row.debit }}</td>
+            <td>{{ row.credit }}</td>
+            <td>{{ row.closing_balance }}</td>
+        </tr>
+    {% empty %}
+        <tr><td colspan="7">لا قيود في هذه اللقطة.</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot>
+        <tr><th colspan="4" scope="row">إجمالي حركة الفترة</th><td>{{ report.total_debit }}</td><td>{{ report.total_credit }}</td><td></td></tr>
+    </tfoot>
+</table>
+<h2>مطابقة الأستاذ ومساعد الموردين</h2>
+<p role="status">{% if report.matches %}المبالغ متطابقة في هذه اللقطة.{% else %}توجد فروق تحتاج مراجعة.{% endif %}</p>
+<table>
+    <caption>الذمم حسب المورد والمرجع</caption>
+    <thead>
+        <tr>
+            <th scope="col">المورد</th>
+            <th scope="col">المرجع</th>
+            <th scope="col">العملة</th>
+            <th scope="col">افتتاحي الأستاذ</th>
+            <th scope="col">حركة الأستاذ</th>
+            <th scope="col">رصيد الأستاذ</th>
+            <th scope="col">افتتاحي المساعد</th>
+            <th scope="col">حركة المساعد</th>
+            <th scope="col">رصيد المساعد</th>
+            <th scope="col">المطابقة</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for row in report.reconciliation %}
+        <tr>
+            <th scope="row"><bdi>{{ row.supplier_id }}</bdi></th>
+            <td>{{ row.payable_reference }}</td>
+            <td>{{ row.currency }}</td>
+            <td>{{ row.ledger.opening }}</td>
+            <td>{{ row.ledger.movement }}</td>
+            <td>{{ row.ledger.balance }}</td>
+            <td>{{ row.subledger.opening }}</td>
+            <td>{{ row.subledger.movement }}</td>
+            <td>{{ row.subledger.balance }}</td>
+            <td>{% if row.matches %}متطابق{% else %}غير متطابق{% endif %}</td>
+        </tr>
+    {% empty %}
+        <tr><td colspan="10">لا ذمم موردين في هذه اللقطة.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+<a href="{% url 'accounting:cutoffs' %}{% if project %}?project={{ project.pk }}{% endif %}">عودة إلى اللقطات</a>
+{% endblock %}

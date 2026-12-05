@@ -1,8 +1,9 @@
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Q
 from django.forms import formset_factory
 from django.http import Http404, HttpResponseBadRequest
@@ -13,7 +14,7 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 from apps.access_control.policies import Action, can_access_accounting_scope, projects_for
 from apps.projects.models import Party, Project, WorkNode
 
-from . import forms, services
+from . import forms, reporting, services
 from .directory_models import Account, CostCenter
 from .draft_models import JournalRevision, SupplierEnrollment
 
@@ -148,7 +149,8 @@ def edit(request, journal_id=None):
     company = _company()
     journal = services.journal_for(request.user, journal_id) if journal_id is not None else None
     if journal and not (
-        journal.created_by_id == request.user.pk and journal.status in {"DRAFT", "REJECTED", "WITHDRAWN"}
+        not hasattr(journal, "reversal_intent")
+        and journal.created_by_id == request.user.pk and journal.status in {"DRAFT", "REJECTED", "WITHDRAWN"}
         and _check_scope(request.user, Action.ACC_PREPARE, journal.project_id)
     ):
         raise Http404
@@ -198,6 +200,7 @@ def edit(request, journal_id=None):
 def detail(request, journal_id):
     journal = services.journal_for(request.user, journal_id)
     version = _current(journal)
+    reversal_intent = getattr(journal, "reversal_intent", None)
     owns = journal.created_by_id == request.user.pk
     prepare = owns and _check_scope(request.user, Action.ACC_PREPARE, journal.project_id)
     review = not owns and _check_scope(request.user, Action.ACC_REVIEW, journal.project_id)
@@ -213,9 +216,9 @@ def detail(request, journal_id):
     return _render(
         request, "detail", journal=journal, status=STATUSES[journal.status], version=version,
         lines=version.lines.order_by("position"),
-        approval=approval,
+        approval=approval, reversal_intent=reversal_intent,
         history=[(item, AUDIT_EVENTS.get(item.event, item.event)) for item in history],
-        can_edit=prepare and journal.status in {"DRAFT", "REJECTED", "WITHDRAWN"},
+        can_edit=prepare and reversal_intent is None and journal.status in {"DRAFT", "REJECTED", "WITHDRAWN"},
         can_submit=prepare and journal.status == "DRAFT",
         can_withdraw=prepare and journal.status in {"DRAFT", "SUBMITTED", "APPROVED"},
         can_review=review and journal.status == "SUBMITTED",
@@ -267,7 +270,8 @@ def receipt(request, receipt_id):
     journal = result.posting.journal
     return _render(
         request, "receipt", receipt=result, journal=journal,
-        can_prepare_reversal=_check_scope(request.user, Action.ACC_PREPARE, journal.project_id),
+        can_prepare_reversal=result.posting.reversal_of_id is None
+            and _check_scope(request.user, Action.ACC_PREPARE, journal.project_id),
         reversal_form=forms.ReversalForm(),
     )
 
@@ -285,3 +289,42 @@ def reversal(request, receipt_id):
     except (ValidationError, ValueError):
         return HttpResponseBadRequest("تعذر إعداد العكس وفق حالة القيد والفترة.")
     return redirect("accounting:detail", journal_id=journal.pk)
+
+
+def _cutoff_scope(request):
+    _require_reader(request.user)
+    projects, company_scope = _scopes(request.user, Action.ACC_VIEW)
+    project = None
+    selected_project = request.GET.get("project")
+    if selected_project:
+        try:
+            project_id = UUID(selected_project)
+        except ValueError:
+            raise Http404 from None
+        project = get_object_or_404(projects, pk=project_id)
+    return project, projects.order_by("code"), company_scope
+
+
+@login_required
+@never_cache
+@require_safe
+@transaction.atomic
+def cutoffs(request):
+    reporting._lock_read_authorization(request.user)
+    project, projects, company_scope = _cutoff_scope(request)
+    results = []
+    if project or company_scope:
+        results = reporting.cutoffs_for(request.user, _company().pk, project.pk if project else None)
+    page = Paginator(results, 50).get_page(request.GET.get("page"))
+    return _render(request, "cutoffs", cutoffs=page, project=project, projects=projects, company_scope=company_scope)
+
+
+@login_required
+@never_cache
+@require_safe
+def cutoff_detail(request, cutoff_id):
+    project, _, company_scope = _cutoff_scope(request)
+    if not project and not company_scope:
+        raise Http404
+    result = reporting.report_at_cutoff(request.user, cutoff_id, project.pk if project else None)
+    return _render(request, "cutoff_detail", report=result, project=project)

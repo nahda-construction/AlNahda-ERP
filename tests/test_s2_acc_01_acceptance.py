@@ -408,6 +408,9 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
             manager, target.pk, expected_revision=target.revision, request_key=payload["request_key"],
         ).posting_id, posting.pk)
         self.assertEqual(self.ledger_shape(), (1, 2, 1, 1))
+        with self.assertRaises(TEST_REFUSALS):
+            self.post(target, actor=manager, key=payload["request_key"])
+        self.assertEqual(self.ledger_shape(), (1, 2, 1, 1))
 
     def test_db04_three_role_post_uses_historical_approval_and_current_publisher_scope(self):
         target = self.review(self.submit(self.prepare()))
@@ -437,9 +440,11 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
             services.receipt_for(self.outside, posted.pk)
         self.publisher.user_permissions.remove(self.permission("acc_post"))
         with self.assertRaises(TEST_REFUSALS):
-            services.receipt_for(self.publisher, posted.pk)
-        with self.assertRaises(TEST_REFUSALS):
             self.post(target, key=key)
+        self.assertEqual(services.receipt_for(self.publisher, posted.pk).pk, posted.pk)
+        self.publisher.user_permissions.remove(self.permission("acc_view"))
+        with self.assertRaises(TEST_REFUSALS):
+            services.receipt_for(self.publisher, posted.pk)
         target.refresh_from_db()
         self.assertEqual(target.status, "POSTED")
         self.assertEqual(self.ledger_shape(), (1, 2, 1, 1))
@@ -543,6 +548,12 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
                 self.assertContains(displayed, evidence[2])
                 self.assertContains(displayed, reviewer.username)
                 self.assertEqual(displayed.context["approval"].occurred_at, evidence[5])
+                receipt = self.post(target)
+                self.assertEqual(receipt.posting.revision_id, evidence[0])
+                self.assertEqual(receipt.posting.posted_by_id, self.publisher.pk)
+                original_event = target.audit_events.get(event="APPROVED")
+                self.assertEqual((original_event.pk, original_event.actor_id, original_event.occurred_at),
+                                 (evidence[3], evidence[4], evidence[5]))
                 fresh.refresh_from_db()
                 self.assertEqual(fresh.status, "SUBMITTED")
                 self.assertFalse(fresh.audit_events.filter(event="APPROVED").exists())
@@ -583,6 +594,8 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
         self.assertIsNone(withdrawn.approved_by_id)
         self.assertEqual(withdrawn.approved_fingerprint, "")
         self.assertEqual(withdrawn.audit_events.get(event="WITHDRAWN").actor_id, self.preparer.pk)
+        with self.assertRaises(TEST_REFUSALS):
+            self.post(withdrawn)
 
         changed = self.prepare(
             voucher_reference=voucher, draft_id=target.pk, expected_revision=withdrawn.revision,
@@ -605,6 +618,10 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
         self.assertEqual((old_event.revision_id, old_event.actor_id, old_event.occurred_at, old_event.reason),
                          (old_revision, old_actor, old_time, old_reason))
         self.assertEqual(models.JournalRevision.objects.get(pk=old_revision).fingerprint, old_hash)
+        with self.assertRaises(TEST_REFUSALS):
+            self.post(fresh_approval, expected_revision=old_number)
+        self.assertEqual(self.ledger_shape(), (0, 0, 0, 0))
+        self.assertEqual(self.post(fresh_approval).posting.revision_id, evidence[0])
 
     def test_ver03_approval_evidence_has_one_event_and_matches_approver_and_revision(self):
         target = self.review(self.submit(self.prepare()))
@@ -686,7 +703,7 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
                 self.fail("The expected PostgreSQL lock dependency between separate connections was not observed.")
             sleep(0.02)
 
-    def test_ver03_direct_permission_revoked_during_window_wait_blocks_preposting_approval(self):
+    def test_ver03_direct_permission_revoked_before_shared_guard_wakes_review(self):
         submitted = self.submit(self.prepare())
         review_permission = self.permission("acc_review")
         backends = Queue()
@@ -703,14 +720,13 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
 
         with ThreadPoolExecutor(max_workers=1) as pool:
             with transaction.atomic(), connection.cursor() as cursor:
-                models.AnalysisWindow.objects.select_for_update().get(pk=self.window.pk)
+                self.approver.user_permissions.remove(review_permission)
                 cursor.execute("SELECT pg_backend_pid()")
                 holding = cursor.fetchone()[0]
                 review = pool.submit(approve)
                 waiting = backends.get(timeout=10)
                 self.assertNotEqual(waiting, holding)
                 self.wait_for_blocker(cursor, waiting=waiting, blocker=holding, future=review)
-                self.approver.user_permissions.remove(review_permission)
             with self.assertRaises(PermissionDenied):
                 review.result(timeout=15)
 
@@ -838,7 +854,7 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
         )
         self.assertTrue(models.JournalDraft.objects.filter(pk=draft.pk).exists())
 
-    def test_db01_runtime_role_may_prepare_only_via_protected_entry_and_no_direct_write(self):
+    def test_db01_runtime_role_may_post_only_via_protected_entry_and_no_direct_write(self):
         role_name = f"acc_qa_{uuid4().hex}"
         role = sql.Identifier(role_name)
         grant_path = Path(__file__).resolve().parents[1] / "ops/postgres/s2_acc_01_runtime_grants.sql"
@@ -869,6 +885,9 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
             mapped = (
                 models.Account, models.CostCenter, models.JournalDraft, models.JournalRevision,
                 models.JournalLine, models.JournalAudit, models.SupplierEnrollment, models.AnalysisWindow,
+                models.LedgerPosting, models.LedgerLine, models.SupplierMovement, models.PostingReceipt,
+                models.AnalysisCutoff, models.CutoffPosting, models.CutoffPayable,
+                models.PostingDependency, models.ReversalIntent,
             )
             tables = {model._meta.db_table: "id" for model in mapped}
             tables["accounting_directory_guard"] = "company_id"
@@ -885,7 +904,10 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
                         with self.assertRaises(DatabaseError) as denied, transaction.atomic():
                             cursor.execute(statement)
                         self.assertEqual(denied.exception.__cause__.sqlstate, "42501")
-            for setup_table in (models.AnalysisWindow._meta.db_table, "accounting_directory_guard"):
+            for setup_table in (
+                models.AnalysisWindow._meta.db_table, models.PostingDependency._meta.db_table,
+                "accounting_directory_guard",
+            ):
                 relation = sql.Identifier("public", setup_table)
                 with self.subTest(setup_table=setup_table):
                     with self.assertRaises(DatabaseError) as denied, transaction.atomic():
@@ -916,13 +938,21 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
             self.assertFalse(models.JournalDraft.objects.filter(voucher_reference=bad_voucher).exists())
             prepared = self.prepare()
             self.assertEqual(prepared.status, "DRAFT")
-            self.assertEqual(self.submit(prepared).status, "SUBMITTED")
-            cursor.execute("""
-                SELECT count(*) FROM pg_proc
-                WHERE pronamespace = 'public'::regnamespace AND proname IN ('acc_post', 'acc_approve_and_post', 'acc_prepare_reversal')
-                AND has_function_privilege(current_user, pg_proc.oid, 'EXECUTE')
-            """)
-            self.assertEqual(cursor.fetchone()[0], 0)
+            submitted = self.submit(prepared)
+            self.assertEqual(submitted.status, "SUBMITTED")
+            reviewed = self.review(submitted)
+            receipt = self.post(reviewed)
+            self.assertEqual(self.ledger_shape(), (1, 2, 1, 1))
+            self.assertEqual(services.receipt_for(self.publisher, receipt.pk).pk, receipt.pk)
+            for function, parameters in (
+                ("acc_create_cutoff", [self.window.pk]),
+                ("acc_close_company_window", [self.window.pk]),
+                ("acc_register_posting_dependency", [receipt.posting_id, "PAYMENT", "SYNTHETIC-DENIED-SETUP"]),
+            ):
+                with self.subTest(function=function):
+                    with self.assertRaises(DatabaseError) as denied, transaction.atomic():
+                        self.setup_function(function, *parameters)
+                    self.assertEqual(denied.exception.__cause__.sqlstate, "42501")
             transaction.set_rollback(True)
 
     def test_db04_idempotency_key_content_and_concurrent_post_only_produce_one_bundle(self):
@@ -1078,15 +1108,18 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
         original = self.post(self.review(self.submit(self.prepare())))
         next_approved = self.review(self.submit(self.prepare(lines=self.lines("30.00"))))
         expected = self.ledger_shape()
-        models.AnalysisWindow.objects.filter(pk=self.window.pk).update(closed=True)
+        models.Account.objects.filter(pk=self.direct.pk).update(active=False)
+        with self.assertRaises(TEST_REFUSALS):
+            self.post(self.review(self.submit(self.reversal_for(original))))
+        models.Account.objects.filter(pk=self.direct.pk).update(active=True)
+        self.setup_function("acc_close_company_window", self.window.pk)
         with self.assertRaises(TEST_REFUSALS):
             self.post(next_approved)
         with self.assertRaises(TEST_REFUSALS):
             self.post(self.review(self.submit(self.reversal_for(original))))
-        models.AnalysisWindow.objects.filter(pk=self.window.pk).update(closed=False)
-        models.Account.objects.filter(pk=self.direct.pk).update(active=False)
-        with self.assertRaises(TEST_REFUSALS):
-            self.post(self.review(self.submit(self.reversal_for(original))))
+        with self.assertRaises(IntegrityError) as closed, transaction.atomic():
+            models.AnalysisWindow.objects.filter(pk=self.window.pk).update(closed=False)
+        self.assertEqual(closed.exception.__cause__.sqlstate, "23514")
         next_approved.refresh_from_db()
         self.assertEqual(next_approved.status, "APPROVED")
         self.assertEqual(self.ledger_shape(), expected)
@@ -1100,3 +1133,379 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
         self.assertEqual(set(connection.introspection.table_names()), tables)
         self.assertEqual(self.ledger_shape(), expected)
         self.assertTrue(models.PostingReceipt.objects.filter(pk=posted.pk).exists())
+
+    def setup_function(self, name, *arguments):
+        with connection.cursor() as cursor:
+            call = sql.SQL("SELECT {}({})").format(
+                sql.Identifier("public", name), sql.SQL(", ").join(sql.Placeholder() * len(arguments)),
+            )
+            cursor.execute(call, arguments)
+            return cursor.fetchone()[0]
+
+    def start_waiting(self, pool, cursor, operation):
+        backend = Queue()
+
+        def run():
+            connections.close_all()
+            try:
+                with connection.cursor() as worker:
+                    worker.execute("SELECT pg_backend_pid()")
+                    backend.put(worker.fetchone()[0])
+                return operation()
+            finally:
+                connections.close_all()
+
+        cursor.execute("SELECT pg_backend_pid()")
+        blocker = cursor.fetchone()[0]
+        future = pool.submit(run)
+        waiting = backend.get(timeout=10)
+        self.assertNotEqual(waiting, blocker)
+        self.wait_for_blocker(cursor, waiting=waiting, blocker=blocker, future=future)
+        return future
+
+    def test_db04_window_close_and_post_serialize_in_both_orders(self):
+        approved = self.review(self.submit(self.prepare()))
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic(), connection.cursor() as cursor:
+                result = self.post(approved)
+                closing = self.start_waiting(
+                    pool, cursor, lambda: self.setup_function("acc_close_company_window", self.window.pk),
+                )
+            closing.result(timeout=15)
+        self.assertTrue(models.AnalysisWindow.objects.get(pk=self.window.pk).closed)
+        self.assertTrue(models.PostingReceipt.objects.filter(pk=result.pk).exists())
+
+        next_day = date(2026, 12, 3)
+        next_window = models.AnalysisWindow.objects.create(
+            company=self.company, starts_on=next_day, ends_on=date(2026, 12, 4),
+        )
+        late = self.review(self.submit(self.prepare(
+            entry_date=next_day, document_date=next_day, service_date=next_day, accepted_on=next_day,
+        )))
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic(), connection.cursor() as cursor:
+                self.setup_function("acc_close_company_window", next_window.pk)
+                posting = self.start_waiting(pool, cursor, lambda: self.post(late))
+            with self.assertRaises(TEST_REFUSALS):
+                posting.result(timeout=15)
+        late.refresh_from_db()
+        self.assertEqual(late.status, "APPROVED")
+        self.assertEqual(self.ledger_shape(), (1, 2, 1, 1))
+
+    def test_db04_reversal_and_dependency_registration_have_one_winner_in_either_order(self):
+        for dependency_first in (True, False):
+            with self.subTest(dependency_first=dependency_first):
+                published = self.post(self.review(self.submit(self.prepare())))
+                reversal = self.review(self.submit(self.reversal_for(published)))
+
+                def dependency():
+                    return self.setup_function(
+                        "acc_register_posting_dependency", published.posting_id, "PAYMENT", "SYNTHETIC-400",
+                    )
+
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    with transaction.atomic(), connection.cursor() as cursor:
+                        first = dependency() if dependency_first else self.post(reversal).pk
+                        second = self.start_waiting(
+                            pool, cursor, (lambda: self.post(reversal)) if dependency_first else dependency,
+                        )
+                    if dependency_first:
+                        with self.assertRaises(TEST_REFUSALS):
+                            second.result(timeout=15)
+                    else:
+                        with self.assertRaises(DatabaseError) as denied:
+                            second.result(timeout=15)
+                        self.assertEqual(denied.exception.__cause__.sqlstate, "22023")
+                self.assertEqual(
+                    list(models.PostingDependency.objects.filter(posting=published.posting).values_list("pk", flat=True)),
+                    [first] if dependency_first else [],
+                )
+                self.assertEqual(
+                    models.LedgerPosting.objects.filter(reversal_of=published.posting).count(),
+                    0 if dependency_first else 1,
+                )
+                if not dependency_first:
+                    with self.assertRaises(DatabaseError) as raw, transaction.atomic():
+                        models.PostingDependency.objects.create(
+                            posting=published.posting, kind="ALLOCATION", evidence_reference="RAW-AFTER-REVERSAL",
+                        )
+                    self.assertEqual(raw.exception.__cause__.sqlstate, "22023")
+
+    def test_db05_cutoff_materialization_tracks_commits_and_excludes_later_or_aborted_postings(self):
+        first = self.review(self.submit(self.prepare()))
+        second = self.review(self.submit(self.prepare()))
+        third = self.review(self.submit(self.prepare()))
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic(), connection.cursor() as cursor:
+                posted = self.post(first)
+                capturing = self.start_waiting(
+                    pool, cursor, lambda: self.setup_function("acc_create_cutoff", self.window.pk),
+                )
+            cutoff_first = models.AnalysisCutoff.objects.get(pk=capturing.result(timeout=15))
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic(), connection.cursor() as cursor:
+                cutoff_before_second = models.AnalysisCutoff.objects.get(
+                    pk=self.setup_function("acc_create_cutoff", self.window.pk),
+                )
+                waiting = self.start_waiting(pool, cursor, lambda: self.post(second))
+            posted_later = waiting.result(timeout=15)
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic(), connection.cursor() as cursor:
+                aborted = self.post(third)
+                capturing = self.start_waiting(
+                    pool, cursor, lambda: self.setup_function("acc_create_cutoff", self.window.pk),
+                )
+                transaction.set_rollback(True)
+            cutoff_last = models.AnalysisCutoff.objects.get(pk=capturing.result(timeout=15))
+
+        for cutoff in (cutoff_first, cutoff_before_second):
+            self.assertEqual(list(cutoff.posting_memberships.values_list("posting_id", flat=True)), [posted.posting_id])
+            self.assertEqual(cutoff.payable_memberships.count(), 1)
+        self.assertEqual(set(cutoff_last.posting_memberships.values_list("posting_id", flat=True)),
+                         {posted.posting_id, posted_later.posting_id})
+        self.assertEqual(cutoff_last.payable_memberships.count(), 2)
+        self.assertFalse(models.PostingReceipt.objects.filter(pk=aborted.pk).exists())
+        third.refresh_from_db()
+        self.assertEqual(third.status, "APPROVED")
+        # Even the owner cannot alter a sealed cutoff through ordinary SQL.
+        with self.assertRaises(IntegrityError) as protected, transaction.atomic():
+            cutoff_first.posting_memberships.update(posting_id=posted_later.posting_id)
+        self.assertEqual(protected.exception.__cause__.sqlstate, "23514")
+        later_movement = models.SupplierMovement.objects.get(ledger_line__posting_id=posted_later.posting_id)
+        for membership, identity in (
+            (cutoff_first.posting_memberships, {"posting_id": posted_later.posting_id}),
+            (cutoff_first.payable_memberships, {"movement_id": later_movement.pk}),
+        ):
+            with self.assertRaises(IntegrityError) as sealed, transaction.atomic():
+                membership.create(**identity)
+            self.assertEqual(sealed.exception.__cause__.sqlstate, "23514")
+
+        cutoff_count = models.AnalysisCutoff.objects.count()
+        # A false snapshot with full GL membership but no AP membership must
+        # fail deferred validation too, even if manually sealed.
+        with self.assertRaises(IntegrityError) as incomplete:
+            with transaction.atomic():
+                fake = models.AnalysisCutoff.objects.create(
+                    window=self.window, company=self.company, starts_on=self.window.starts_on,
+                    ends_on=self.window.ends_on, captured_at=timezone.now(),
+                )
+                for posting_id in cutoff_last.posting_memberships.values_list("posting_id", flat=True):
+                    fake.posting_memberships.create(posting_id=posting_id)
+                models.AnalysisCutoff.objects.filter(pk=fake.pk).update(sealed=True)
+                self.assertTrue(models.AnalysisCutoff.objects.filter(pk=fake.pk, sealed=True).exists())
+        self.assertEqual(incomplete.exception.__cause__.sqlstate, "23514")
+        self.assertEqual(models.AnalysisCutoff.objects.count(), cutoff_count)
+
+    def test_ver06_trial_balance_and_two_independent_supplier_records_at_one_cutoff(self):
+        from apps.accounting.reporting import report_at_cutoff
+
+        self.preparer.user_permissions.add(self.permission("acc_company"))
+        previous_day = date(2026, 12, 1)
+        models.AnalysisWindow.objects.create(company=self.company, starts_on=previous_day, ends_on=DAY)
+        opening = self.submit(self.prepare(
+            entry_date=previous_day, document_date=previous_day, service_date=previous_day,
+            accepted_on=previous_day, lines=self.lines("1000.00"),
+        ))
+        self.post(self.review(opening))
+        current = self.post(self.review(self.submit(self.prepare(lines=self.lines("1000.00")))))
+        before = self.setup_function("acc_create_cutoff", self.window.pk)
+        first = report_at_cutoff(self.preparer, before)
+        account_rows = {row.account_code: row for row in first.trial_balance}
+        self.assertEqual(set(account_rows), {"T-210", "T-510"})
+        self.assertEqual((first.total_debit, first.total_credit), (Decimal("1000.00"), Decimal("1000.00")))
+        self.assertEqual(account_rows["T-510"].closing_balance, Decimal("2000.00"))
+        self.assertEqual(account_rows["T-210"].closing_balance, Decimal("-2000.00"))
+        self.assertTrue(first.matches)
+        self.assertEqual(len(first.reconciliation), 1)
+        supplier = first.reconciliation[0]
+        self.assertEqual(supplier.supplier_id, self.vendor.pk)
+        self.assertEqual((supplier.ledger.opening, supplier.ledger.movement, supplier.ledger.balance),
+                         (Decimal("1000.00"), Decimal("1000.00"), Decimal("2000.00")))
+        self.assertEqual(supplier.ledger, supplier.subledger)
+
+        self.post(self.review(self.submit(self.reversal_for(current))))
+        after = self.setup_function("acc_create_cutoff", self.window.pk)
+        latest = report_at_cutoff(self.preparer, after)
+        self.assertEqual((latest.total_debit, latest.total_credit), (Decimal("2000.00"), Decimal("2000.00")))
+        self.assertTrue(latest.matches)
+        self.assertEqual(latest.reconciliation[0].ledger.movement, Decimal("0.00"))
+        self.assertEqual(latest.reconciliation[0].subledger.balance, Decimal("1000.00"))
+        again = report_at_cutoff(self.preparer, before)
+        self.assertEqual((again.posting_count, again.trial_balance, again.reconciliation),
+                         (first.posting_count, first.trial_balance, first.reconciliation))
+
+    def test_ver02_cutoff_detects_independent_cent_and_supplier_reference_errors_even_at_equal_total(self):
+        from apps.accounting.reporting import report_at_cutoff
+
+        self.preparer.user_permissions.add(self.permission("acc_company"))
+        alternate = Party.objects.create(code="S-OTHER", name="Second synthetic AP supplier", identity_kind="EXTERNAL")
+        models.SupplierEnrollment.objects.create(company=self.company, party=alternate)
+        amount = Decimal("1000.00")
+        one = self.post(self.review(self.submit(self.prepare(lines=self.lines(str(amount))))))
+        other_reference = "SYNTHETIC-CONTROL-02"
+        other_lines = self.lines(str(amount))
+        other_lines[1].update(vendor_id=str(alternate.pk), payable_reference=other_reference)
+        two = self.post(self.review(self.submit(self.prepare(
+            supplier_id=alternate.pk, payable_reference=other_reference, lines=other_lines,
+        ))))
+        original_cut = self.setup_function("acc_create_cutoff", self.window.pk)
+        original = report_at_cutoff(self.preparer, original_cut)
+        self.assertTrue(original.matches)
+
+        one_movement = models.SupplierMovement.objects.get(ledger_line__posting=one.posting)
+        two_movement = models.SupplierMovement.objects.get(ledger_line__posting=two.posting)
+        # A privileged test fixture plants independent records. Normal stale
+        # writes are rejected and unauthorised staff never have this capability.
+        with transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute("SET LOCAL session_replication_role = replica")
+            models.SupplierMovement.objects.filter(pk=one_movement.pk).update(signed_amount=amount - Decimal("0.01"))
+        cent_cut = self.setup_function("acc_create_cutoff", self.window.pk)
+        cent = report_at_cutoff(self.preparer, cent_cut)
+        self.assertFalse(cent.matches)
+        self.assertEqual([row.balance_difference for row in cent.reconciliation if not row.matches], [Decimal("0.01")])
+
+        with transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute("SET LOCAL session_replication_role = replica")
+            models.SupplierMovement.objects.filter(pk=one_movement.pk).update(
+                signed_amount=amount, supplier=alternate,
+            )
+            models.SupplierMovement.objects.filter(pk=two_movement.pk).update(supplier=self.vendor)
+        swapped_cut = self.setup_function("acc_create_cutoff", self.window.pk)
+        swapped = report_at_cutoff(self.preparer, swapped_cut)
+        self.assertFalse(swapped.matches)
+        self.assertEqual(sum((row.ledger.balance for row in swapped.reconciliation), Decimal("0")), amount * 2)
+        self.assertEqual(sum((row.subledger.balance for row in swapped.reconciliation), Decimal("0")), amount * 2)
+        self.assertEqual(len([row for row in swapped.reconciliation if not row.matches]), 4)
+        self.assertEqual(models.SupplierMovement.objects.get(pk=one_movement.pk).supplier_id, alternate.pk)
+        self.assertEqual(models.SupplierMovement.objects.get(pk=two_movement.pk).supplier_id, self.vendor.pk)
+
+    def test_ver02_project_reports_do_not_expose_supplier_or_company_trial_balance_outside_scope(self):
+        from apps.accounting.reporting import report_at_cutoff
+
+        self.preparer.user_permissions.add(self.permission("acc_company"))
+        self.post(self.review(self.submit(self.prepare())))
+        alternate = Party.objects.create(code="S-PROJECT-B", name="Private synthetic supplier", identity_kind="EXTERNAL")
+        models.SupplierEnrollment.objects.create(company=self.company, party=alternate)
+        outside_node = WorkNode.objects.get(project=self.other_project, code="B-ITEM")
+        preparer = self.employee("acc-preparer-b", "OPERATOR", "acc_prepare", project=self.other_project)
+        reviewer = self.employee("acc-approver-b", "MANAGER", "acc_review", project=self.other_project)
+        publisher = self.employee("acc-publisher-b", "MANAGER", "acc_post", project=self.other_project)
+        lines = self.lines("750.00")
+        for line in lines:
+            line.update(project_id=str(self.other_project.pk))
+        lines[0].update(center_id=str(self.other_center.pk), work_node_id=str(outside_node.pk))
+        lines[1].update(vendor_id=str(alternate.pk))
+        draft = self.prepare(actor=preparer, project_id=self.other_project.pk, supplier_id=alternate.pk, lines=lines)
+        approved = self.review(self.submit(draft, actor=preparer), actor=reviewer)
+        self.post(approved, actor=publisher)
+        cutoff = self.setup_function("acc_create_cutoff", self.window.pk)
+
+        with self.assertRaises(TEST_REFUSALS):
+            report_at_cutoff(self.preparer, cutoff)
+        with self.assertRaises(TEST_REFUSALS):
+            report_at_cutoff(self.preparer, cutoff, project_id=self.other_project.pk)
+        visible = report_at_cutoff(self.preparer, cutoff, project_id=self.project.pk)
+        self.assertEqual(visible.posting_count, 1)
+        self.assertFalse(visible.trial_balance)
+        self.assertEqual({row.supplier_id for row in visible.reconciliation}, {self.vendor.pk})
+        self.assertEqual(visible.total_debit, Decimal("1000.00"))
+
+    def test_db05_balanced_maximum_line_count_and_side_amount_commit_in_posted_ledger(self):
+        max_side = Decimal("100000000000000.00")
+        line_amount = "200000000000.00"
+        allowed = [line for _ in range(500) for line in self.lines(line_amount)]
+        posted = self.post(self.review(self.submit(self.prepare(lines=allowed))))
+        self.assertEqual(self.ledger_shape(), (1, 1000, 500, 1))
+        lines = models.LedgerLine.objects.filter(posting=posted.posting)
+        for side in ("DEBIT", "CREDIT"):
+            self.assertEqual(sum(lines.filter(side=side).values_list("amount", flat=True)), max_side)
+
+    def test_ver05_posted_sources_ledger_audit_and_receipt_reject_direct_rewrites(self):
+        receipt = self.post(self.review(self.submit(self.prepare())))
+        posting = receipt.posting
+        source = models.LedgerLine.objects.filter(posting=posting).order_by("position").first().source_line
+        for queryset, changes in (
+            (models.JournalDraft.objects.filter(pk=posting.journal_id), {"status": "APPROVED"}),
+            (models.JournalRevision.objects.filter(pk=posting.revision_id), {"recognition_reason": "Rewritten"}),
+            (models.JournalLine.objects.filter(pk=source.pk), {"amount": Decimal("1.00")}),
+            (models.LedgerLine.objects.filter(posting=posting), {"amount": Decimal("1.00")}),
+            (models.SupplierMovement.objects.filter(ledger_line__posting=posting), {"signed_amount": Decimal("1.00")}),
+            (models.PostingReceipt.objects.filter(pk=receipt.pk), {"key": uuid4()}),
+            (models.JournalAudit.objects.filter(journal_id=posting.journal_id), {"reason": "Rewritten"}),
+        ):
+            with self.subTest(model=queryset.model):
+                with self.assertRaises(IntegrityError) as changed, transaction.atomic():
+                    queryset.update(**changes)
+                self.assertEqual(changed.exception.__cause__.sqlstate, "23514")
+        self.assertEqual(self.ledger_shape(), (1, 2, 1, 1))
+
+    def test_db04_current_publisher_revocation_and_post_use_same_serialization_in_both_orders(self):
+        post_permission = self.permission("acc_post")
+        for revoke_first in (True, False):
+            with self.subTest(revoke_first=revoke_first):
+                publisher = self.employee(f"acc-racing-publisher-{revoke_first}", "MANAGER", "acc_post")
+                approved = self.review(self.submit(self.prepare()))
+                key = uuid4()
+
+                def revoke():
+                    publisher.user_permissions.remove(post_permission)
+
+                def post():
+                    return self.post(approved, actor=publisher, key=key)
+
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    with transaction.atomic(), connection.cursor() as cursor:
+                        result = revoke() if revoke_first else post()
+                        waiting = self.start_waiting(pool, cursor, post if revoke_first else revoke)
+                    if revoke_first:
+                        with self.assertRaises(PermissionDenied):
+                            waiting.result(timeout=15)
+                    else:
+                        waiting.result(timeout=15)
+                approved.refresh_from_db()
+                self.assertEqual(approved.status, "APPROVED" if revoke_first else "POSTED")
+                effects = models.LedgerPosting.objects.filter(journal=approved)
+                self.assertEqual(effects.count(), 0 if revoke_first else 1)
+                if not revoke_first:
+                    self.assertTrue(models.PostingReceipt.objects.filter(pk=result.pk).exists())
+                    with self.assertRaises(PermissionDenied):
+                        post()
+
+    def test_ver03_unwitnessed_legacy_approval_keeps_its_history_but_cannot_post(self):
+        approved = self.review(self.submit(self.prepare()))
+        existing = approved.audit_events.get(event="APPROVED")
+        identity = (existing.actor_id, existing.revision_id, existing.occurred_at)
+        # The fixture emulates a legitimate audit carried forward from before
+        # the evidence marker. The current workflow never downgrades an approval.
+        with transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute("SET LOCAL session_replication_role = replica")
+            models.JournalAudit.objects.filter(pk=existing.pk).update(approval_witnessed=False)
+        with self.assertRaises(TEST_REFUSALS):
+            self.post(approved)
+        approved.refresh_from_db()
+        existing.refresh_from_db()
+        self.assertEqual(approved.status, "APPROVED")
+        self.assertEqual((existing.actor_id, existing.revision_id, existing.occurred_at), identity)
+        self.assertEqual(self.ledger_shape(), (0, 0, 0, 0))
+
+    def test_ver02_staff_receipt_and_cutoff_follow_current_scope_and_never_use_owner_host(self):
+        approved = self.review(self.submit(self.prepare()))
+        receipt = self.post(approved)
+        cutoff = self.setup_function("acc_create_cutoff", self.window.pk)
+        receipt_url = reverse("accounting:receipt", args=[receipt.pk])
+        cutoff_url = reverse("accounting:cutoff_detail", args=[cutoff])
+        internal = Client()
+        internal.force_login(self.preparer)
+        self.assertContains(internal.get(receipt_url, HTTP_HOST="localhost"), str(receipt.pk))
+        rendered = internal.get(cutoff_url, {"project": self.project.pk}, HTTP_HOST="localhost")
+        self.assertContains(rendered, "حركة المشروع")
+        self.assertNotContains(rendered, "ميزان المراجعة للشركة")
+        for path in (cutoff_url, receipt_url):
+            self.assertEqual(internal.get(path, HTTP_HOST="owner.localhost").status_code, 404)
+        stranger = Client()
+        stranger.force_login(self.outside)
+        self.assertIn(stranger.get(receipt_url, HTTP_HOST="localhost").status_code, (403, 404))
+        self.assertIn(stranger.get(cutoff_url, {"project": self.project.pk}, HTTP_HOST="localhost").status_code,
+                      (403, 404))

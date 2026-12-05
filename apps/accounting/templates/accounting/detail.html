@@ -1,6 +1,9 @@
 {% extends "accounting/base.html" %}
 {% block content %}
 <h1>القيد <bdi>{{ journal.voucher_reference }}</bdi></h1>
+{% if reversal_intent %}
+<p>أثر عكسي للقيد <a href="{% url 'accounting:detail' reversal_intent.original.journal_id %}"><bdi>{{ reversal_intent.original.journal.voucher_reference }}</bdi></a></p>
+{% endif %}
 <dl>
     <dt>الحالة</dt><dd>{{ status }}</dd>
     <dt>النسخة</dt><dd>{{ version.number }}</dd>
@@ -36,11 +39,14 @@
                 {% if line.vendor_code %}<br><bdi>{{ line.vendor_code }}</bdi> — {{ line.vendor_name }}
                     <br><bdi>{{ line.payable_reference }}</bdi>{% endif %}
             </td>
-            <td>{% if line.side == "DEBIT" %}<bdi>{{ line.amount }}</bdi>{% endif %}</td>
-            <td>{% if line.side == "CREDIT" %}<bdi>{{ line.amount }}</bdi>{% endif %}</td></tr>
+            <td>{% if reversal_intent and line.side == "CREDIT" or not reversal_intent and line.side == "DEBIT" %}<bdi>{{ line.amount }}</bdi>{% endif %}</td>
+            <td>{% if reversal_intent and line.side == "DEBIT" or not reversal_intent and line.side == "CREDIT" %}<bdi>{{ line.amount }}</bdi>{% endif %}</td></tr>
     {% empty %}<tr><td colspan="4">لا توجد سطور محفوظة.</td></tr>{% endfor %}
     </tbody>
 </table>
+{% if journal.posting.receipt %}
+<p><a href="{% url 'accounting:receipt' journal.posting.receipt.pk %}">عرض إيصال الترحيل</a></p>
+{% endif %}
 {% if can_edit %}<p><a href="{% url 'accounting:edit' journal.pk %}">تعديل المسودة</a></p>{% endif %}
 {% if can_submit or can_withdraw or can_review or can_post or can_approve_and_post %}
 <form method="post" action="{% url 'accounting:action' journal.pk %}">

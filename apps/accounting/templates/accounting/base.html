@@ -8,7 +8,8 @@
 <body>
 <nav aria-label="مسار الصفحة">
     <a href="{% url 'accounting:register' %}">دفتر المسودات</a> /
-    <a href="{% url 'accounting:directory' %}">الحسابات ومراكز التكلفة</a>
+    <a href="{% url 'accounting:directory' %}">الحسابات ومراكز التكلفة</a> /
+    <a href="{% url 'accounting:cutoffs' %}">تقارير القطع</a>
 </nav>
 <main>{% block content %}{% endblock %}</main>
 </body>
