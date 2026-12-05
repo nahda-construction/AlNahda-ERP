@@ -414,6 +414,8 @@ CREATE TRIGGER perm_matrix_audit_append_only
 BEFORE UPDATE OR DELETE ON public.access_control_permissionmatrixaudit
 FOR EACH STATEMENT EXECUTE FUNCTION public.perm_matrix_audit_guard();
 
+REVOKE ALL ON TABLE public.access_control_permissionmatrixaudit FROM PUBLIC;
+
 REVOKE ALL ON FUNCTION public.perm_matrix_codes(), public.perm_matrix_employee(integer),
     public.perm_matrix_snapshot(integer), public.perm_matrix_scope(integer, boolean),
     public.perm_matrix_manager(integer), public.perm_matrix_cover(integer, integer),
