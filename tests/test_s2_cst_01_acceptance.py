@@ -796,13 +796,17 @@ class CostSourceAcceptanceTests(TransactionTestCase):
         self.assertEqual((reversal.amount, reversal.quantity), (Decimal("0.16"), Decimal("1")))
 
     def test_d09_migration_rollback_refuses_to_delete_an_approved_effect(self):
-        proof = self.approved("PROOF", self.proof(net="0.00"))
-        recorder = MigrationExecutor(connection)
-        with self.assertRaisesMessage(DatabaseError, "approved effects"):
-            recorder.migrate([("costing", None)])
-        self.assertTrue(models.CostEffect.objects.filter(pk=proof.pk).exists())
-        self.assertTrue(models.CostReceipt.objects.filter(request_id=proof.request_id).exists())
-        self.assertTrue(models.CostAudit.objects.filter(request_id=proof.request_id).exists())
+        MigrationExecutor(connection).migrate([("costing", "0002_protected_writes")])
+        try:
+            proof = self.approved("PROOF", self.proof())
+            with self.assertRaisesMessage(DatabaseError, "approved effects"):
+                MigrationExecutor(connection).migrate([("costing", None)])
+            self.assertTrue(models.CostEffect.objects.filter(pk=proof.pk).exists())
+            self.assertTrue(models.CostReceipt.objects.filter(request_id=proof.request_id).exists())
+            self.assertTrue(models.CostAudit.objects.filter(request_id=proof.request_id).exists())
+        finally:
+            MigrationExecutor(connection).migrate([("costing", "0003_service_accrual_candidate")])
+        self.assertFalse(models.ServiceAccrualCandidate.objects.exists())
 
     def test_accrual_candidate_is_immutable_and_replay_preserves_source_identity(self):
         draft = self.prepare("PROOF", self.proof(net="1000.00"))
