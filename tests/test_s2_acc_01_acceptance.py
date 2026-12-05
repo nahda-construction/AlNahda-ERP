@@ -1509,3 +1509,38 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
         self.assertIn(stranger.get(receipt_url, HTTP_HOST="localhost").status_code, (403, 404))
         self.assertIn(stranger.get(cutoff_url, {"project": self.project.pk}, HTTP_HOST="localhost").status_code,
                       (403, 404))
+
+    def test_db04_post_and_scope_state_use_one_order_when_project_archives_or_company_disables(self):
+        for target, field, enabled, disabled in (
+            (self.project, "status", "ACTIVE", "ARCHIVED"),
+            (self.company, "active", True, False),
+        ):
+            for restrict_first in (True, False):
+                with self.subTest(scope=type(target).__name__, restrict_first=restrict_first):
+                    approved = self.review(self.submit(self.prepare()))
+                    queryset = type(target).objects.filter(pk=target.pk)
+
+                    def restrict():
+                        return queryset.update(**{field: disabled})
+
+                    with ThreadPoolExecutor(max_workers=1) as pool:
+                        with transaction.atomic(), connection.cursor() as cursor:
+                            if restrict_first:
+                                self.assertEqual(restrict(), 1)
+                                waiting = self.start_waiting(pool, cursor, lambda: self.post(approved))
+                            else:
+                                receipt = self.post(approved)
+                                waiting = self.start_waiting(pool, cursor, restrict)
+                        if restrict_first:
+                            with self.assertRaises(PermissionDenied):
+                                waiting.result(timeout=15)
+                        else:
+                            self.assertEqual(waiting.result(timeout=15), 1)
+                            self.assertTrue(models.PostingReceipt.objects.filter(pk=receipt.pk).exists())
+
+                    approved.refresh_from_db()
+                    self.assertEqual(queryset.values_list(field, flat=True).get(), disabled)
+                    self.assertEqual(approved.status, "APPROVED" if restrict_first else "POSTED")
+                    self.assertEqual(models.LedgerPosting.objects.filter(journal=approved).count(),
+                                     0 if restrict_first else 1)
+                    queryset.update(**{field: enabled})
