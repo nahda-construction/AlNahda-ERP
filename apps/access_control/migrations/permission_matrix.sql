@@ -207,6 +207,7 @@ BEGIN
         'company', company_flag, 'projects', shown_projects,
         'effective', company_flag OR jsonb_array_length(shown_projects) > 0,
         'editable', (SELECT editable FROM public.perm_matrix_codes() WHERE code = action_code)
+                    AND (data->>'company_available')::boolean
                     AND public.perm_matrix_cover(actor_id, subject_id)
     );
 END
