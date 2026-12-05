@@ -1,0 +1,168 @@
+from uuid import uuid4
+
+from django.conf import settings
+from django.db import models
+from django.db.models import F, Q
+
+
+class PurchaseEvidence(models.Model):
+    class Route(models.TextChoices):
+        FORMAL = "FORMAL", "Purchase order"
+        DIRECT = "DIRECT", "Direct purchase"
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    project = models.ForeignKey("projects.Project", on_delete=models.PROTECT)
+    supplier = models.ForeignKey("projects.Party", on_delete=models.PROTECT)
+    identity = models.CharField(max_length=160)
+    document_reference = models.CharField(max_length=160)
+    route = models.CharField(max_length=6, choices=Route)
+    currency = models.CharField(max_length=3)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("project", "supplier", "identity"), name="purch_evidence_identity_once"),
+            models.CheckConstraint(
+                condition=Q(route__in=("FORMAL", "DIRECT")) & Q(currency__regex=r"^[A-Z]{3}$")
+                & ~Q(identity__regex=r"^\s*$") & ~Q(document_reference__regex=r"^\s*$"),
+                name="purch_evidence_shape",
+            ),
+        ]
+
+
+class PurchaseLine(models.Model):
+    class Kind(models.TextChoices):
+        GOODS = "GOODS", "Goods"
+        SERVICE = "SERVICE", "Service"
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    purchase = models.ForeignKey(PurchaseEvidence, on_delete=models.PROTECT)
+    number = models.PositiveIntegerField()
+    item_code = models.CharField(max_length=80)
+    kind = models.CharField(max_length=7, choices=Kind)
+    work_node = models.ForeignKey("projects.WorkNode", null=True, on_delete=models.PROTECT)
+    quantity = models.DecimalField(max_digits=20, decimal_places=4)
+    unit = models.CharField(max_length=40)
+    unit_price = models.DecimalField(max_digits=20, decimal_places=4)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("purchase", "number"), name="purch_source_line_once"),
+            models.CheckConstraint(
+                condition=Q(kind__in=("GOODS", "SERVICE"), number__gt=0,
+                            quantity__gt=0, quantity__lt=10**16, unit_price__gte=0, unit_price__lt=10**16)
+                & ~Q(item_code__regex=r"^\s*$") & ~Q(unit__regex=r"^\s*$"),
+                name="purch_source_line_shape",
+            ),
+        ]
+
+
+class ReceiptEvidence(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    purchase = models.ForeignKey(PurchaseEvidence, on_delete=models.PROTECT)
+    document_reference = models.CharField(max_length=160, unique=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=~Q(document_reference__regex=r"^\s*$"), name="purch_receipt_reference_present"),
+        ]
+
+
+class ReceiptLine(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    receipt = models.ForeignKey(ReceiptEvidence, on_delete=models.PROTECT)
+    purchase_line = models.ForeignKey(PurchaseLine, on_delete=models.PROTECT)
+    coverage_reference = models.CharField(max_length=160, unique=True)
+    received = models.DecimalField(max_digits=20, decimal_places=4)
+    accepted = models.DecimalField(max_digits=20, decimal_places=4)
+    rejected = models.DecimalField(max_digits=20, decimal_places=4)
+    unit = models.CharField(max_length=40)
+    service_effect = models.ForeignKey("costing.CostEffect", null=True, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(received__gt=0, received__lt=10**16, accepted__gte=0, rejected__gte=0)
+                & Q(received__gte=F("accepted") + F("rejected")) & ~Q(unit__regex=r"^\s*$") & ~Q(coverage_reference__regex=r"^\s*$"),
+                name="purch_receipt_quantities",
+            ),
+        ]
+
+
+class SupplierInvoice(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    project = models.ForeignKey("projects.Project", on_delete=models.PROTECT)
+    supplier = models.ForeignKey("projects.Party", on_delete=models.PROTECT)
+    supplier_reference = models.CharField(max_length=160)
+    currency = models.CharField(max_length=3)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("supplier", "supplier_reference"), name="purch_supplier_invoice_once"),
+            models.CheckConstraint(
+                condition=~Q(supplier_reference__regex=r"^\s*$") & Q(currency__regex=r"^[A-Z]{3}$"), name="purch_invoice_shape",
+            ),
+        ]
+
+
+class InvoiceLine(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    invoice = models.ForeignKey(SupplierInvoice, on_delete=models.PROTECT, related_name="lines")
+    number = models.PositiveIntegerField()
+    purchase_line = models.ForeignKey(PurchaseLine, null=True, on_delete=models.PROTECT)
+    item_code = models.CharField(max_length=80)
+    quantity = models.DecimalField(max_digits=20, decimal_places=4)
+    unit = models.CharField(max_length=40)
+    unit_price = models.DecimalField(max_digits=20, decimal_places=4)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("invoice", "number"), name="purch_invoice_line_once"),
+            models.CheckConstraint(
+                condition=Q(number__gt=0, quantity__gt=0, quantity__lt=10**16, unit_price__gte=0, unit_price__lt=10**16)
+                & ~Q(item_code__regex=r"^\s*$") & ~Q(unit__regex=r"^\s*$"), name="purch_invoice_line_shape",
+            ),
+        ]
+
+
+class MatchDecision(models.Model):
+    class Reason(models.TextChoices):
+        MATCHED = "MATCHED", "مطابق"
+        MISSING_PURCHASE = "MISSING_PURCHASE", "دليل الشراء غير متوفر"
+        WRONG_SCOPE = "WRONG_SCOPE", "المشروع أو المورد غير مطابق"
+        WRONG_ITEM = "WRONG_ITEM", "الصنف غير مطابق"
+        WRONG_UNIT = "WRONG_UNIT", "وحدة القياس غير مطابقة"
+        WRONG_CURRENCY = "WRONG_CURRENCY", "العملة غير مطابقة"
+        PRICE_DIFFERENCE = "PRICE_DIFFERENCE", "سعر الوحدة غير مطابق"
+        ACCEPTED_QUANTITY = "ACCEPTED_QUANTITY", "الكمية المستلمة والمقبولة والمتبقية غير كافية"
+        ORDER_QUANTITY = "ORDER_QUANTITY", "كمية مستند الشراء المتبقية غير كافية"
+        ACCRUAL_OVERLAP = "ACCRUAL_OVERLAP", "تغطية استحقاق خدمة قائمة أو غير محسومة"
+
+    invoice_line = models.OneToOneField(InvoiceLine, on_delete=models.PROTECT, primary_key=True)
+    reason = models.CharField(max_length=20, choices=Reason)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    checked_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(reason__in=(
+                    "MATCHED", "MISSING_PURCHASE", "WRONG_SCOPE", "WRONG_ITEM", "WRONG_UNIT",
+                    "WRONG_CURRENCY", "PRICE_DIFFERENCE", "ACCEPTED_QUANTITY", "ORDER_QUANTITY", "ACCRUAL_OVERLAP",
+                )), name="purch_decision_reason",
+            ),
+        ]
+
+
+class MatchAllocation(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    decision = models.ForeignKey(MatchDecision, on_delete=models.PROTECT, related_name="allocations")
+    receipt_line = models.ForeignKey(ReceiptLine, on_delete=models.PROTECT)
+    quantity = models.DecimalField(max_digits=20, decimal_places=4)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("decision", "receipt_line"), name="purch_receipt_usage_once"),
+            models.CheckConstraint(
+                condition=Q(quantity__gt=0, quantity__lt=10**16), name="purch_allocation_quantity",
+            ),
+        ]

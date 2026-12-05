@@ -847,7 +847,7 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
         draft = self.submit(self.prepare())
         registered = set(models.JournalAudit.objects.filter(journal=draft).values_list("id", flat=True))
         self.assertTrue(registered)
-        with self.assertRaises(DatabaseError):
+        with self.assertRaises(DatabaseError), transaction.atomic():
             MigrationExecutor(connection).migrate([("accounting", None)])
         self.assertEqual(
             set(models.JournalAudit.objects.filter(journal=draft).values_list("id", flat=True)), registered,
@@ -860,7 +860,7 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
             cutoff = cursor.fetchone()[0]
         self.assertFalse(models.JournalDraft.objects.exists())
         before = set(connection.introspection.table_names())
-        with self.assertRaisesMessage(DatabaseError, "Protected accounting history"):
+        with self.assertRaisesMessage(DatabaseError, "Protected accounting history"), transaction.atomic():
             MigrationExecutor(connection).migrate([("accounting", None)])
         self.assertEqual(set(connection.introspection.table_names()), before)
         self.assertTrue(models.AnalysisCutoff.objects.filter(pk=cutoff).exists())
@@ -1139,7 +1139,7 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
         posted = self.post(self.review(self.submit(self.prepare())))
         expected = self.ledger_shape()
         tables = set(connection.introspection.table_names())
-        with self.assertRaises(DatabaseError):
+        with self.assertRaises(DatabaseError), transaction.atomic():
             MigrationExecutor(connection).migrate([("accounting", None)])
         self.assertEqual(set(connection.introspection.table_names()), tables)
         self.assertEqual(self.ledger_shape(), expected)
