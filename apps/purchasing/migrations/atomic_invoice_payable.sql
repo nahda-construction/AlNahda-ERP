@@ -32,7 +32,8 @@ BEGIN
     FROM public.accounting_journaldraft AS journal
     JOIN public.accounting_journalrevision AS version ON version.id = NEW.revision_id
     JOIN public.purchasing_atomicinvoicerule AS rule ON rule.company_id = journal.company_id
-      AND (rule.project_id = journal.project_id OR (journal.project_id IS NULL AND rule.supplier_id = version.supplier_id))
+      AND rule.supplier_id = version.supplier_id
+      AND (rule.project_id = journal.project_id OR journal.project_id IS NULL)
     WHERE journal.id = NEW.journal_id;
     IF FOUND AND NOT EXISTS (
         SELECT FROM public.purchasing_atomicinvoiceposting AS bridge
@@ -72,11 +73,14 @@ BEGIN
     IF EXISTS (SELECT FROM public.purchasing_supplierinvoiceapproval WHERE invoice_id = target_invoice AND id IS DISTINCT FROM pending)
        OR EXISTS (
            SELECT FROM public.accounting_suppliermovement AS movement WHERE movement.company_id = scope.company_id
-             AND (movement.project_id = scope.project_id OR (movement.project_id IS NULL AND movement.supplier_id = scope.supplier_id))
+             AND movement.supplier_id = scope.supplier_id
+             AND (movement.project_id = scope.project_id OR movement.project_id IS NULL)
        ) OR EXISTS (
            SELECT FROM public.accounting_journaldraft WHERE company_id = scope.company_id
              AND kind = 'SUPPLIER_ACCRUAL' AND voucher_reference = 'PIP:' || target_invoice::text
-       ) OR EXISTS (SELECT FROM public.accounting_serviceaccrualsample WHERE project_id = scope.project_id) THEN
+       ) OR EXISTS (SELECT FROM public.accounting_serviceaccrualsample
+                    WHERE company_id = scope.company_id AND project_id = scope.project_id
+                      AND supplier_id = scope.supplier_id) THEN
         RETURN 'EXISTING_OR_AMBIGUOUS_PAYABLE';
     END IF;
     snapshot := public.purch_readiness_snapshot(target_invoice);
@@ -131,7 +135,9 @@ BEGIN
     PERFORM FROM public.auth_user WHERE id IN (scope.maker_id, scope.publisher_id) ORDER BY id FOR SHARE;
     IF NOT EXISTS (SELECT FROM public.projects_party WHERE id = scope.company_id AND active AND identity_kind = 'COMPANY')
        OR (SELECT count(*) FROM public.auth_user WHERE id IN (scope.maker_id, scope.publisher_id)
-           AND NOT (is_active OR is_staff OR is_superuser) AND password LIKE '!%') <> 2 THEN
+           AND NOT (is_active OR is_staff OR is_superuser) AND password LIKE '!%') <> 2
+       OR EXISTS (SELECT FROM public.accounting_serviceaccrualsample
+                  WHERE service_actor_id IN (scope.maker_id, scope.publisher_id)) THEN
         RETURN 'PAYABLE_AUTHORITY_UNAVAILABLE';
     END IF;
     RETURN NULL;

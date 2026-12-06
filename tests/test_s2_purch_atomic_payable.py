@@ -113,6 +113,19 @@ class AtomicInvoicePayableTests(TransactionTestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             self.invoice(supplier=line.invoice.supplier, supplier_reference=line.invoice.supplier_reference)
 
+    def test_different_supplier_in_same_project_keeps_ordinary_manual_posting(self):
+        line, fingerprint, _ = self.build()
+        acc.SupplierEnrollment.objects.create(company=self.case.company, party=self.vendor)
+        debit, credit = self.case.lines()
+        draft = self.case.prepare(supplier_id=self.vendor.pk,
+                                  lines=[debit, credit | {"vendor_id": str(self.vendor.pk)}])
+        self.case.post(self.case.review(self.case.submit(draft)))
+        self.assertTrue(self.approve(line, fingerprint)["approved"])
+        self.assertEqual(
+            set(acc.SupplierMovement.objects.values_list("supplier_id", flat=True)),
+            {self.vendor.pk, line.invoice.supplier_id},
+        )
+
     def test_missing_accepted_coverage_holds_without_allocating(self):
         line, fingerprint, _ = self.build(accepted=79)
         preview = prepare_invoice_payable(self.operator, line.invoice_id)
