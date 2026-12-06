@@ -88,3 +88,20 @@ def approve_invoice(actor, invoice_id, *, readiness_fingerprint=None):
         if getattr(error.__cause__, "sqlstate", None) == "42501":
             raise PermissionDenied from None
         raise
+
+
+@transaction.atomic
+def prepare_invoice_payable(actor, invoice_id):
+    """Expose current invoice and finance blockers using the existing project scope."""
+    if not actor.is_authenticated or actor.pk is None:
+        raise PermissionDenied
+    try:
+        with transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute("SELECT public.purch_prepare_atomic_payable(%s,%s)::text", [UUID(str(invoice_id)), actor.pk])
+            return json.loads(cursor.fetchone()[0], parse_float=Decimal)
+    except (TypeError, ValueError, AttributeError):
+        raise ValidationError("Invalid supplier invoice identity.") from None
+    except DatabaseError as error:
+        if getattr(error.__cause__, "sqlstate", None) == "42501":
+            raise PermissionDenied from None
+        raise

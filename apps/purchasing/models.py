@@ -214,3 +214,80 @@ class SupplierInvoiceApproval(models.Model):
                 name="purch_approve_fingerprint_shape",
             ),
         ]
+
+
+class InvoicePayableWitness(models.Model):
+    """A synthetic finance rule pinned to one immutable approval version."""
+
+    approval = models.OneToOneField(SupplierInvoiceApproval, on_delete=models.PROTECT, primary_key=True)
+    company = models.ForeignKey("projects.Party", on_delete=models.PROTECT)
+    expense = models.ForeignKey("accounting.Account", on_delete=models.PROTECT, related_name="+")
+    payable = models.ForeignKey("accounting.Account", on_delete=models.PROTECT, related_name="+")
+    center = models.ForeignKey("accounting.CostCenter", on_delete=models.PROTECT)
+    window = models.ForeignKey("accounting.AnalysisWindow", on_delete=models.PROTECT)
+    entry_date = models.DateField()
+    rule_reference = models.CharField(max_length=160)
+    login_name = models.CharField(max_length=63)
+    login_oid = models.PositiveBigIntegerField()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(rule_reference__regex=r"^\s*$") & ~Q(login_name__regex=r"^\s*$")
+                & ~Q(expense=F("payable")) & Q(login_oid__gt=0),
+                name="purch_payable_witness_shape",
+            ),
+        ]
+
+
+class AtomicInvoiceRule(models.Model):
+    """One isolated synthetic purchase scope, with an explicit frozen finance rule."""
+
+    invoice = models.OneToOneField(SupplierInvoice, on_delete=models.PROTECT, primary_key=True)
+    company = models.ForeignKey("projects.Party", on_delete=models.PROTECT, related_name="+")
+    project = models.OneToOneField("projects.Project", on_delete=models.PROTECT)
+    supplier = models.OneToOneField("projects.Party", on_delete=models.PROTECT, related_name="+")
+    expense = models.ForeignKey("accounting.Account", on_delete=models.PROTECT, related_name="+")
+    payable = models.ForeignKey("accounting.Account", on_delete=models.PROTECT, related_name="+")
+    center = models.ForeignKey("accounting.CostCenter", on_delete=models.PROTECT)
+    window = models.ForeignKey("accounting.AnalysisWindow", on_delete=models.PROTECT)
+    document_date = models.DateField()
+    service_date = models.DateField()
+    accepted_on = models.DateField()
+    entry_date = models.DateField()
+    readiness_fingerprint = models.CharField(max_length=64)
+    rule_version = models.CharField(max_length=40)
+    maker = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    publisher = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(readiness_fingerprint__regex=r"^[0-9a-f]{64}$",
+                            rule_version="S2-PURCH-INVOICE-PAYABLE-01/v1")
+                & ~Q(maker=F("publisher")),
+                name="purch_atomic_rule_shape",
+            ),
+        ]
+
+
+class AtomicInvoicePosting(models.Model):
+    """An append-only bridge shared by the source event and the accounting bundle."""
+
+    rule = models.OneToOneField(AtomicInvoiceRule, on_delete=models.PROTECT, primary_key=True)
+    approval = models.OneToOneField(SupplierInvoiceApproval, on_delete=models.PROTECT)
+    journal = models.OneToOneField("accounting.JournalDraft", on_delete=models.PROTECT)
+
+
+class ManualInvoiceBinding(models.Model):
+    """The purchasing approval selected in an exact accounting draft revision."""
+
+    revision = models.OneToOneField("accounting.JournalRevision", on_delete=models.PROTECT, primary_key=True)
+    approval = models.ForeignKey(SupplierInvoiceApproval, on_delete=models.PROTECT)
+
+
+class ManualInvoicePosting(models.Model):
+    """One first manual payable for an independently approved supplier invoice."""
+
+    invoice = models.OneToOneField(SupplierInvoice, on_delete=models.PROTECT, primary_key=True)
+    posting = models.OneToOneField("accounting.LedgerPosting", on_delete=models.PROTECT)
