@@ -160,7 +160,7 @@ def _balance(journal):
 def prepare(
     actor, *, company_id, project_id, voucher_reference, document_date, entry_date, service_date,
     accepted_on, evidence_reference, recognition_reason, rule_version, supplier_id, payable_reference,
-    lines, draft_id=None, expected_revision=None,
+    lines, draft_id=None, expected_revision=None, supplier_invoice_approval_id=None,
 ):
     company_id = _identifier(company_id)
     project_id = _identifier(project_id) if project_id else None
@@ -184,6 +184,8 @@ def prepare(
         "recognition_reason": _text(recognition_reason, 500),
         "rule_version": _text(rule_version, 40),
     }
+    if supplier_invoice_approval_id is not None:
+        header["supplier_invoice_approval_id"] = str(_identifier(supplier_invoice_approval_id))
     _exec(
         "acc_prepare",
         [draft_id, company_id, project_id, actor.pk, expected_number, _text(voucher_reference, 160),
