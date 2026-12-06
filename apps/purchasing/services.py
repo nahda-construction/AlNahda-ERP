@@ -1,4 +1,5 @@
 import json
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -58,6 +59,29 @@ def invoice_readiness(actor, invoice_id, *, expected_fingerprint=None):
             cursor.execute(
                 "SELECT public.purch_invoice_readiness(%s, %s, %s)::text",
                 [identity, actor.pk, expected_fingerprint],
+            )
+            return json.loads(cursor.fetchone()[0], parse_float=Decimal)
+    except DatabaseError as error:
+        if getattr(error.__cause__, "sqlstate", None) == "42501":
+            raise PermissionDenied from None
+        raise
+
+@transaction.atomic
+def approve_invoice(actor, invoice_id, *, readiness_fingerprint=None):
+    """Record a manager decision against the exact displayed readiness version."""
+    if not isinstance(readiness_fingerprint, str) or not re.fullmatch(r"[0-9a-f]{64}", readiness_fingerprint):
+        raise ValidationError("An exact readiness fingerprint is required.")
+    if not actor.is_authenticated or actor.pk is None:
+        raise PermissionDenied
+    try:
+        identity = UUID(str(invoice_id))
+    except (AttributeError, TypeError, ValueError):
+        raise ValidationError("Invalid supplier invoice identity.") from None
+    try:
+        with transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT public.purch_approve_invoice(%s, %s, %s)::text",
+                [identity, actor.pk, readiness_fingerprint],
             )
             return json.loads(cursor.fetchone()[0], parse_float=Decimal)
     except DatabaseError as error:
