@@ -342,6 +342,10 @@ class AtomicInvoicePayableTests(TransactionTestCase):
         original_lines = list(acc.LedgerLine.objects.filter(posting=original).order_by("position").values())
         original_audit = list(original.journal.audit_events.order_by("pk").values())
         approval = purch.SupplierInvoiceApproval.objects.values().get()
+        previous = [("purchasing", "0008_structured_invoice_identity")]
+        latest = [("purchasing", "0009_atomic_payable_reversal")]
+        MigrationExecutor(connection).migrate(previous)
+        MigrationExecutor(connection).migrate(latest)
         purchase_reversal = lambda: prepare_reversal(
             self.case.preparer, original.pk, entry_date=original.entry_date,
             reason="Synthetic correction of atomic invoice", voucher_reference=f"PIP-REV-{uuid4().hex}",
@@ -383,6 +387,8 @@ class AtomicInvoicePayableTests(TransactionTestCase):
         self.assertFalse(purch.ManualInvoicePosting.objects.exists())
         self.assertFalse(StockMovement.objects.exists())
         self.assertEqual((acc.LedgerPosting.objects.count(), acc.PostingReceipt.objects.count()), (2, 2))
+        with self.assertRaisesMessage(DatabaseError, "Protected atomic payable reversal prevents rollback"):
+            MigrationExecutor(connection).migrate(previous)
         independent, approval_id = self.independent_in_sample_project()
         independent_receipt = self.case.post(self.linked_manual(independent, approval_id))
         self.assertEqual(purch.ManualInvoicePosting.objects.get(invoice=independent).posting_id,

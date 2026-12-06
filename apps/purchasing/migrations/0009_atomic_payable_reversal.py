@@ -47,6 +47,21 @@ def install(apps, schema_editor):
 
 
 def remove(apps, schema_editor):
+    schema_editor.execute("""
+        LOCK TABLE public.accounting_ledgerposting IN SHARE ROW EXCLUSIVE MODE;
+        DO $guard$
+        BEGIN
+            IF EXISTS (
+                SELECT FROM public.accounting_ledgerposting AS reversal
+                JOIN public.accounting_ledgerposting AS original ON original.id = reversal.reversal_of_id
+                JOIN public.purchasing_atomicinvoiceposting AS bridge ON bridge.journal_id = original.journal_id
+            ) THEN
+                RAISE EXCEPTION 'Protected atomic payable reversal prevents rollback'
+                    USING ERRCODE = '23514';
+            END IF;
+        END
+        $guard$;
+    """)
     set_reversal_policy(schema_editor, allow_atomic_reversal=False)
 
 
