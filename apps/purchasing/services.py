@@ -83,7 +83,7 @@ def approve_invoice(actor, invoice_id, *, readiness_fingerprint=None):
                 "SELECT public.purch_approve_invoice(%s, %s, %s)::text",
                 [identity, actor.pk, readiness_fingerprint],
             )
-            return json.loads(cursor.fetchone()[0])
+            return json.loads(cursor.fetchone()[0], parse_float=Decimal)
     except DatabaseError as error:
         if getattr(error.__cause__, "sqlstate", None) == "42501":
             raise PermissionDenied from None

@@ -103,11 +103,13 @@ BEGIN
 
     SELECT * INTO STRICT evidence FROM public.purchasing_invoicenetevidence
     WHERE invoice_id = target_invoice AND revision = (readiness->>'net_revision')::integer;
-    IF evidence.prepared_by_id IS NULL THEN
-        RETURN jsonb_build_object('approved', false, 'reasons', '["PREPARER_UNPROVEN"]'::jsonb);
-    END IF;
-    IF evidence.prepared_by_id = actor THEN
-        RETURN jsonb_build_object('approved', false, 'reasons', '["SELF_APPROVAL"]'::jsonb);
+    -- The synthetic scenario with distinct known actors is independent of
+    -- the undecided purchasing policy for same-actor or unproven preparation.
+    IF evidence.prepared_by_id IS NULL OR evidence.prepared_by_id = actor THEN
+        RETURN jsonb_build_object(
+            'approved', false, 'reasons', '["PREPARER_POLICY_PENDING"]'::jsonb,
+            'preparation_status', CASE WHEN evidence.prepared_by_id IS NULL THEN 'UNPROVEN' ELSE 'SAME_ACTOR' END
+        );
     END IF;
     INSERT INTO public.purchasing_supplierinvoiceapproval
         (id, invoice_id, evidence_id, approver_id, readiness_fingerprint, approved_at)

@@ -1,6 +1,7 @@
 """Synthetic PostgreSQL 18 tests of the invoice approval decision."""
 
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 from pathlib import Path
 from queue import Queue
 from time import monotonic, sleep
@@ -109,17 +110,21 @@ class InvoiceApprovalTests(TransactionTestCase):
         with self.assertRaises(DatabaseError), transaction.atomic():
             procurement.SupplierInvoiceApproval.objects.filter(pk=event.pk).update(approver=self.other_manager)
 
-    def test_wrong_role_project_missing_preparer_and_self_approval(self):
+    def test_authority_and_unresolved_purchasing_preparation_policy(self):
         line, fingerprint = self.ready()
         for actor in (self.operator, self.other_manager, self.viewer):
             with self.assertRaises(PermissionDenied):
                 self.approve(line, fingerprint, actor=actor)
         self.net(line.invoice, revision=2, prepared_by=None)
         stale = invoice_readiness(self.operator, line.invoice_id)
-        self.assertEqual(self.approve(line, stale["fingerprint"])["reasons"], ["PREPARER_UNPROVEN"])
+        missing = self.approve(line, stale["fingerprint"])
+        self.assertEqual((missing["approved"], missing["reasons"], missing["preparation_status"]),
+                         (False, ["PREPARER_POLICY_PENDING"], "UNPROVEN"))
         self.net(line.invoice, revision=3, prepared_by=self.manager)
         same_actor = invoice_readiness(self.operator, line.invoice_id)
-        self.assertEqual(self.approve(line, same_actor["fingerprint"])["reasons"], ["SELF_APPROVAL"])
+        undecided = self.approve(line, same_actor["fingerprint"])
+        self.assertEqual((undecided["approved"], undecided["reasons"], undecided["preparation_status"]),
+                         (False, ["PREPARER_POLICY_PENDING"], "SAME_ACTOR"))
         self.assertFalse(procurement.SupplierInvoiceApproval.objects.exists())
 
     def test_bad_stale_or_held_inputs_do_not_match_or_allocate(self):
@@ -138,6 +143,17 @@ class InvoiceApprovalTests(TransactionTestCase):
         self.assertFalse(procurement.MatchDecision.objects.exists())
         self.assertFalse(procurement.MatchAllocation.objects.exists())
         self.assertFalse(procurement.SupplierInvoiceApproval.objects.exists())
+
+    def test_held_line_amount_keeps_exact_cents(self):
+        large = self.invoice_line(
+            self.purchase(), quantity=Decimal("99999999999999.9999"), unit_price=Decimal("100"),
+        )
+        result = self.approve(large, "f" * 64)
+        self.assertFalse(result["approved"])
+        amount = result["lines"][0]["amount"]
+        self.assertIsInstance(amount, Decimal)
+        self.assertEqual(amount, Decimal("9999999999999999.99"))
+        self.assertFalse(procurement.MatchAllocation.objects.exists())
 
     def test_new_net_or_line_serializes_both_commit_orders(self):
         for kind in ("line", "net"):
