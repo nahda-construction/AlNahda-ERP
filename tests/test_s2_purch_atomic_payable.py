@@ -15,6 +15,7 @@ from django.db.migrations.executor import MigrationExecutor
 
 from apps.accounting import models as acc
 from apps.inventory.models import StockMovement
+from apps.projects.models import WorkNode
 from apps.purchasing import models as purch
 from apps.purchasing.services import invoice_readiness, prepare_invoice_payable
 from tests import test_s2_acc_01_acceptance, test_s2_purch_invoice_approve_01
@@ -77,10 +78,14 @@ class AtomicInvoicePayableTests(TransactionTestCase):
 
     def test_manual_block_before_first_save_and_one_atomic_bundle_under_race(self):
         line, fingerprint, _ = self.build()
-        manual = self.case.review(self.case.submit(self.case.prepare()))
-        # A different voucher and free-text liability reference cannot pass the fence.
-        with self.assertRaises((DatabaseError, ValidationError)):
+        reference = line.invoice.supplier_reference
+        debit, credit = self.case.lines()
+        manual = self.case.prepare(payable_reference=reference,
+                                   lines=[debit, credit | {"payable_reference": reference}])
+        manual = self.case.review(self.case.submit(manual))
+        with self.assertRaises(ValidationError):
             self.case.post(manual)
+        self.assert_payable_fence(manual)
         self.assert_no_bundle()
         preview = prepare_invoice_payable(self.operator, line.invoice_id)
         self.assertTrue(preview["ready"])
@@ -113,6 +118,33 @@ class AtomicInvoicePayableTests(TransactionTestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             self.invoice(supplier=line.invoice.supplier, supplier_reference=line.invoice.supplier_reference)
 
+    def assert_payable_fence(self, draft):
+        with self.assertRaisesMessage(DatabaseError, "Synthetic invoice scope requires atomic automatic posting"):
+            with transaction.atomic(), connection.cursor() as cursor:
+                cursor.execute("SELECT public.acc_post(%s,%s,%s,%s)",
+                               [draft.pk, self.case.publisher.pk, draft.revision, uuid4()])
+
+    def test_same_supplier_without_project_cannot_prove_independence_by_reference(self):
+        self.build()
+        case = self.case
+        for actor in (case.preparer, case.approver, case.publisher):
+            actor.user_permissions.add(case.permission("acc_company"))
+        center = case.center_for("PIP-COMPANY", "SHARED")
+        account = case.account("T-530", "Shared expense", "EXPENSE", "DEBIT")
+        _, credit = case.lines()
+        draft = case.prepare(
+            project_id=None, payable_reference="ALTERNATE-REFERENCE",
+            lines=[
+                {"account_id": str(account.pk), "amount": "1000.00", "side": "DEBIT",
+                 "center_id": str(center.pk)},
+                {key: value for key, value in credit.items() if key != "project_id"}
+                | {"payable_reference": "ALTERNATE-REFERENCE"},
+            ],
+        )
+        draft = case.review(case.submit(draft))
+        self.assert_payable_fence(draft)
+        self.assert_no_bundle()
+
     def test_different_supplier_in_same_project_keeps_ordinary_manual_posting(self):
         line, fingerprint, _ = self.build()
         acc.SupplierEnrollment.objects.create(company=self.case.company, party=self.vendor)
@@ -125,6 +157,62 @@ class AtomicInvoicePayableTests(TransactionTestCase):
             set(acc.SupplierMovement.objects.values_list("supplier_id", flat=True)),
             {self.vendor.pk, line.invoice.supplier_id},
         )
+
+    def test_same_supplier_independent_invoice_in_other_project_keeps_manual_posting(self):
+        sample, fingerprint, _ = self.build()
+        case = self.case
+        project = self.other_project
+        node = WorkNode.objects.get(project=project, code="B-ITEM")
+        purchase = purch.PurchaseEvidence.objects.create(
+            project=project, supplier=case.vendor, identity=uuid4().hex,
+            document_reference="INDEPENDENT-DIRECT-PURCHASE", route="DIRECT", currency="EGP",
+        )
+        source = purch.PurchaseLine.objects.create(
+            purchase=purchase, number=1, item_code="SYN-ITEM", kind="SERVICE", work_node=node,
+            quantity=80, unit="EA", unit_price="12.5000",
+        )
+        self.receipt(source, 80)
+        invoice = self.invoice(project=project, supplier=case.vendor)
+        independent = self.invoice_line(source, invoice=invoice, quantity=80)
+        evidence = self.net(invoice, amount="1000.00", prepared_by=self.other)
+        readiness = invoice_readiness(self.other, invoice.pk)
+        result = self.approve(independent, readiness["fingerprint"], self.other_manager)
+        self.assertTrue(result["approved"])
+        self.assertNotIn("receipt_id", result)
+        self.assert_no_accounting_posting()
+
+        preparer = case.employee("other-acc-preparer", "OPERATOR", "acc_prepare", project=project)
+        reviewer = case.employee("other-acc-reviewer", "MANAGER", "acc_review", project=project)
+        publisher = case.employee("other-acc-publisher", "MANAGER", "acc_post", project=project)
+        debit, credit = case.lines()
+        reference = invoice.supplier_reference
+        draft = case.prepare(
+            actor=preparer, project_id=project.pk, payable_reference=reference,
+            evidence_reference=evidence.reference,
+            lines=[
+                debit | {"project_id": str(project.pk), "center_id": str(case.other_center.pk),
+                         "work_node_id": str(node.pk)},
+                credit | {"project_id": str(project.pk), "payable_reference": reference},
+            ],
+        )
+        draft = case.review(case.submit(draft, actor=preparer), actor=reviewer)
+        manual_receipt = case.post(draft, actor=publisher)
+        self.assertEqual(acc.SupplierMovement.objects.get().project_id, project.pk)
+        self.assertTrue(prepare_invoice_payable(self.operator, sample.invoice_id)["ready"])
+        automatic = self.approve(sample, fingerprint)
+        self.assertTrue(automatic["approved"])
+        self.assertNotEqual(str(manual_receipt.pk), automatic["receipt_id"])
+        self.assertEqual(
+            set(acc.SupplierMovement.objects.values_list("supplier_id", "project_id", "payable_reference")),
+            {(case.vendor.pk, project.pk, reference),
+             (case.vendor.pk, sample.invoice.project_id, sample.invoice.supplier_reference)},
+        )
+        self.assertEqual(purch.AtomicInvoicePosting.objects.get().rule_id, sample.invoice_id)
+
+    def assert_no_accounting_posting(self):
+        self.assertFalse(acc.LedgerPosting.objects.exists())
+        self.assertFalse(acc.SupplierMovement.objects.exists())
+        self.assertFalse(acc.PostingReceipt.objects.exists())
 
     def test_missing_accepted_coverage_holds_without_allocating(self):
         line, fingerprint, _ = self.build(accepted=79)
