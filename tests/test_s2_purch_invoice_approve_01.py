@@ -105,27 +105,53 @@ class InvoiceApprovalTests(TransactionTestCase):
         self.assertEqual(created["approval"], replay["approval"])
         event = procurement.SupplierInvoiceApproval.objects.get()
         self.assertEqual((event.approver_id, event.evidence.prepared_by_id), (self.manager.pk, self.operator.pk))
+        self.assertFalse(event.same_preparer_and_approver)
+        self.assertFalse(created["approval"]["same_preparer_and_approver"])
+        self.assertEqual(created["approval"]["prepared_by_id"], self.operator.pk)
         self.assertEqual(procurement.MatchAllocation.objects.count(), 1)
         self.assertEqual(owner.get("/employees/accounting/", HTTP_HOST="owner.localhost").status_code, 404)
         with self.assertRaises(DatabaseError), transaction.atomic():
             procurement.SupplierInvoiceApproval.objects.filter(pk=event.pk).update(approver=self.other_manager)
 
-    def test_authority_and_unresolved_purchasing_preparation_policy(self):
+    def test_authority_and_unproven_preparer(self):
         line, fingerprint = self.ready()
         for actor in (self.operator, self.other_manager, self.viewer):
             with self.assertRaises(PermissionDenied):
                 self.approve(line, fingerprint, actor=actor)
         self.net(line.invoice, revision=2, prepared_by=None)
-        stale = invoice_readiness(self.operator, line.invoice_id)
-        missing = self.approve(line, stale["fingerprint"])
-        self.assertEqual((missing["approved"], missing["reasons"], missing["preparation_status"]),
-                         (False, ["PREPARER_POLICY_PENDING"], "UNPROVEN"))
-        self.net(line.invoice, revision=3, prepared_by=self.manager)
-        same_actor = invoice_readiness(self.operator, line.invoice_id)
-        undecided = self.approve(line, same_actor["fingerprint"])
-        self.assertEqual((undecided["approved"], undecided["reasons"], undecided["preparation_status"]),
-                         (False, ["PREPARER_POLICY_PENDING"], "SAME_ACTOR"))
+        current = invoice_readiness(self.manager, line.invoice_id)
+        self.assertTrue(current["ready"])
+        self.assertEqual(procurement.MatchDecision.objects.get(pk=line.pk).actor_id, self.operator.pk)
+        self.assertEqual(self.approve(line, current["fingerprint"]),
+                         {"approved": False, "reasons": ["PREPARER_UNPROVEN"]})
         self.assertFalse(procurement.SupplierInvoiceApproval.objects.exists())
+        self.assertEqual(procurement.MatchAllocation.objects.count(), 1)
+
+    def test_manager_preparing_own_ready_revision_is_audited_and_replayed(self):
+        source = self.purchase(route="DIRECT")
+        self.receipt(source, 1)
+        line = self.invoice_line(source)
+        evidence = self.net(line.invoice, prepared_by=self.manager)
+        # The matching actor is separate and must not supply preparation identity.
+        fingerprint = invoice_readiness(self.operator, line.invoice_id)["fingerprint"]
+        created, replay = self.ordered(lambda: self.approve(line, fingerprint), lambda: self.approve(line, fingerprint))
+        self.assertTrue(created["approved"])
+        self.assertTrue(replay["replayed"])
+        self.assertEqual(created["approval"], replay["approval"])
+        self.assertEqual(created["approval"]["prepared_by_id"], self.manager.pk)
+        event = procurement.SupplierInvoiceApproval.objects.get()
+        self.assertTrue(event.same_preparer_and_approver)
+        self.assertTrue(created["approval"]["same_preparer_and_approver"])
+        self.assertEqual((event.approver_id, event.evidence_id), (self.manager.pk, evidence.pk))
+        self.net(line.invoice, revision=2, prepared_by=None)
+        current = invoice_readiness(self.operator, line.invoice_id)
+        self.assertNotEqual(current["fingerprint"], fingerprint)
+        self.assertEqual(self.approve(line, current["fingerprint"])["reasons"], ["PREPARER_UNPROVEN"])
+        self.assertEqual(self.approve(line, fingerprint)["approval"], created["approval"])
+        self.assertEqual(procurement.SupplierInvoiceApproval.objects.count(), 1)
+        self.assertEqual(procurement.MatchAllocation.objects.count(), 1)
+        with self.assertRaisesMessage(DatabaseError, "same-actor invoice approvals prevent rollback"), transaction.atomic():
+            MigrationExecutor(connection).migrate([("purchasing", "0004_invoice_approval")])
 
     def test_bad_stale_or_held_inputs_do_not_match_or_allocate(self):
         source = self.purchase()

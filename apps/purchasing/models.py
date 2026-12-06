@@ -204,6 +204,7 @@ class SupplierInvoiceApproval(models.Model):
     approver = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     readiness_fingerprint = models.CharField(max_length=64)
     approved_at = models.DateTimeField()
+    same_preparer_and_approver = models.BooleanField(default=False)
 
     class Meta:
         constraints = [
