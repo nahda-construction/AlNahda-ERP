@@ -14,7 +14,7 @@ from django.utils import timezone
 from django.db.migrations.executor import MigrationExecutor
 
 from apps.accounting import models as acc
-from apps.accounting.services import TransitionConflict
+from apps.accounting.services import TransitionConflict, prepare_reversal
 from apps.inventory.models import StockMovement
 from apps.projects.models import WorkNode
 from apps.purchasing import models as purch
@@ -330,8 +330,63 @@ class AtomicInvoicePayableTests(TransactionTestCase):
         draft.refresh_from_db()
         self.assertEqual(draft.revision, 1)
         self.assertEqual(str(purch.ManualInvoiceBinding.objects.get(revision=old).approval_id), approval_id)
-        with self.assertRaisesMessage(DatabaseError, "Protected manual invoice identity prevents rollback"):
+        with self.assertRaisesMessage(DatabaseError, "Protected manual invoice identity prevents rollback"), transaction.atomic():
             MigrationExecutor(connection).migrate([("purchasing", "0007_atomic_invoice_payable")])
+
+    def test_atomic_payable_full_reversal_preserves_history_and_reservation(self):
+        line, fingerprint, _ = self.build()
+        decision = self.approve(line, fingerprint)
+        original_receipt = acc.PostingReceipt.objects.get(pk=decision["receipt_id"])
+        original = original_receipt.posting
+        bridge = purch.AtomicInvoicePosting.objects.values().get()
+        original_lines = list(acc.LedgerLine.objects.filter(posting=original).order_by("position").values())
+        original_audit = list(original.journal.audit_events.order_by("pk").values())
+        approval = purch.SupplierInvoiceApproval.objects.values().get()
+        purchase_reversal = lambda: prepare_reversal(
+            self.case.preparer, original.pk, entry_date=original.entry_date,
+            reason="Synthetic correction of atomic invoice", voucher_reference=f"PIP-REV-{uuid4().hex}",
+        )
+        reversal = self.case.review(self.case.submit(purchase_reversal()))
+        competitor = self.case.review(self.case.submit(purchase_reversal()))
+
+        def compete():
+            try:
+                self.case.post(competitor)
+            except ValidationError:
+                return None
+            self.fail("The same atomic payable was reversed twice.")
+
+        key = uuid4()
+        receipt, rejected = self.ordered(lambda: self.case.post(reversal, key=key), compete)
+        self.assertIsNone(rejected)
+        self.assertEqual(receipt.posting.reversal_of_id, original.pk)
+        self.assertEqual(self.case.post(reversal, key=key).pk, receipt.pk)
+        with self.assertRaises(ValidationError):
+            purchase_reversal()
+        self.assertEqual(list(acc.LedgerLine.objects.filter(posting=receipt.posting).order_by("position").values_list(
+            "side", "amount", "account_id", "currency",
+        )), [
+            ({"DEBIT": "CREDIT", "CREDIT": "DEBIT"}[row["side"]], row["amount"], row["account_id"], row["currency"])
+            for row in original_lines
+        ])
+        self.assertEqual(list(acc.LedgerLine.objects.filter(posting=original).order_by("position").values()), original_lines)
+        self.assertEqual(list(original.journal.audit_events.order_by("pk").values()), original_audit)
+        self.assertEqual(purch.SupplierInvoiceApproval.objects.values().get(), approval)
+        self.assertEqual(purch.AtomicInvoicePosting.objects.values().get(), bridge)
+        self.assertEqual(set(acc.SupplierMovement.objects.values_list("signed_amount", flat=True)), {-1000, 1000})
+        self.net(line.invoice, amount="1000.00", revision=2)
+        changed = invoice_readiness(self.operator, line.invoice_id)
+        self.assertNotEqual(changed["fingerprint"], fingerprint)
+        self.assertFalse(self.approve(line, changed["fingerprint"])["approved"])
+        self.assertEqual(self.approve(line, fingerprint)["receipt_id"], str(original_receipt.pk))
+        self.assert_payable_fence(self.case.review(self.case.submit(self.case.prepare())))
+        self.assertFalse(purch.ManualInvoicePosting.objects.exists())
+        self.assertFalse(StockMovement.objects.exists())
+        self.assertEqual((acc.LedgerPosting.objects.count(), acc.PostingReceipt.objects.count()), (2, 2))
+        independent, approval_id = self.independent_in_sample_project()
+        independent_receipt = self.case.post(self.linked_manual(independent, approval_id))
+        self.assertEqual(purch.ManualInvoicePosting.objects.get(invoice=independent).posting_id,
+                         independent_receipt.posting_id)
 
     def test_missing_accepted_coverage_holds_without_allocating(self):
         line, fingerprint, _ = self.build(accepted=79)
@@ -396,7 +451,7 @@ class AtomicInvoicePayableTests(TransactionTestCase):
 
     def test_migration_can_round_trip_before_reservation_and_refuses_after_it(self):
         target = [("purchasing", "0006_invoice_payable_witness")]
-        latest = [("purchasing", "0008_structured_invoice_identity")]
+        latest = [("purchasing", "0009_atomic_payable_reversal")]
         MigrationExecutor(connection).migrate(target)
         try:
             with connection.cursor() as cursor:
