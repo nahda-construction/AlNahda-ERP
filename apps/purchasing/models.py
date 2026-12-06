@@ -291,3 +291,20 @@ class ManualInvoicePosting(models.Model):
 
     invoice = models.OneToOneField(SupplierInvoice, on_delete=models.PROTECT, primary_key=True)
     posting = models.OneToOneField("accounting.LedgerPosting", on_delete=models.PROTECT)
+
+
+class SyntheticInvoiceEntry(models.Model):
+    """Scope and replay witness for one isolated browser-entered service invoice."""
+
+    invoice = models.OneToOneField(SupplierInvoice, on_delete=models.PROTECT, primary_key=True)
+    receipt_line = models.ForeignKey(ReceiptLine, on_delete=models.PROTECT)
+    preparer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    request_key = models.UUIDField()
+    request_digest = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("preparer", "request_key"), name="purch_entry_replay_once"),
+            models.CheckConstraint(condition=Q(request_digest__regex=r"^[0-9a-f]{64}$"),
+                                   name="purch_entry_digest_shape"),
+        ]
