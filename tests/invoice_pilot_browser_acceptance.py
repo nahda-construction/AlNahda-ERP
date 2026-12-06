@@ -52,9 +52,10 @@ def provision_runtime(connection, database, role, password):
                 cursor.execute("ROLLBACK")
                 raise
     with runtime_connection(database, role, password) as restricted:
-        assert restricted.execute(
+        if restricted.execute(
             "SELECT current_user, has_table_privilege(current_user, 'purchasing_supplierinvoice', 'SELECT')"
-        ).fetchone() == (role, False)
+        ).fetchone() != (role, False):
+            raise RuntimeError("The test login must be restricted and lack direct invoice-table access.")
 
 
 def pin_fixture(connection, database, role, invoice_id, expected_project, signing_key):
@@ -143,10 +144,12 @@ def run():
             pass
         else:
             raise AssertionError("The pilot must not appear in normal/internal or owner routing.")
-    assert connection.pg_version // 10000 == 18
+    if connection.pg_version // 10000 != 18:
+        raise SystemExit("Use PostgreSQL 18 for this synthetic test.")
     with connection.cursor() as cursor:
         cursor.execute("SELECT host(inet_server_addr()), inet_server_port()")
-        assert cursor.fetchone() == ("127.0.0.1", 5432)
+        if cursor.fetchone() != ("127.0.0.1", int(settings.DATABASES["default"]["PORT"])):
+            raise SystemExit("The test database identity must match the configured loopback endpoint.")
     if Project.objects.exists():
         raise SystemExit("Use a freshly migrated synthetic database with no existing projects.")
     call_command("loaddata", "s1_03_demo", verbosity=0)
@@ -199,7 +202,8 @@ def run():
         foreign = ProjectAccess.objects.filter(user=fixture.other).first().project
         assert foreign.pk != fixture.project.pk
         ProjectAccess.objects.create(project=foreign, user=fixture.manager,
-                                     role=ProjectAccess.Role.MANAGER, active=True, granted_at=timezone.now())
+                                     role=ProjectAccess.Role.MANAGER, active=True, granted_at=timezone.now(),
+                                     granted_by=fixture.manager)
         assert ProjectAccess.objects.filter(user=fixture.manager, project_id__in=[chosen_project, foreign.pk]).count() == 2
         chosen_project = foreign.pk
     signing_key = token_hex(48)
@@ -282,6 +286,10 @@ def run():
                 manager.locator('button[value="prepare"]').click()
                 no_receipt.locator('button[value="prepare"]').click()
                 original = form_data(manager, "approve")
+                operator_attempt = form_data(operator, "prepare") | {
+                    "action": "approve", "evidence": original["evidence"],
+                }
+                assert operator.request.post(base + PILOT, form=operator_attempt).status == 404
                 crossed = form_data(no_receipt, "approve") | {"evidence": original["evidence"]}
                 assert no_receipt.request.post(base + PILOT, form=crossed).status == 400
                 assert effects() == (0, 0, 0, 0, 0)
