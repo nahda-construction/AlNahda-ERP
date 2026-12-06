@@ -128,3 +128,16 @@ def detail(request, invoice_id):
 def review_queue(request):
     rows = _call("SELECT public.purch_entry_queue(%s,%s)::text", (_scope(request), request.user.pk))
     return render(request, "purchasing/invoice_entry.html", {"queue": rows})
+
+
+@never_cache
+@require_GET
+def landing(request):
+    scope = (_scope(request), request.user.pk)
+    try:
+        _call("SELECT public.purch_entry_queue(%s,%s)::text", scope)
+    except Http404:
+        # A denied manager command is not evidence of operator permission.
+        _call("SELECT public.purch_entry_sources(%s,%s)::text", scope)
+        return redirect("invoice_entry")
+    return redirect("invoice_entry_queue")

@@ -32,4 +32,4 @@ ERP_OWNER_HOSTS = ()
 ALLOWED_HOSTS = list(ERP_INTERNAL_HOSTS)
 ROOT_URLCONF = "config.invoice_entry_urls"
 LOGIN_URL = "invoice_entry_login"
-LOGIN_REDIRECT_URL = "invoice_entry"
+LOGIN_REDIRECT_URL = "invoice_entry_landing"

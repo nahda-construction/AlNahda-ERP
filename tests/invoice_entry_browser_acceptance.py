@@ -1,4 +1,6 @@
 """Prove the synthetic browser-only entry on PostgreSQL 18 and real Chromium."""
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 import os
 import re
 import socket
@@ -52,15 +54,56 @@ def provision(connection, db, role, password):
         assert row == (role, False, False, False, False, False), row
 
 
-def login(browser, host, employee, password, path=PAGE):
+def login(browser, host, employee, password, path=PAGE, *, use_next=True):
     context = browser.new_context()
     page = context.new_page()
-    page.goto(host + "/employees/login/?next=" + path)
+    page.goto(host + "/employees/login/" + ("?next=" + path if use_next else ""))
     page.locator('input[name="username"]').fill(employee.username)
     page.locator('input[name="password"]').fill(password)
     page.locator('button[type="submit"]').click()
     page.wait_for_url(host + path)
     return page
+
+
+def competing_browser_submissions(page, db, role, project_id, form):
+    # Observe both writers waiting at PostgreSQL's project row before release.
+    locked = Event()
+
+    def release_after_observing_writers():
+        with runtime_connection(db, db["USER"], db["PASSWORD"]) as gate:
+            gate.execute("SELECT id FROM public.projects_project WHERE id=%s FOR UPDATE", [project_id])
+            locked.set()
+            with runtime_connection(db, db["USER"], db["PASSWORD"]) as observer:
+                observer.autocommit = True
+                end = monotonic() + 10
+                while monotonic() < end:
+                    if observer.execute(
+                        "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND usename=%s "
+                        "AND state='active' AND wait_event_type='Lock' AND query LIKE "
+                        "'SELECT public.purch_entry_create(%%'",
+                        [role],
+                    ).fetchone()[0] == 2:
+                        return
+                    sleep(0.05)
+                raise AssertionError("Did not observe two competing entry writes before releasing the project row.")
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        observer = pool.submit(release_after_observing_writers)
+        if not locked.wait(timeout=3):
+            observer.result()
+            raise AssertionError("Could not lock the disposable project row.")
+        responses = page.evaluate(
+            """payload => Promise.all([0, 1].map(async () => {
+                const result = await fetch(location.href, {
+                    method: "POST", body: new URLSearchParams(payload)
+                });
+                return {status: result.status, url: result.url, redirected: result.redirected};
+            }))""", form,
+        )
+        observer.result()
+    assert responses[0] == responses[1], responses
+    assert responses[0]["status"] == 200 and responses[0]["redirected"], responses
+    return responses[0]["url"]
 
 
 def run():
@@ -87,7 +130,7 @@ def run():
     from tests.test_s2_purchasing_match_01 import PurchasingMatchTests
 
     for urls in ("config.urls", "config.owner_urls", "config.invoice_pilot_urls"):
-        for path in (PAGE, QUEUE):
+        for path in (PAGE, QUEUE, PAGE + "start/"):
             try:
                 resolve(path, urlconf=urls)
             except Resolver404:
@@ -149,7 +192,7 @@ def run():
         port = listener.getsockname()[1]
     host = f"http://127.0.0.1:{port}"
     with subprocess.Popen(
-        [sys.executable, "-m", "gunicorn", "--no-control-socket", "--bind", f"127.0.0.1:{port}", "config.wsgi"],
+        [sys.executable, "-m", "gunicorn", "--no-control-socket", "--workers", "2", "--bind", f"127.0.0.1:{port}", "config.wsgi"],
         env=os.environ | {"DJANGO_SETTINGS_MODULE": "config.invoice_entry_settings", "DJANGO_SECRET_KEY": key,
                           "POSTGRES_USER": role, "POSTGRES_PASSWORD": runtime_password, "ERP_INVOICE_ENTRY_SCOPE": scope},
     ) as server:
@@ -169,8 +212,8 @@ def run():
                 chromium = os.environ.get("ENTRY_CHROMIUM")
                 browser = playwright.chromium.launch(**({"executable_path": chromium} if chromium else {}))
                 assert browser.new_page().goto(host + PAGE).status == 404
-                operator = login(browser, host, fixture.operator, password)
-                reviewer = login(browser, host, manager, password, QUEUE)
+                operator = login(browser, host, fixture.operator, password, use_next=False)
+                reviewer = login(browser, host, manager, password, QUEUE, use_next=False)
                 other = login(browser, host, fixture.other, password)
                 coworker = login(browser, host, same_scope_operator, password)
                 assert operator.get_by_label("رقم فاتورة المورد").input_value() == ""
@@ -192,7 +235,11 @@ def run():
                     assert operator.request.post(host + PAGE, form=request | bad).status == 400
                 assert record_counts() == (0,) * 12
 
-                operator.get_by_role("button", name="حفظ الفاتورة للمراجعة").click()
+                if scenario == "ready":
+                    operator.goto(competing_browser_submissions(operator, db, role, fixture.project.pk, request))
+                    print("PASS: two simultaneous restricted browser submissions returned one draft.")
+                else:
+                    operator.get_by_role("button", name="حفظ الفاتورة للمراجعة").click()
                 status = "جاهزة للمراجعة" if scenario == "ready" else "محفوظة وموقوفة للمراجعة"
                 expect(operator.get_by_role("status")).to_have_text(status)
                 detail = operator.url
