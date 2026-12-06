@@ -214,3 +214,27 @@ class SupplierInvoiceApproval(models.Model):
                 name="purch_approve_fingerprint_shape",
             ),
         ]
+
+
+class InvoicePayableWitness(models.Model):
+    """A synthetic finance rule pinned to one immutable approval version."""
+
+    approval = models.OneToOneField(SupplierInvoiceApproval, on_delete=models.PROTECT, primary_key=True)
+    company = models.ForeignKey("projects.Party", on_delete=models.PROTECT)
+    expense = models.ForeignKey("accounting.Account", on_delete=models.PROTECT, related_name="+")
+    payable = models.ForeignKey("accounting.Account", on_delete=models.PROTECT, related_name="+")
+    center = models.ForeignKey("accounting.CostCenter", on_delete=models.PROTECT)
+    window = models.ForeignKey("accounting.AnalysisWindow", on_delete=models.PROTECT)
+    entry_date = models.DateField()
+    rule_reference = models.CharField(max_length=160)
+    login_name = models.CharField(max_length=63)
+    login_oid = models.PositiveBigIntegerField()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(rule_reference__regex=r"^\s*$") & ~Q(login_name__regex=r"^\s*$")
+                & ~Q(expense=F("payable")) & Q(login_oid__gt=0),
+                name="purch_payable_witness_shape",
+            ),
+        ]
