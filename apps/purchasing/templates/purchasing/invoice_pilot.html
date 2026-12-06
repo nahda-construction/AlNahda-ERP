@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>تجربة فاتورة المورد</title></head>
+<body>
+<main>
+<h1>تجربة فاتورة المورد</h1>
+<p>فاتورة خدمة مُجهّزة ببيانات اصطناعية. لا يتيح هذا المسار إدخال فاتورة جديدة.</p>
+{% if feedback %}<p role="status">{{ feedback }}</p>{% endif %}
+{% if checks %}
+<h2>نتيجة مطابقة المصدر والاستلام</h2>
+<ul>
+{% for check in checks %}<li>البند {{ check.number }}: {% if check.matched %}مطابق{% else %}غير مطابق{% endif %}</li>{% endfor %}
+</ul>
+{% endif %}
+{% if posted %}
+<p role="status">حُفظ الاعتماد وقيد الذمة معًا.</p>
+{% if receipt_id %}<a href="{% url 'accounting:receipt' receipt_id=receipt_id %}">عرض إيصال القيد</a>{% endif %}
+{% else %}
+<form method="post">
+{% csrf_token %}
+<button name="action" value="prepare">{% if is_manager %}تحقّق من الجاهزية{% else %}جهّز للمراجعة{% endif %}</button>
+</form>
+{% if is_manager and evidence %}
+<form method="post">
+{% csrf_token %}
+<input type="hidden" name="evidence" value="{{ evidence }}">
+<button name="action" value="approve">اعتماد وترحيل</button>
+</form>
+{% endif %}
+{% endif %}
+</main>
+</body>
+</html>
