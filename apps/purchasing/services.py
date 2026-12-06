@@ -1,5 +1,7 @@
+import json
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -40,4 +42,25 @@ def match_invoice(actor, invoice_id):
             raise PermissionDenied from None
         if state == "22023":
             raise ValidationError("Supplier invoice evidence is incomplete.") from None
+        raise
+
+@transaction.atomic
+def invoice_readiness(actor, invoice_id, *, expected_fingerprint=None):
+    """Evaluate current evidence and line outcomes without approving an invoice."""
+    if not actor.is_authenticated or actor.pk is None:
+        raise PermissionDenied
+    try:
+        identity = UUID(str(invoice_id))
+    except (AttributeError, TypeError, ValueError):
+        raise ValidationError("Invalid supplier invoice identity.") from None
+    try:
+        with transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT public.purch_invoice_readiness(%s, %s, %s)::text",
+                [identity, actor.pk, expected_fingerprint],
+            )
+            return json.loads(cursor.fetchone()[0], parse_float=Decimal)
+    except DatabaseError as error:
+        if getattr(error.__cause__, "sqlstate", None) == "42501":
+            raise PermissionDenied from None
         raise

@@ -281,17 +281,18 @@ class PurchasingMatchTests(TransactionTestCase):
 
     def test_schema_reverses_and_reapplies_only_before_protected_evidence(self):
         initial = ("purchasing", "0001_initial")
-        current = ("purchasing", "0002_match_controls")
         executor = MigrationExecutor(connection)
-        executor.migrate([initial])
-        executor = MigrationExecutor(connection)
-        executor.migrate([("purchasing", None)])
-        MigrationExecutor(connection).migrate([current])
+        full_schema = executor.loader.graph.leaf_nodes()
+        try:
+            executor.migrate([initial])
+            MigrationExecutor(connection).migrate([("purchasing", None)])
+        finally:
+            MigrationExecutor(connection).migrate(full_schema)
         self.project.refresh_from_db()
         source = self.purchase()
         self.receipt(source, 100)
         line = self.invoice_line(source)
         self.assertEqual(self.reason(line), "MATCHED")
-        with self.assertRaises(DatabaseError):
+        with self.assertRaises(DatabaseError), transaction.atomic():
             MigrationExecutor(connection).migrate([initial])
         self.assertEqual(self.reason(line), "MATCHED")
