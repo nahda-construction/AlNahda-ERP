@@ -166,3 +166,31 @@ class MatchAllocation(models.Model):
                 condition=Q(quantity__gt=0, quantity__lt=10**16), name="purch_allocation_quantity",
             ),
         ]
+
+
+class InvoiceNetEvidence(models.Model):
+    """Append-only synthetic invoice-net documentation for a specific line set."""
+
+    class Shape(models.TextChoices):
+        LINE_NET_ONLY = "LINE_NET_ONLY", "صافي البنود فقط"
+        UNCLASSIFIED = "UNCLASSIFIED", "مبلغ خارج التصنيف"
+
+    invoice = models.ForeignKey(SupplierInvoice, on_delete=models.PROTECT)
+    revision = models.PositiveIntegerField()
+    reference = models.CharField(max_length=160)
+    shape = models.CharField(max_length=14, choices=Shape)
+    # Keep documented cents verbatim; a numeric typmod could round at insertion.
+    documented_net = models.CharField(max_length=21)
+    content_fingerprint = models.CharField(max_length=64, editable=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("invoice", "revision"), name="purch_net_revision_once"),
+            models.CheckConstraint(
+                condition=Q(revision__gt=0, shape__in=("LINE_NET_ONLY", "UNCLASSIFIED"))
+                & ~Q(reference__regex=r"^\s*$")
+                & Q(documented_net__regex=r"^[0-9]{1,18}\.[0-9]{2}$")
+                & Q(content_fingerprint__regex=r"^[0-9a-f]{64}$"),
+                name="purch_net_evidence_shape",
+            ),
+        ]
