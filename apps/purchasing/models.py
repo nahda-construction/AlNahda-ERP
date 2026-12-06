@@ -182,6 +182,7 @@ class InvoiceNetEvidence(models.Model):
     # Keep documented cents verbatim; a numeric typmod could round at insertion.
     documented_net = models.CharField(max_length=21)
     content_fingerprint = models.CharField(max_length=64, editable=False)
+    prepared_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT)
 
     class Meta:
         constraints = [
@@ -192,5 +193,23 @@ class InvoiceNetEvidence(models.Model):
                 & Q(documented_net__regex=r"^[0-9]{1,18}\.[0-9]{2}$")
                 & Q(content_fingerprint__regex=r"^[0-9a-f]{64}$"),
                 name="purch_net_evidence_shape",
+            ),
+        ]
+
+
+class SupplierInvoiceApproval(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    invoice = models.ForeignKey(SupplierInvoice, on_delete=models.PROTECT)
+    evidence = models.ForeignKey(InvoiceNetEvidence, on_delete=models.PROTECT)
+    approver = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    readiness_fingerprint = models.CharField(max_length=64)
+    approved_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("invoice", "readiness_fingerprint"), name="purch_approve_version_once"),
+            models.CheckConstraint(
+                condition=Q(readiness_fingerprint__regex=r"^[0-9a-f]{64}$"),
+                name="purch_approve_fingerprint_shape",
             ),
         ]
