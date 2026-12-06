@@ -10,6 +10,7 @@ import sys
 from urllib.error import URLError
 from urllib.request import urlopen
 from time import monotonic, sleep
+from unittest.mock import patch
 
 import django
 import psycopg
@@ -56,6 +57,26 @@ def provision_runtime(connection, database, role, password):
         ).fetchone() == (role, False)
 
 
+def pin_fixture(connection, database, role, invoice_id, expected_project, signing_key):
+    from django.core import signing
+    from apps.purchasing.models import AtomicInvoiceRule
+
+    fixture = AtomicInvoiceRule.objects.filter(invoice_id=invoice_id).values(
+        "invoice__project_id", "project_id", "rule_version",
+    ).first()
+    if not fixture or (
+        fixture["invoice__project_id"], fixture["project_id"], fixture["rule_version"]
+    ) != (expected_project, expected_project, "S2-PURCH-INVOICE-PAYABLE-01/v1"):
+        raise ValueError("No exact, enrolled synthetic invoice for the selected project.")
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT oid FROM pg_database WHERE datname = current_database()")
+        oid, = cursor.fetchone()
+    return signing.dumps({
+        "project": str(expected_project), "invoice": str(invoice_id), "db_oid": oid,
+        "database": database["NAME"], "port": str(database["PORT"]), "user": role, "enrolled": True,
+    }, key=signing_key, salt="erp.synthetic-invoice-provisioner")
+
+
 def owner_db(fn):
     """Read/write fixture evidence outside Playwright's event-loop thread."""
     def isolated():
@@ -94,18 +115,22 @@ def form_data(page, action):
 def run():
     if not re.fullmatch(r"erp_invoice_pilot_[a-z0-9_]+", os.environ.get("POSTGRES_DB", "")):
         raise SystemExit("Use a disposable synthetic erp_invoice_pilot_* database only.")
-    if os.environ.get("POSTGRES_HOST") not in ("localhost", "127.0.0.1"):
+    if os.environ.get("POSTGRES_HOST") != "127.0.0.1":
         raise SystemExit("Use only a locally isolated test PostgreSQL.")
     scenario = os.environ.get("PILOT_SCENARIO", "posting")
-    if scenario not in {"posting", "closed", "unenrolled"}:
-        raise SystemExit("PILOT_SCENARIO must be posting, closed, or unenrolled.")
+    if scenario not in {"posting", "closed", "unenrolled", "wrong-project", "stale"}:
+        raise SystemExit("PILOT_SCENARIO must be posting, closed, stale, wrong-project, or unenrolled.")
     os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings"
     django.setup()
     from django.conf import settings
     from django.core.management import call_command
     from django.db import connection
     from django.urls import Resolver404, resolve
+    from django.contrib.sessions.models import Session
+    from django.utils import timezone
+    from apps.purchasing.invoice_pilot import NoAtomicResult, _approve
     from apps.accounting import models as acc
+    from apps.access_control.models import ProjectAccess
     from apps.inventory.models import StockMovement
     from apps.projects.models import Project
     from apps.purchasing import models as purch
@@ -119,6 +144,9 @@ def run():
         else:
             raise AssertionError("The pilot must not appear in normal/internal or owner routing.")
     assert connection.pg_version // 10000 == 18
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT host(inet_server_addr()), inet_server_port()")
+        assert cursor.fetchone() == ("127.0.0.1", 5432)
     if Project.objects.exists():
         raise SystemExit("Use a freshly migrated synthetic database with no existing projects.")
     call_command("loaddata", "s1_03_demo", verbosity=0)
@@ -150,10 +178,14 @@ def run():
             cursor.execute("SELECT public.acc_close_company_window(%s)", [config["window"].pk])
 
     @owner_db
+    def refresh_net_evidence():
+        fixture.net(line.invoice, "1000.00", revision=2)
+
+    @owner_db
     def ledger_evidence():
         return (
             acc.PostingReceipt.objects.get().pk,
-            list(acc.LedgerLine.objects.order_by("position").values_list("side", "amount")),
+            list(acc.LedgerLine.objects.order_by("position").values_list("side", "account_id", "amount")),
             acc.SupplierMovement.objects.get().signed_amount,
             purch.SupplierInvoiceApproval.objects.get().approver_id,
             acc.JournalAudit.objects.filter(actor=approver, event="APPROVED").exists(),
@@ -162,6 +194,38 @@ def run():
     role, runtime_password = "erp_pilot_" + token_hex(5), token_hex(16)
     database = settings.DATABASES["default"]
     provision_runtime(connection, database, role, runtime_password)
+    chosen_project = fixture.project.pk
+    if scenario == "wrong-project":
+        foreign = ProjectAccess.objects.filter(user=fixture.other).first().project
+        assert foreign.pk != fixture.project.pk
+        ProjectAccess.objects.create(project=foreign, user=fixture.manager,
+                                     role=ProjectAccess.Role.MANAGER, active=True, granted_at=timezone.now())
+        assert ProjectAccess.objects.filter(user=fixture.manager, project_id__in=[chosen_project, foreign.pk]).count() == 2
+        chosen_project = foreign.pk
+    signing_key = token_hex(48)
+    try:
+        manifest = pin_fixture(connection, database, role, line.invoice_id, chosen_project, signing_key)
+    except ValueError:
+        assert scenario in {"wrong-project", "unenrolled"}
+        assert effects() == (0, 0, 0, 0, 0)
+        print("PASS (owner-side preflight, not browser): wrong-project or unenrolled fixture blocked before HTTP binding.")
+        return
+    assert scenario not in {"wrong-project", "unenrolled"}
+    if scenario == "posting":
+        marker = "synthetic-atomic-rollback"
+        def response_without_receipt(*args, **kwargs):
+            Session.objects.create(session_key=marker, session_data="", expire_date=timezone.now())
+            return {"approved": True, "approval": {"invoice_id": str(line.invoice_id)}}
+        with patch("apps.purchasing.invoice_pilot.approve_invoice", side_effect=response_without_receipt):
+            try:
+                _approve(fixture.manager, line.invoice_id, "f" * 64)
+            except NoAtomicResult:
+                pass
+            else:
+                raise AssertionError("Approval without a receipt must raise inside the transaction.")
+        assert not Session.objects.filter(session_key=marker).exists()
+        print("PASS (fault injection, not browser): approval-only result rolls back transaction.")
+
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
@@ -170,9 +234,9 @@ def run():
         [sys.executable, "-m", "gunicorn", "--no-control-socket", "--bind", f"127.0.0.1:{port}", "config.wsgi"],
         env=os.environ | {
             "DJANGO_SETTINGS_MODULE": "config.invoice_pilot_settings",
+            "DJANGO_SECRET_KEY": signing_key,
             "POSTGRES_USER": role, "POSTGRES_PASSWORD": runtime_password,
-            "ERP_INVOICE_PILOT_PROJECT": str(fixture.project.pk),
-            "ERP_INVOICE_PILOT_INVOICE": str(line.invoice_id),
+            "ERP_INVOICE_PILOT_MANIFEST": manifest,
         },
     ) as server:
         try:
@@ -212,14 +276,6 @@ def run():
                 assert operator.request.post(base + PILOT, form=attempted).status == 404
                 assert matches() == before_get
                 operator.locator('button[value="prepare"]').click()
-                if scenario == "unenrolled":
-                    expect(operator.get_by_role("status")).not_to_contain_text("مستوفاة")
-                    assert matches() == before_get and effects() == (0, 0, 0, 0, 0)
-                    manager.locator('button[value="prepare"]').click()
-                    expect(manager.locator('button[value="approve"]')).to_have_count(0)
-                    assert matches() == before_get and effects() == (0, 0, 0, 0, 0)
-                    print("PASS: an unenrolled invoice cannot commit matching or an approval-only result.")
-                    return
                 expect(operator.get_by_role("status")).to_contain_text("مستوفاة")
                 assert effects() == (0, 0, 0, 0, 0)
 
@@ -230,14 +286,14 @@ def run():
                 assert no_receipt.request.post(base + PILOT, form=crossed).status == 400
                 assert effects() == (0, 0, 0, 0, 0)
 
-                if scenario == "closed":
-                    close_period()
+                if scenario in {"closed", "stale"}:
+                    close_period() if scenario == "closed" else refresh_net_evidence()
                     with manager.expect_response(lambda resp: resp.url == base + PILOT) as blocked:
                         manager.locator('button[value="approve"]').click()
                     assert blocked.value.status == 409
                     expect(manager.get_by_role("status")).not_to_contain_text("حُفظ")
                     assert effects() == (0, 0, 0, 0, 0)
-                    print("PASS: a period closed after display prevents all financial effects.")
+                    print(f"PASS: {scenario} after display prevents all financial effects.")
                     return
 
                 # First posting with a manager who lacks ACC_VIEW. Status is visible; receipt isn't.
@@ -255,7 +311,8 @@ def run():
                 replay = manager.request.post(base + PILOT, form=original)
                 assert replay.ok and str(receipt_id) in replay.text()
                 assert effects() == (1, 1, 1, 1, 0)
-                assert lines == [("DEBIT", 1000), ("CREDIT", 1000)]
+                assert lines == [("DEBIT", config["expense"].pk, 1000), ("CREDIT", config["payable"].pk, 1000)]
+                assert no_receipt.goto(base + href).status in {403, 404}
                 assert amount == 1000 and manager_id == approver.pk and witnessed
                 browser.close()
         finally:

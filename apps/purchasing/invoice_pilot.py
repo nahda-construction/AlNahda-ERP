@@ -5,7 +5,7 @@ from uuid import UUID
 from django.conf import settings
 from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import connection, transaction
 from django.http import Http404
 from django.shortcuts import render
 from django.views.decorators.cache import never_cache
@@ -97,13 +97,30 @@ def _approve(actor, invoice_id, fingerprint):
         return result, receipt_id
 
 
+def _is_fixture_database():
+    # No application-table privileges are needed to verify the runtime
+    # connection against the owner-provisioned disposable database identity.
+    db = settings.DATABASES["default"]
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT current_database(), current_user, host(inet_server_addr()), inet_server_port(),
+                   oid, current_setting('server_version_num')::int
+            FROM pg_database WHERE datname = current_database()
+        """)
+        name, user, host, port, oid, version = cursor.fetchone()
+    return (name, user, host, port, oid, version // 10000) == (
+        db["NAME"], db["USER"], "127.0.0.1", int(db["PORT"]),
+        settings.ERP_INVOICE_PILOT_DB_OID, 18,
+    )
+
+
 @never_cache
 @require_http_methods(["GET", "POST"])
 @csrf_protect
 def invoice_pilot(request):
     project_id = getattr(settings, "ERP_INVOICE_PILOT_PROJECT", None)
     invoice_id = getattr(settings, "ERP_INVOICE_PILOT_INVOICE", None)
-    if not (project_id and invoice_id and is_internal_employee(request.user)):
+    if not (project_id and invoice_id and _is_fixture_database() and is_internal_employee(request.user)):
         raise Http404
     membership = ProjectAccess.objects.filter(
         project_id=project_id, project__status=Project.Status.ACTIVE,
