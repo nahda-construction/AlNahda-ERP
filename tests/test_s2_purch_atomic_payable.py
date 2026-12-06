@@ -14,6 +14,7 @@ from django.utils import timezone
 from django.db.migrations.executor import MigrationExecutor
 
 from apps.accounting import models as acc
+from apps.accounting.services import TransitionConflict
 from apps.inventory.models import StockMovement
 from apps.projects.models import WorkNode
 from apps.purchasing import models as purch
@@ -214,6 +215,124 @@ class AtomicInvoicePayableTests(TransactionTestCase):
         self.assertFalse(acc.SupplierMovement.objects.exists())
         self.assertFalse(acc.PostingReceipt.objects.exists())
 
+    def independent_in_sample_project(self):
+        purchase = self.purchase(route="DIRECT", kind="SERVICE", supplier=self.case.vendor).purchase
+        source = purch.PurchaseLine.objects.create(
+            purchase=purchase, number=2, item_code="SYN-ITEM", kind="SERVICE",
+            work_node=self.case.node, quantity=80, unit="EA", unit_price="12.5000",
+        )
+        self.receipt(source, 80)
+        invoice = self.invoice(supplier=self.case.vendor)
+        line = self.invoice_line(source, invoice=invoice, quantity=80)
+        self.net(invoice, amount="1000.00")
+        readiness = invoice_readiness(self.operator, invoice.pk)
+        decision = self.approve(line, readiness["fingerprint"])
+        self.assertTrue(decision["approved"])
+        self.assertNotIn("receipt_id", decision)
+        return invoice, decision["approval"]["id"]
+
+    def linked_manual(self, invoice, approval_id):
+        debit, credit = self.case.lines()
+        draft = self.case.prepare(
+            supplier_invoice_approval_id=approval_id, payable_reference=invoice.supplier_reference,
+            lines=[debit, credit | {"payable_reference": invoice.supplier_reference}],
+        )
+        return self.case.review(self.case.submit(draft))
+
+    def test_structured_independent_invoice_can_commit_before_reserved_invoice(self):
+        sample, fingerprint, _ = self.build()
+        independent, approval_id = self.independent_in_sample_project()
+        first = self.linked_manual(independent, approval_id)
+        duplicate = self.linked_manual(independent, approval_id)
+
+        def post_duplicate():
+            try:
+                self.case.post(duplicate)
+            except TransitionConflict:
+                return "duplicate"
+            self.fail("A second draft posted the same invoice.")
+
+        first_and_sample = self.ordered(
+            lambda: self.case.post(first), lambda: self.approve(sample, fingerprint),
+        )
+        receipt, sample_result = first_and_sample
+        self.assertTrue(sample_result["approved"])
+        self.assertNotEqual(str(receipt.pk), sample_result["receipt_id"])
+        self.assertEqual(purch.ManualInvoicePosting.objects.get(invoice=independent).posting_id, receipt.posting_id)
+        self.assertEqual(purch.AtomicInvoicePosting.objects.get().rule_id, sample.invoice_id)
+        self.assertEqual(acc.SupplierMovement.objects.count(), 2)
+        self.assertEqual(post_duplicate(), "duplicate")
+        self.assertEqual(acc.SupplierMovement.objects.count(), 2)
+
+    def test_reserved_invoice_can_commit_before_independent_manual_invoice(self):
+        sample, fingerprint, _ = self.build()
+        independent, approval_id = self.independent_in_sample_project()
+        manual = self.linked_manual(independent, approval_id)
+        sample_result, receipt = self.ordered(
+            lambda: self.approve(sample, fingerprint), lambda: self.case.post(manual),
+        )
+        self.assertTrue(sample_result["approved"])
+        self.assertNotEqual(str(receipt.pk), sample_result["receipt_id"])
+        self.assertEqual(purch.ManualInvoicePosting.objects.get(invoice=independent).posting_id, receipt.posting_id)
+        self.assertEqual(acc.SupplierMovement.objects.count(), 2)
+
+    def test_independent_invoice_duplicate_concurrent_manual_publication_claims_once(self):
+        self.build()
+        invoice, approval_id = self.independent_in_sample_project()
+        first = self.linked_manual(invoice, approval_id)
+        duplicate = self.linked_manual(invoice, approval_id)
+
+        def try_duplicate():
+            try:
+                self.case.post(duplicate)
+            except TransitionConflict:
+                return "duplicate"
+            self.fail("A concurrent draft posted the same invoice.")
+
+        key = uuid4()
+        receipt, result = self.ordered(lambda: self.case.post(first, key=key), try_duplicate)
+        self.assertEqual(result, "duplicate")
+        self.assertEqual(self.case.post(first, key=key).pk, receipt.pk)
+        self.assertEqual(purch.ManualInvoicePosting.objects.count(), 1)
+        self.assertEqual(acc.SupplierMovement.objects.count(), 1)
+
+    def test_scoped_manual_requires_current_approval_and_cannot_name_the_reserved_invoice(self):
+        sample, fingerprint, _ = self.build()
+        independent, approval_id = self.independent_in_sample_project()
+        linked = self.linked_manual(independent, approval_id)
+        with self.assertRaises(ValidationError):
+            self.linked_manual(sample.invoice, approval_id)
+        self.net(independent, amount="1000.00", revision=2)
+        with self.assertRaises(ValidationError):
+            self.case.post(linked)
+        self.assert_no_accounting_posting()
+
+        sample_result = self.approve(sample, fingerprint)
+        self.assertTrue(sample_result["approved"])
+        with self.assertRaises(ValidationError):
+            self.linked_manual(sample.invoice, sample_result["approval"]["id"])
+        self.assertFalse(purch.ManualInvoicePosting.objects.exists())
+        self.assertEqual(acc.SupplierMovement.objects.count(), 1)
+
+    def test_linked_draft_revision_requires_explicit_proof_and_protects_rollback(self):
+        self.build()
+        invoice, approval_id = self.independent_in_sample_project()
+        debit, credit = self.case.lines()
+        values = {
+            "payable_reference": invoice.supplier_reference,
+            "lines": [debit, credit | {"payable_reference": invoice.supplier_reference}],
+        }
+        draft = self.case.prepare(**values, supplier_invoice_approval_id=approval_id)
+        old = acc.JournalRevision.objects.get(journal=draft)
+        with self.assertRaises(ValidationError):
+            self.case.prepare(**values, draft_id=draft.pk, expected_revision=1,
+                              voucher_reference=draft.voucher_reference)
+        draft.refresh_from_db()
+        self.assertEqual(draft.revision, 1)
+        self.assertEqual(str(purch.ManualInvoiceBinding.objects.get(revision=old).approval_id), approval_id)
+        with self.assertRaisesMessage(DatabaseError, "Protected manual invoice identity prevents rollback"):
+            MigrationExecutor(connection).migrate([("purchasing", "0007_atomic_invoice_payable")])
+
     def test_missing_accepted_coverage_holds_without_allocating(self):
         line, fingerprint, _ = self.build(accepted=79)
         preview = prepare_invoice_payable(self.operator, line.invoice_id)
@@ -277,7 +396,7 @@ class AtomicInvoicePayableTests(TransactionTestCase):
 
     def test_migration_can_round_trip_before_reservation_and_refuses_after_it(self):
         target = [("purchasing", "0006_invoice_payable_witness")]
-        latest = [("purchasing", "0007_atomic_invoice_payable")]
+        latest = [("purchasing", "0008_structured_invoice_identity")]
         MigrationExecutor(connection).migrate(target)
         try:
             with connection.cursor() as cursor:
@@ -286,7 +405,7 @@ class AtomicInvoicePayableTests(TransactionTestCase):
         finally:
             MigrationExecutor(connection).migrate(latest)
         line, fingerprint, _ = self.build()
-        with self.assertRaisesMessage(DatabaseError, "reservation prevents rollback"):
+        with self.assertRaisesMessage(DatabaseError, "reservation prevents rollback"), transaction.atomic():
             MigrationExecutor(connection).migrate(target)
         self.assertTrue(self.approve(line, fingerprint)["approved"])
 

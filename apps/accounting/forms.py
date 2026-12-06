@@ -22,6 +22,11 @@ class JournalForm(forms.Form):
     rule_version = forms.CharField(label="إصدار قاعدة العينة", max_length=40)
     supplier = forms.ModelChoiceField(label="المورد المثبت في السند", queryset=Party.objects.none())
     payable_reference = forms.CharField(label="مرجع الذمة", max_length=160)
+    supplier_invoice_approval_id = forms.UUIDField(
+        label="معرّف اعتماد فاتورة المورد",
+        help_text="أدخل المعرّف المنظّم لاعتماد الفاتورة المستقلة في العينة، وأعد إدخاله عند تعديل القيد المرتبط.",
+        required=False,
+    )
     expected_revision = forms.IntegerField(label="رقم النسخة", min_value=1, required=False, widget=forms.HiddenInput())
 
     def __init__(self, *args, projects, suppliers, **kwargs):

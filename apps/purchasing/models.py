@@ -277,3 +277,17 @@ class AtomicInvoicePosting(models.Model):
     rule = models.OneToOneField(AtomicInvoiceRule, on_delete=models.PROTECT, primary_key=True)
     approval = models.OneToOneField(SupplierInvoiceApproval, on_delete=models.PROTECT)
     journal = models.OneToOneField("accounting.JournalDraft", on_delete=models.PROTECT)
+
+
+class ManualInvoiceBinding(models.Model):
+    """The purchasing approval selected in an exact accounting draft revision."""
+
+    revision = models.OneToOneField("accounting.JournalRevision", on_delete=models.PROTECT, primary_key=True)
+    approval = models.ForeignKey(SupplierInvoiceApproval, on_delete=models.PROTECT)
+
+
+class ManualInvoicePosting(models.Model):
+    """One first manual payable for an independently approved supplier invoice."""
+
+    invoice = models.OneToOneField(SupplierInvoice, on_delete=models.PROTECT, primary_key=True)
+    posting = models.OneToOneField("accounting.LedgerPosting", on_delete=models.PROTECT)
