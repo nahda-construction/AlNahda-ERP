@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>إدخال فاتورة خدمة تجريبية</title>
+<main>
+<h1>إدخال فاتورة خدمة تجريبية</h1>
+<p>بيانات اصطناعية فقط. لا يعتمد هذا المسار الفاتورة ولا ينشئ قيدًا.</p>
+{% if form %}
+<form method="post">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button type="submit">حفظ الفاتورة للمراجعة</button>
+</form>
+{% elif not entry %}
+<h2>فواتير المشروع للمراجعة</h2>
+<ul>{% for item in queue %}
+  <li><a href="{% url 'invoice_entry_detail' item.id %}">{{ item.reference }}</a> · {% if item.ready %}جاهزة للمراجعة{% else %}موقوفة للمراجعة{% endif %}</li>
+{% empty %}<li>لا توجد فواتير في الاختبار بعد.</li>{% endfor %}</ul>
+{% else %}
+<h2>فاتورة {{ entry.reference }}</h2>
+<p role="status">{% if entry.ready %}جاهزة للمراجعة{% else %}محفوظة وموقوفة للمراجعة{% endif %}</p>
+<ul>{% for reason in reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+<dl>
+  <dt>مشّغل الإدخال</dt><dd>{{ entry.preparer }}</dd>
+  <dt>مستند الشراء المباشر</dt><dd>{{ entry.purchase }}</dd>
+  <dt>قبول الخدمة</dt><dd>{{ entry.receipt }}</dd>
+  <dt>مرجع مستند الفاتورة</dt><dd>{{ entry.document }}</dd>
+  <dt>الكمية</dt><dd>{{ entry.quantity }}</dd>
+  <dt>سعر الوحدة</dt><dd>{{ entry.price }}</dd>
+  <dt>الصافي</dt><dd>{{ entry.net }} {{ entry.currency }}</dd>
+</dl>
+{% endif %}
+</main>
+</html>
