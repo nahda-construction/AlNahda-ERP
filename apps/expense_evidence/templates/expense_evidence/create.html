@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><title>سند مصروف جديد</title>
+<main><a href="{% url 'expense_evidence:index' %}">العودة إلى السندات</a>
+<h1>سند مصروف جديد</h1>
+<p>أدخل مرجع مستند اصطناعي يبدأ بـ SYN-EXP-. لا ترفع مستندات أو تدخل بيانات حقيقية.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">حفظ مسودة السند</button></form>
+</main></html>

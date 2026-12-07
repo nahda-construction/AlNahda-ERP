@@ -86,3 +86,26 @@ if ERP_STAGING_CLAIM_EVIDENCE:
             raise ValueError
     except (KeyError, TypeError, ValueError, signing.BadSignature) as exc:
         raise ImproperlyConfigured("Use only the signed synthetic claim evidence fixture.") from exc
+
+
+ERP_STAGING_EXPENSE_EVIDENCE = os.environ.get("ERP_STAGING_EXPENSE_EVIDENCE") == "1"
+if ERP_STAGING_EXPENSE_EVIDENCE:
+    import re
+    from django.core import signing
+
+    _expense_db = DATABASES["default"]
+    try:
+        _expense_scope = signing.loads(os.environ["ERP_STAGING_EXPENSE_EVIDENCE_SCOPE"], key=SECRET_KEY,
+            salt="erp.expense-evidence.synthetic", max_age=3600, fallback_keys=[])
+        ERP_STAGING_EXPENSE_EVIDENCE_OID = int(_expense_scope["oid"])
+        if not (
+            ERP_INTERNAL_HOSTS == ("staff-progress.localhost",)
+            and _expense_db["HOST"] == "127.0.0.1"
+            and re.fullmatch(r"erp_expense_stage_[a-f0-9]{12}", _expense_db["NAME"])
+            and re.fullmatch(r"erp_expense_[a-f0-9]{10}", _expense_db["USER"])
+            and ERP_STAGING_EXPENSE_EVIDENCE_OID > 0
+            and (_expense_scope["name"], _expense_scope["role"]) == (_expense_db["NAME"], _expense_db["USER"])
+        ):
+            raise ValueError
+    except (KeyError, TypeError, ValueError, signing.BadSignature) as exc:
+        raise ImproperlyConfigured("Use only the signed synthetic expense evidence fixture.") from exc

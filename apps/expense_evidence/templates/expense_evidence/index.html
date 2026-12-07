@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><title>سندات المصروف الداخلية الاصطناعية</title>
+<main><h1>سندات المصروف الداخلية الاصطناعية</h1>
+<p>السند وثيقة داخلية، وليس فاتورة ضريبية أو سدادًا أو قيدًا محاسبيًا.</p>
+{% if choices %}<a href="{% url 'expense_evidence:create' %}">سند مصروف جديد</a>{% endif %}
+<ul>{% for voucher in vouchers %}
+<li><a href="{% url 'expense_evidence:detail' voucher.id %}">{{ voucher.reference }} · {{ voucher.project }}</a></li>
+{% empty %}<li>لا توجد سندات ضمن نطاقك.</li>{% endfor %}</ul>
+<form method="post" action="{% url 'test_transactions:logout' %}">{% csrf_token %}<button type="submit">خروج</button></form>
+</main></html>
