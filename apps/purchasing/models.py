@@ -308,3 +308,27 @@ class SyntheticInvoiceEntry(models.Model):
             models.CheckConstraint(condition=Q(request_digest__regex=r"^[0-9a-f]{64}$"),
                                    name="purch_entry_digest_shape"),
         ]
+
+
+class SyntheticInvoiceWorkflowPolicy(models.Model):
+    """One explicit test-only accounting policy for a single project."""
+
+    project = models.OneToOneField("projects.Project", on_delete=models.PROTECT)
+    company = models.ForeignKey("projects.Party", on_delete=models.PROTECT)
+    expense = models.ForeignKey("accounting.Account", on_delete=models.PROTECT, related_name="+")
+    payable = models.ForeignKey("accounting.Account", on_delete=models.PROTECT, related_name="+")
+    center = models.ForeignKey("accounting.CostCenter", on_delete=models.PROTECT)
+    version = models.CharField(max_length=40, default="SYNTHETIC-INV-POLICY/v1")
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(version="SYNTHETIC-INV-POLICY/v1") & ~Q(expense=F("payable")),
+                                   name="purch_workflow_policy_v1"),
+        ]
+
+
+class SyntheticInvoiceWorkflowDraft(models.Model):
+    """Proof that the draft was entered through a particular workflow policy."""
+
+    invoice = models.OneToOneField(SyntheticInvoiceEntry, on_delete=models.PROTECT, primary_key=True)
+    policy = models.ForeignKey(SyntheticInvoiceWorkflowPolicy, on_delete=models.PROTECT)
