@@ -365,3 +365,35 @@ class SyntheticWorkflowFirstPayable(models.Model):
 
     class Meta:
         db_table = "purchasing_workflow_first_payable"
+
+
+class SyntheticServiceAcceptanceEntitlement(models.Model):
+    """Opt-in disposable test fixture, not an operational approval permission."""
+
+    project = models.OneToOneField("projects.Project", on_delete=models.PROTECT)
+    purchase_line = models.OneToOneField(PurchaseLine, on_delete=models.PROTECT)
+    recorder = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    version = models.CharField(max_length=40, default="SYN-SERVICE-ACCEPT/v1")
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(version="SYN-SERVICE-ACCEPT/v1"), name="purch_service_evidence_v1"),
+        ]
+
+
+class SyntheticServiceAcceptanceRecord(models.Model):
+    """Append-only provenance for the first isolated partial acceptance evidence."""
+
+    entitlement = models.OneToOneField(SyntheticServiceAcceptanceEntitlement, on_delete=models.PROTECT)
+    receipt_line = models.OneToOneField(ReceiptLine, on_delete=models.PROTECT)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    recorded_at = models.DateTimeField()
+    request_key = models.UUIDField()
+    request_digest = models.CharField(max_length=64)
+    rejection_reason = models.CharField(max_length=240, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(request_digest__regex=r"^[a-f0-9]{64}$"),
+                                   name="purch_service_record_digest"),
+        ]

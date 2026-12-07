@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>إثبات قبول خدمة اصطناعي</title>
+</head>
+<body>
+<main>
+  <h1>تسجيل إثبات قبول خدمة</h1>
+  <p>بيانات اصطناعية فقط. التسجيل ينقل مرجع محضر موجود؛ لا يعتمد الخدمة ولا يرفع ملفًا ولا ينشئ قيدًا.</p>
+  <p>مستند الشراء المباشر: {{ state.purchase }}. البند: {{ state.item }}. الوحدة: {{ state.unit }}.</p>
+  <p>الكمية المشتراة: {{ state.purchased|floatformat:"-4" }}.</p>
+  {% if state.proof %}
+    <p role="status">سُجّل الدليل.</p>
+    <dl>
+      <dt>مرجع المحضر الخارجي</dt><dd>{{ state.proof.ref }}</dd>
+      <dt>المستلم المسجل</dt><dd id="proof-received">{{ state.proof.received|floatformat:"-4" }}</dd>
+      <dt>المقبول من المستلم</dt><dd id="proof-accepted">{{ state.proof.accepted|floatformat:"-4" }}</dd>
+      <dt>المرفوض من المستلم</dt><dd id="proof-rejected">{{ state.proof.rejected|floatformat:"-4" }}</dd>
+      <dt>من المستلم: بانتظار الفحص وغير قابل للمطابقة</dt>
+      <dd id="proof-pending">{{ state.proof.pending|floatformat:"-4" }}</dd>
+      <dt>متبقٍ لم يُسجّل استلامه</dt><dd id="proof-not-received">{{ state.proof.not_received|floatformat:"-4" }}</dd>
+      {% if state.proof.reason %}<dt>سبب الرفض</dt><dd>{{ state.proof.reason }}</dd>{% endif %}
+      <dt>مسجّل الدليل</dt><dd>{{ state.proof.recorder }}</dd>
+      <dt>وقت التسجيل</dt><dd><time datetime="{{ state.proof.recorded_at }}">{{ state.proof.recorded_at }}</time></dd>
+    </dl>
+  {% elif state.has_other_receipt %}
+    <p role="status">يوجد إثبات سابق للبند. إضافة استلام ثانٍ أو ضم أدلة ليس ضمن هذا الاختبار.</p>
+  {% else %}
+    <form method="post">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <button type="submit">حفظ دليل القبول الجزئي</button>
+    </form>
+  {% endif %}
+  {% if state.proof or state.has_other_receipt %}{{ form.non_field_errors }}{% endif %}
+</main>
+</body>
+</html>
