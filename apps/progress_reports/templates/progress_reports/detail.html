@@ -1,11 +1,24 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><meta charset="utf-8"><title>{{ draft.title }}</title>
-<main><a href="{% url 'progress_reports:my_drafts' %}">مسوداتي</a>
-<h1>{{ draft.title }}</h1><p role="status">مسودة داخلية · غير منشورة</p>
+<main>{% if reviewer %}<a href="{% url 'progress_reports:review_inbox' %}">صندوق المراجعة</a>
+{% else %}<a href="{% url 'progress_reports:my_drafts' %}">مسوداتي</a>{% endif %}
+<h1>{{ draft.title }}</h1><p role="status">{% if draft.status == 'SUBMITTED' %}أُرسلت للمراجعة · غير منشورة{% elif draft.status == 'CHANGES_REQUESTED' %}مطلوب تعديل · غير منشورة{% else %}مسودة داخلية · غير منشورة{% endif %}</p>
 <dl>
   <dt>المشروع</dt><dd id="project">{{ draft.project }}</dd>
   <dt>بند التنفيذ</dt><dd id="item">{{ draft.item }}</dd>
   <dt>الفترة</dt><dd>{{ draft.first }} إلى {{ draft.last }}</dd>
 </dl>
 <pre id="note">{{ draft.note }}</pre>
+{% if draft.reason %}<p id="reason">{{ draft.reason }}</p>{% endif %}
+{% if not reviewer and draft.status == 'DRAFT' %}
+<form method="post" action="{% url 'progress_reports:submit' draft.id %}">
+  {% csrf_token %}<button type="submit">إرسال للمراجعة</button>
+</form>
+{% elif reviewer and draft.status == 'SUBMITTED' %}
+<form method="post" action="{% url 'progress_reports:request_changes' draft.id %}">
+  {% csrf_token %}<label for="reason_input">سبب طلب التعديل</label>
+  <input id="reason_input" name="reason" required maxlength="240">
+  <button type="submit">طلب تعديل</button>
+</form>
+{% endif %}
 </main></html>
