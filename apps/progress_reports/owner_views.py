@@ -1,15 +1,27 @@
 """Synthetic loopback Staging only; the SQL read contract returns positive fields."""
+from functools import wraps
 import json
 
 from django.conf import settings
 from django.contrib.auth import login
 from django.contrib.auth.forms import AuthenticationForm
-from django.http import Http404
+from django.http import Http404,HttpResponseNotFound
 from django.shortcuts import redirect,render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe,require_http_methods
 
 from .views import _sql
+
+
+def _owner_not_found(view):
+    """Keep synthetic owner denials generic, inside the per-view no-store wrapper."""
+    @wraps(view)
+    def wrapped(*args,**kwargs):
+        try:
+            return view(*args,**kwargs)
+        except Http404:
+            return HttpResponseNotFound("هذا المحتوى غير متاح.",content_type="text/plain; charset=utf-8")
+    return wrapped
 
 
 def _gate(request):
@@ -24,6 +36,7 @@ def _read(request,projection_id=None):
 
 
 @never_cache
+@_owner_not_found
 @require_http_methods(["GET","POST"])
 def owner_login(request):
     _gate(request)
@@ -40,6 +53,7 @@ def owner_login(request):
 
 
 @never_cache
+@_owner_not_found
 @require_safe
 def reports(request):
     _gate(request)
@@ -49,6 +63,7 @@ def reports(request):
 
 
 @never_cache
+@_owner_not_found
 @require_safe
 def report(request,projection_id):
     _gate(request)

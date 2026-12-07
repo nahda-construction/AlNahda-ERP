@@ -170,21 +170,28 @@ destructive downgrade after registration is refused.
 OP-01 and OP-04, and text-only portions of OP-02/OP-06: an already
 internally approved and internally recorded draft remains invisible
 until the authorized synthetic publisher explicitly selects the two
-owner text fields on a blank Staff form. The safe summary cannot be
-the exact internal note and is never copied automatically; selecting safe
-text is a staff responsibility, not a redaction classifier. The two
+owner text fields on a blank Staff form. Either field rejects an exact
+match to the internal title or note. Neither is auto-copied. Staff must
+select safe wording; this does not scan for sensitive content, detect
+paraphrases, or establish that a manually redacted summary is safe. The two
 owner-only native Django accounts can read only their own allowed
 project's safe title/summary, with a separate projection UUID. The
 restricted SQL contract sends only positive fields; no outside data,
 financial or workflow fields, attachment links, share or download.
+Matched owner-list/detail denials are generic and non-cacheable. No
+claim is made about arbitrary unmatched 404s elsewhere in the application.
 
 Requires the existing signed isolated PostgreSQL/Staging profile and a
-second opt-in on the exact loopback synthetic owner host; ordinary owner
-routes remain empty. Create a fresh restricted fixture role, not an
+second opt-in on the exact loopback synthetic owner host. The #68
+owner URLConf was unchanged; the present slice mounts its own narrow
+path in that URLConf only for isolated processing. Ordinary owner routes
+remain empty. Create a fresh restricted fixture role, not an
 operational grant. One first original projection per synthetic project
 only. The fixture covers an unexposed replacement but does not cover
 published alternatives, prior versions after V2, or automatic owner
-withdrawal after return. Unsupported returned/multiple or replacement
-cases fail closed in this fixture only; that is not a lifecycle policy
+withdrawal after return. The synthetic query conservatively excludes an
+unsupported later-return state, not as a general withdrawal policy; no
+post-release return case is claimed verified. Unsupported returned,
+multiple or replacement cases fail closed in this fixture only; that is not a lifecycle policy
 nor full OP-07/SEC acceptance. Turning off the flag preserves records;
 schema removal with recorded projections is refused.

@@ -58,7 +58,7 @@ BEGIN
  WHERE g.employee_id=actor AND (g.project_id,g.item_id)=(src.project_id,src.item_id) FOR SHARE OF g,e;
  IF NOT public.progress_can_register_publication(actor,src.assignment_id) THEN
   RAISE EXCEPTION 'Unavailable synthetic release entitlement' USING ERRCODE='42501'; END IF;
- SELECT r.id,r.snapshot_note INTO internal_record FROM public.progress_reports_synthetictechnicalreview t
+ SELECT r.id,r.snapshot_title,r.snapshot_note INTO internal_record FROM public.progress_reports_synthetictechnicalreview t
  JOIN public.progress_reports_syntheticinternalapproval a ON a.review_id=t.id
  JOIN public.progress_reports_syntheticpublicationrecord r ON r.approval_id=a.id
  WHERE t.draft_id=draft_key AND r.attachment_manifest='[]'::jsonb FOR SHARE OF r,a,t;
@@ -71,7 +71,8 @@ BEGIN
  ) THEN RAISE EXCEPTION 'Unavailable version in the synthetic release fixture' USING ERRCODE='42501'; END IF;
  IF title_text IS NULL OR summary_text IS NULL OR char_length(title_text)>120 OR char_length(summary_text)>800
    OR title_text ~ '^[[:space:]]*$' OR summary_text ~ '^[[:space:]]*$'
-   OR summary_text=internal_record.snapshot_note
+   OR title_text IN (internal_record.snapshot_title,internal_record.snapshot_note)
+   OR summary_text IN (internal_record.snapshot_title,internal_record.snapshot_note)
  THEN RAISE EXCEPTION 'Explicit separately selected owner text is required' USING ERRCODE='22023'; END IF;
  SELECT id,safe_title,safe_summary,released_by_id INTO prior FROM public.progress_reports_syntheticownertextprojection
  WHERE publication_record_id=internal_record.id;

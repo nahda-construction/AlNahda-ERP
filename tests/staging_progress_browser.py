@@ -1181,6 +1181,7 @@ def run():
             expect(actor_a.get_by_label("ملخص آمن موجّه للمالك")).to_have_value("")
             assert NOTE not in actor_a.content()
             assert post(actor_a,staff_host,path_a,safe_a|{"safe_summary":NOTE})==400
+            assert post(actor_a,staff_host,path_a,safe_a|{"safe_title":"تسجيل داخلي متزامن 2"})==400
             assert post(actor_a,staff_host,path_a,safe_a|{"attachment_manifest":"[]","amount":"1"})==404
             assert owner_projections()==[]
 
@@ -1230,8 +1231,10 @@ def run():
             exact_a="/reports/"+keys[0]+"/"
             exact_b="/reports/"+keys[1]+"/"
             anon=browser.new_context(ignore_https_errors=True).new_page()
-            anon.goto(owner_host+exact_a)
+            anon_response=anon.goto(owner_host+exact_a)
             assert urlsplit(anon.url).path=="/reports/login/" and safe_a["safe_title"] not in anon.content()
+            assert "no-store" in anon_response.headers["cache-control"]
+            assert "no-store" in anon_response.request.redirected_from.response().headers["cache-control"]
             for viewer,own,other_key,shown,hidden in (
                 (owner_a,exact_a,exact_b,safe_a,safe_b),(owner2,exact_b,exact_a,safe_b,safe_a),
             ):
@@ -1246,13 +1249,18 @@ def run():
                 for forbidden in ("SYN-OLD-EVIDENCE","عنوان داخلي للمشروع الثاني",concurrent_keys[2],b_key,
                                   "publication_record","اعتماد داخلي","المرفقات","/employees/",hidden["safe_title"]):
                     assert forbidden not in raw
-                assert NOTE not in raw and viewer.goto(owner_host+other_key).status==404
-                assert viewer.evaluate("async ()=>(await fetch(location.href,{method:'POST'})).status") in (403,405)
+                assert NOTE not in raw and "نص اصطناعي ثابت" not in raw
+                assert post(viewer,owner_host,own,{})==405
+                denied_detail=viewer.goto(owner_host+other_key)
+                assert denied_detail.status==404 and "no-store" in denied_detail.headers["cache-control"]
+                assert denied_detail.text()=="هذا المحتوى غير متاح."
                 assert viewer.goto(owner_host+"/employees/progress/").status==404
             cookie=next(c["value"] for c in owner_a.context.cookies() if c["name"]=="sessionid")
             revoke_owner_a()
-            assert owner_a.goto(owner_host+"/reports/").status==404
-            assert owner_a.goto(owner_host+exact_a).status==404
+            for denied in ("/reports/",exact_a):
+                res=owner_a.goto(owner_host+denied)
+                assert res.status==404 and "no-store" in res.headers["cache-control"]
+                assert res.text()=="هذا المحتوى غير متاح."
             assert next(c["value"] for c in owner_a.context.cookies() if c["name"]=="sessionid")==cookie
             assert owner2.goto(owner_host+exact_b).status==200
             assert owner_projections()==rows
