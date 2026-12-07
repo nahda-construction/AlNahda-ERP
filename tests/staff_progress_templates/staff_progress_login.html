@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><title>دخول مهندس اصطناعي</title>
+<main><h1>جلسة مهندس اصطناعية فقط</h1>
+<form action="{% url 'staff_progress_login' %}" method="post">{% csrf_token %}
+  <label>الحساب <input name="username" required></label>
+  <label>كلمة المرور <input name="password" type="password" required></label>
+  <button type="submit">دخول</button>
+</form></main></html>
