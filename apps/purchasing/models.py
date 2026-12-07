@@ -397,3 +397,23 @@ class SyntheticServiceAcceptanceRecord(models.Model):
             models.CheckConstraint(condition=Q(request_digest__regex=r"^[a-f0-9]{64}$"),
                                    name="purch_service_record_digest"),
         ]
+
+
+class SyntheticDirectPurchaseEntitlement(models.Model):
+    project = models.OneToOneField("projects.Project", on_delete=models.PROTECT)
+    company = models.ForeignKey("projects.Party", on_delete=models.PROTECT, related_name="+")
+    supplier = models.ForeignKey("projects.Party", on_delete=models.PROTECT, related_name="+")
+    work_node = models.ForeignKey("projects.WorkNode", on_delete=models.PROTECT)
+    recorder = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    item_code = models.CharField(max_length=80)
+    unit = models.CharField(max_length=40)
+    version = models.CharField(max_length=40, default="SYN-DIRECT-PROOF/v1")
+
+
+class SyntheticDirectPurchaseRecord(models.Model):
+    entitlement = models.OneToOneField(SyntheticDirectPurchaseEntitlement, on_delete=models.PROTECT)
+    purchase_line = models.OneToOneField(PurchaseLine, on_delete=models.PROTECT)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    recorded_at = models.DateTimeField()
+    request_key = models.UUIDField()
+    request_digest = models.CharField(max_length=64)

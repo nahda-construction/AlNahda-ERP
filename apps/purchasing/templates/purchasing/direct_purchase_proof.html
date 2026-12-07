@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تسجيل دليل شراء مباشر تجريبي</title>
+<main>
+  <h1>تسجيل دليل شراء مباشر لخدمة</h1>
+  <p>بيانات اصطناعية فقط. تسجيل مرجع مستند موجود وليس إصدار أمر شراء.</p>
+  <dl>
+    <dt>المورد</dt><dd>{{ state.supplier }}</dd>
+    <dt>البند</dt><dd>{{ state.item }}</dd>
+    <dt>الوحدة</dt><dd>{{ state.unit }}</dd>
+    <dt>العملة</dt><dd>EGP</dd>
+  </dl>
+  {% if state.proof %}
+    <p role="status">سُجّل دليل الشراء.</p>
+    <dl>
+      <dt>المرجع</dt><dd>{{ state.proof.reference }}</dd>
+      <dt>الكمية</dt><dd>{{ state.proof.quantity }}</dd>
+      <dt>سعر الوحدة</dt><dd>{{ state.proof.price }}</dd>
+      <dt>سُجّل بواسطة</dt><dd>{{ state.proof.recorder }}</dd>
+      <dt>وقت التسجيل</dt><dd>{{ state.proof.recorded_at }}</dd>
+    </dl>
+  {% endif %}
+  {% if not state.proof or form.is_bound %}
+    <form method="post">
+      {% csrf_token %}
+      {{ form.as_p }}
+      {% if not state.proof %}<button type="submit">حفظ دليل الشراء</button>{% endif %}
+    </form>
+  {% endif %}
+</main>
+</html>
