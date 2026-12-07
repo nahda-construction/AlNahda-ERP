@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><title>دليل مطالبة داخلي</title>
+<main><a href="{% url 'claim_evidence:index' %}">العودة إلى الأدلة</a>
+<h1>دليل مطالبة داخلي</h1><p role="status">قيد مراجعة الأدلة</p>
+<p>لا يعني التسجيل تأهيل المطالبة أو اعتمادها.</p>
+<dl>
+<dt>المرجع</dt><dd id="source-reference">{{ evidence.reference }}</dd>
+<dt>نوع المصدر المسجل</dt><dd id="source-type">{{ evidence.source_type }}</dd>
+<dt>تاريخ المصدر</dt><dd id="source-date">{{ evidence.source_date }}</dd>
+<dt>المشروع</dt><dd>{{ evidence.project_code }}</dd>
+<dt>العقد</dt><dd>{{ evidence.contract_code }}</dd>
+<dt>الإصدار</dt><dd id="revision">{{ evidence.revision_no }}</dd>
+<dt>المكون</dt><dd>{{ evidence.component_code }}</dd>
+<dt>أساس المكون</dt><dd>{{ evidence.pricing_method }}</dd>
+</dl></main></html>

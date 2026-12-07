@@ -31,3 +31,7 @@ urlpatterns = [
 
 if getattr(settings,"ERP_STAGING_PROGRESS_REPORTS",False):
     urlpatterns += [path("employees/progress/",include("apps.progress_reports.urls"))]
+
+
+if getattr(settings, "ERP_STAGING_CLAIM_EVIDENCE", False):
+    urlpatterns += [path("employees/claim-evidence/", include("apps.claim_evidence.urls"))]

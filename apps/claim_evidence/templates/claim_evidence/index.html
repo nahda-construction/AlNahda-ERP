@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><title>أدلة المطالبة الداخلية</title>
+<main><h1>أدلة المطالبة الداخلية</h1>
+<p>تجربة داخلية اصطناعية لتسجيل الدليل فقط. لا تنشئ مطالبة أو استحقاقًا.</p>
+<h2>المصادر المرشحة</h2>
+<ul>{% for source in candidates %}<li><span>{{ source.project_code }} · {{ source.component_code }} · {{ source.reference }}</span>
+<form method="post" action="{% url 'claim_evidence:record' %}">{% csrf_token %}
+<input type="hidden" name="scope" value="{{ source.scope }}">
+<input type="hidden" name="source" value="{{ source.id }}">
+<button type="submit">تسجيل دليل {{ source.reference }}</button></form></li>
+{% empty %}<li>لا توجد مصادر مرشحة.</li>{% endfor %}</ul>
+<h2>الأدلة المسجلة</h2>
+<ul>{% for entry in evidence %}
+<li><a href="{% url 'claim_evidence:detail' entry.id %}">{{ entry.reference }}</a></li>
+{% empty %}<li>لم يُسجّل دليل بعد.</li>{% endfor %}</ul>
+<form method="post" action="{% url 'test_transactions:logout' %}">{% csrf_token %}<button type="submit">خروج</button></form>
+</main></html>

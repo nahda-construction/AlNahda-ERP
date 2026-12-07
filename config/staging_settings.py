@@ -63,3 +63,26 @@ if ERP_STAGING_PROGRESS_OWNER_PROJECTION and (
     not ERP_STAGING_PROGRESS_REPORTS or ERP_OWNER_HOSTS != ("owner-progress.localhost",)
 ):
     raise ImproperlyConfigured("Use only the signed synthetic loopback progress owner fixture.")
+
+
+ERP_STAGING_CLAIM_EVIDENCE = os.environ.get("ERP_STAGING_CLAIM_EVIDENCE") == "1"
+if ERP_STAGING_CLAIM_EVIDENCE:
+    import re
+    from django.core import signing
+
+    _claim_db = DATABASES["default"]
+    try:
+        _claim_scope = signing.loads(os.environ["ERP_STAGING_CLAIM_EVIDENCE_SCOPE"], key=SECRET_KEY,
+            salt="erp.claim-evidence.synthetic", max_age=3600, fallback_keys=[])
+        ERP_STAGING_CLAIM_EVIDENCE_OID = int(_claim_scope["oid"])
+        if not (
+            ERP_INTERNAL_HOSTS == ("staff-progress.localhost",)
+            and _claim_db["HOST"] == "127.0.0.1"
+            and re.fullmatch(r"erp_claim_stage_[a-f0-9]{12}", _claim_db["NAME"])
+            and re.fullmatch(r"erp_claim_[a-f0-9]{10}", _claim_db["USER"])
+            and ERP_STAGING_CLAIM_EVIDENCE_OID > 0
+            and (_claim_scope["name"], _claim_scope["role"]) == (_claim_db["NAME"], _claim_db["USER"])
+        ):
+            raise ValueError
+    except (KeyError, TypeError, ValueError, signing.BadSignature) as exc:
+        raise ImproperlyConfigured("Use only the signed synthetic claim evidence fixture.") from exc
