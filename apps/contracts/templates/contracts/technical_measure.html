@@ -10,14 +10,14 @@
     <dt>مرجع الإسناد التجريبي</dt><dd>{{ state.assignment }}</dd>
     <dt>بند التنفيذ</dt><dd>{{ state.item }}</dd>
     <dt>الحد الفني</dt><dd>{{ state.maximum }} {{ state.unit }}</dd>
-    <dt>كمية سابقة مثبتة فنيًا</dt><dd>{{ state.previous }} {{ state.unit }}</dd>
+    <dt>كمية سابقة مفترضة في الاختبار</dt><dd>{{ state.previous }} {{ state.unit }}</dd>
     {% if state.snapshot %}
       <dt>مرجع المستند</dt><dd>{{ state.source }}</dd>
       <dt>كمية هذا الحصر</dt><dd>{{ state.current }} {{ state.unit }}</dd>
       <dt>مسجل الحصر</dt><dd>{{ state.recorder }} · {{ state.recorded_at }}</dd>
     {% endif %}
     {% if state.checked_at %}
-      <dt>التراكمي المتحقق فنيًا</dt><dd><output>{{ state.verified_total }} {{ state.unit }}</output></dd>
+      <dt>التراكمي الفني على أساس سابق مفترض</dt><dd><output>{{ state.verified_total }} {{ state.unit }}</output></dd>
       <dt>المهندس المتحقق</dt><dd>{{ state.engineer }} · {{ state.checked_at }}</dd>
     {% endif %}
   </dl>

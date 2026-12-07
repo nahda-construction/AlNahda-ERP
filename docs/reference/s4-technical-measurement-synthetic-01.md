@@ -16,9 +16,10 @@ displayed UUID and the witness binds that UUID, actor and time. No values
 from a second snapshot, no correction/return policy and no new authorization
 exist elsewhere in the application.
 
-The fixture maximum is 100 m² and its persistent prior technical measurement
-is 20 m². In the test the new 15 m² becomes a verified **technical** cumulative
-35 m² only after the named engineer's action. Source is an external reference,
+The fixture maximum is 100 m². Its prior 20 m² is an immutable assumed input,
+not a separate recorded or reviewed measurement in this test. The engineer
+verifies only the new 15 m² snapshot; the UI then shows the computed technical
+35 m² cumulative on that assumed prior basis. Source is an external reference,
 not a file upload or certification check. The browser labels the distinction
 from financial acceptance throughout.
 

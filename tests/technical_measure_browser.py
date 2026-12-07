@@ -186,6 +186,7 @@ def run():
             assert browser.new_page().goto(origin+PAGE).status==404
             recorder=login(browser,origin,fixture.operator,password,PAGE,use_next=False)
             reviewer=login(browser,origin,engineer,password,PAGE,use_next=False)
+            expect(recorder.get_by_text("كمية سابقة مفترضة في الاختبار",exact=True)).to_have_count(1)
             expect(recorder.locator('[name="source"]')).to_have_value("")
             expect(recorder.locator('[name="quantity"]')).to_have_value("")
             expect(reviewer.get_by_role("button",name="تحقق فنيًا من نسخة الحصر")).to_have_count(0)
@@ -228,6 +229,7 @@ def run():
             else:
                 reviewer.get_by_role("button",name="تحقق فنيًا من نسخة الحصر").click()
             expect(reviewer.locator('p[role="status"]')).to_have_text("تم التحقق الفني من نسخة الحصر.")
+            expect(reviewer.get_by_text("التراكمي الفني على أساس سابق مفترض",exact=True)).to_have_count(1)
             expect(reviewer.locator("output")).to_contain_text(re.compile(r"35(?:[.,]0+)?\s*m²"))
             assert reviewer.request.post(origin+PAGE,form=check).status==200
             assert reviewer.request.post(origin+PAGE,form=check|{"request_key":str(uuid4())}).status==409
