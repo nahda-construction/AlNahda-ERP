@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><title>سجل تجربة النشر الداخلي</title>
+<main><h1>سجل تجربة النشر الداخلي</h1>
+<p>معاينة سجل داخلي اصطناعي، لا يصل للمالك ولا ينشر شيئًا.</p>
+<ul>{% for draft in drafts %}
+  <li><a href="{% url 'progress_reports:publication_detail' draft.id %}">{{ draft.title }}</a></li>
+{% empty %}<li>لا توجد نسخ في نطاق تكليفك.</li>{% endfor %}</ul>
+</main></html>

@@ -5,10 +5,10 @@ from django import forms
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.db import DatabaseError, connection
-from django.http import Http404
+from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET, require_http_methods
+from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
 from apps.access_control.policies import is_internal_employee
 
@@ -68,7 +68,7 @@ def _sql(query,args):
 @login_required
 @require_GET
 def my_drafts(request):
-    rows=json.loads(_sql("SELECT public.progress_my_drafts(%s,NULL::uuid)::text",(_actor(request),)))
+    rows=json.loads(_sql("SELECT public.progress_review_read(%s,NULL::uuid,FALSE)::text",(_actor(request),)))
     return render(request,"progress_reports/my_drafts.html",{"drafts":rows})
 
 
@@ -76,8 +76,12 @@ def my_drafts(request):
 @login_required
 @require_GET
 def detail(request,draft_id):
-    row=json.loads(_sql("SELECT public.progress_my_drafts(%s,%s)::text",(_actor(request),draft_id)))
-    return render(request,"progress_reports/detail.html",{"draft":row})
+    actor=_actor(request)
+    row=json.loads(_sql("SELECT public.progress_internal_approval_read(%s,%s,FALSE)::text",(actor,draft_id)))
+    replacement=None
+    if row["status"]=="CHANGES_REQUESTED":
+        replacement=_sql("SELECT public.progress_replacement_for(%s,%s)",(actor,draft_id))
+    return render(request,"progress_reports/detail.html",{"draft":row,"replacement":replacement})
 
 
 @never_cache
@@ -101,3 +105,219 @@ def create(request):
             ))
             return redirect("progress_reports:detail",draft_id=saved)
     return render(request,"progress_reports/create.html",{"form":form},status=400 if post else 200)
+
+
+
+def _review_read(request,draft_id=None):
+    return json.loads(_sql("SELECT public.progress_review_read(%s,%s,TRUE)::text",(_actor(request),draft_id)))
+
+
+@never_cache
+@login_required
+@require_GET
+def review_inbox(request):
+    return render(request,"progress_reports/review_inbox.html",{"drafts":_review_read(request)})
+
+
+@never_cache
+@login_required
+@require_GET
+def review_detail(request,draft_id):
+    row=json.loads(_sql("SELECT public.progress_technical_review_read(%s,%s,TRUE)::text",(_actor(request),draft_id)))
+    return render(request,"progress_reports/detail.html",{"draft":row,"reviewer":True})
+
+
+@never_cache
+@login_required
+@require_http_methods(["POST"])
+def advance(request,draft_id,reviewer=False):
+    actor=_actor(request)
+    fields={"reason"} if reviewer else set()
+    if (request.FILES or request.content_type!="application/x-www-form-urlencoded"
+        or set(request.POST)-{"csrfmiddlewaretoken"}!=fields
+        or any(len(values)!=1 for _,values in request.POST.lists())):
+        raise Http404
+    reason=request.POST.get("reason","").strip()
+    if reviewer and (not reason or len(reason)>240):
+        # Authorize the visible detail before returning a validation response.
+        _review_read(request,draft_id)
+        return HttpResponseBadRequest("يلزم سبب تعديل قصير.",content_type="text/plain; charset=utf-8")
+    action="CHANGES_REQUESTED" if reviewer else "SUBMITTED"
+    try:
+        _sql("SELECT public.progress_review_write(%s,%s,%s,%s)",(actor,draft_id,action,reason))
+    except DatabaseError as exc:
+        if getattr(exc.__cause__,"sqlstate",None)=="22023":
+            return HttpResponseBadRequest("هذا الإجراء غير متاح في الحالة الحالية.",content_type="text/plain; charset=utf-8")
+        raise
+    return redirect("progress_reports:review_detail" if reviewer else "progress_reports:detail",draft_id=draft_id)
+
+
+
+class ReplacementForm(forms.Form):
+    title = forms.CharField(label="عنوان النسخة البديلة",max_length=120)
+    note = forms.CharField(label="نص النسخة البديلة",max_length=2000,widget=forms.Textarea)
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET","POST"])
+def replacement(request,draft_id):
+    actor=_actor(request)
+    current=_sql("SELECT public.progress_replacement_for(%s,%s)",(actor,draft_id))
+    if request.method=="GET" and current:
+        return redirect("progress_reports:detail",draft_id=current)
+    form=ReplacementForm(request.POST if request.method=="POST" else None)
+    if request.method=="POST":
+        if (request.FILES or request.content_type!="application/x-www-form-urlencoded"
+            or set(request.POST)-{"csrfmiddlewaretoken"}!=set(form.fields)
+            or any(len(values)!=1 for _,values in request.POST.lists())):
+            raise Http404
+        if form.is_valid():
+            try:
+                child=_sql("SELECT public.progress_save_replacement(%s,%s,%s,%s)",
+                           (actor,draft_id,form.cleaned_data["title"],form.cleaned_data["note"]))
+            except DatabaseError as exc:
+                if getattr(exc.__cause__,"sqlstate",None)=="22023":
+                    return HttpResponseBadRequest("توجد نسخة بديلة مختلفة بالفعل.",content_type="text/plain; charset=utf-8")
+                raise
+            return redirect("progress_reports:detail",draft_id=child)
+    original=json.loads(_sql("SELECT public.progress_review_read(%s,%s,FALSE)::text",(actor,draft_id)))
+    return render(request,"progress_reports/replacement.html",{"form":form,"original":original},
+                  status=400 if request.method=="POST" else 200)
+
+
+
+@never_cache
+@login_required
+@require_POST
+def complete_technical_review(request,draft_id):
+    actor=_actor(request)
+    if (request.FILES or request.content_type!="application/x-www-form-urlencoded"
+        or set(request.POST)-{"csrfmiddlewaretoken"}
+        or any(len(values)!=1 for _,values in request.POST.lists())):
+        raise Http404
+    try:
+        _sql("SELECT public.progress_complete_technical_review(%s,%s)",(actor,draft_id))
+    except DatabaseError as exc:
+        if getattr(exc.__cause__,"sqlstate",None)=="22023":
+            return HttpResponseBadRequest("لا يمكن تسجيل اكتمال المراجعة في الحالة الحالية.",
+                                          content_type="text/plain; charset=utf-8")
+        raise
+    return redirect("progress_reports:review_detail",draft_id=draft_id)
+
+
+
+def _manager_read(request,draft_id=None):
+    return json.loads(_sql("SELECT public.progress_internal_approval_read(%s,%s,TRUE)::text",
+                           (_actor(request),draft_id)))
+
+
+@never_cache
+@login_required
+@require_GET
+def approval_inbox(request):
+    return render(request,"progress_reports/approval_inbox.html",{"drafts":_manager_read(request)})
+
+
+@never_cache
+@login_required
+@require_GET
+def approval_detail(request,draft_id):
+    return render(request,"progress_reports/detail.html",{"draft":_manager_read(request,draft_id),"manager_view":True})
+
+
+@never_cache
+@login_required
+@require_POST
+def record_internal_approval(request,draft_id):
+    actor=_actor(request)
+    if (request.FILES or request.content_type!="application/x-www-form-urlencoded"
+        or set(request.POST)-{"csrfmiddlewaretoken"}
+        or any(len(values)!=1 for _,values in request.POST.lists())):
+        raise Http404
+    try:
+        _sql("SELECT public.progress_record_internal_approval(%s,%s)",(actor,draft_id))
+    except DatabaseError as exc:
+        if getattr(exc.__cause__,"sqlstate",None)=="22023":
+            return HttpResponseBadRequest("لا يمكن تسجيل الاعتماد في الحالة الحالية.",
+                                          content_type="text/plain; charset=utf-8")
+        raise
+    return redirect("progress_reports:approval_detail",draft_id=draft_id)
+
+
+
+def _publication_read(request,draft_id=None):
+    return json.loads(_sql("SELECT public.progress_publication_read(%s,%s)::text",(_actor(request),draft_id)))
+
+
+@never_cache
+@login_required
+@require_GET
+def publication_inbox(request):
+    return render(request,"progress_reports/publication_inbox.html",{"drafts":_publication_read(request)})
+
+
+@never_cache
+@login_required
+@require_GET
+def publication_detail(request,draft_id):
+    return render(request,"progress_reports/publication_detail.html",{
+        "draft":_publication_read(request,draft_id),
+        "owner_projection_enabled":getattr(settings,"ERP_STAGING_PROGRESS_OWNER_PROJECTION",False),
+    })
+
+
+@never_cache
+@login_required
+@require_POST
+def register_publication(request,draft_id):
+    actor=_actor(request)
+    if (request.FILES or request.content_type!="application/x-www-form-urlencoded"
+        or set(request.POST)-{"csrfmiddlewaretoken"}
+        or any(len(values)!=1 for _,values in request.POST.lists())):
+        raise Http404
+    try:
+        _sql("SELECT public.progress_register_publication(%s,%s)",(actor,draft_id))
+    except DatabaseError as exc:
+        if getattr(exc.__cause__,"sqlstate",None)=="22023":
+            return HttpResponseBadRequest("لا يمكن تسجيل هذه النسخة في الحالة الحالية.",
+                                          content_type="text/plain; charset=utf-8")
+        raise
+    return redirect("progress_reports:publication_detail",draft_id=draft_id)
+
+
+
+class OwnerProjectionForm(forms.Form):
+    safe_title = forms.CharField(label="عنوان آمن موجّه للمالك",max_length=120)
+    safe_summary = forms.CharField(label="ملخص آمن موجّه للمالك",max_length=800,widget=forms.Textarea)
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET","POST"])
+def release_owner_projection(request,draft_id):
+    if not getattr(settings,"ERP_STAGING_PROGRESS_OWNER_PROJECTION",False):
+        raise Http404
+    actor=_actor(request)
+    candidate=_publication_read(request,draft_id)
+    if not candidate["record_id"] or candidate["returned"]:
+        raise Http404
+    post=request.method=="POST"
+    form=OwnerProjectionForm(request.POST if post else None)
+    if post:
+        if (request.FILES or request.content_type!="application/x-www-form-urlencoded"
+            or set(request.POST)-{"csrfmiddlewaretoken"}!=set(form.fields)
+            or any(len(values)!=1 for _,values in request.POST.lists())):
+            raise Http404
+        if form.is_valid():
+            try:
+                projection_id=_sql("SELECT public.progress_release_owner_projection(%s,%s,%s,%s)",
+                    (actor,draft_id,form.cleaned_data["safe_title"],form.cleaned_data["safe_summary"]))
+            except DatabaseError as exc:
+                if getattr(exc.__cause__,"sqlstate",None)!="22023":
+                    raise
+                form.add_error(None,"لم يُحفظ عرض جديد. استخدم نصًا مستقلاً أو راجع حدود العينة.")
+            else:
+                return render(request,"progress_reports/owner_projection_saved.html",{"projection_id":projection_id})
+    return render(request,"progress_reports/owner_projection_form.html",{"form":form,"draft_id":draft_id},
+                  status=400 if post else 200)

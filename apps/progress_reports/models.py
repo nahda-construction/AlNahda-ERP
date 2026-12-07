@@ -32,3 +32,88 @@ class SyntheticDraft(models.Model):
     class Meta:
         constraints = [models.CheckConstraint(condition=Q(status="DRAFT",first_date__lte=F("last_date"))
             & ~Q(title__regex=r"^\s*$") & ~Q(note__regex=r"^\s*$"),name="progress_syn_draft_shape")]
+
+
+class SyntheticReviewer(models.Model):
+    assignment = models.OneToOneField(SyntheticAssignment,on_delete=models.PROTECT)
+    active = models.BooleanField(default=True)
+
+
+class SyntheticReviewEvent(models.Model):
+    draft = models.ForeignKey(SyntheticDraft,on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    kind = models.CharField(max_length=17)
+    reason = models.CharField(max_length=240, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("draft","kind"),name="progress_syn_review_event_unique"),
+            models.CheckConstraint(condition=Q(kind="SUBMITTED",reason="") | (Q(kind="CHANGES_REQUESTED") & ~Q(reason__regex=r"^\s*$")),name="progress_syn_review_event_shape"),
+        ]
+
+
+class SyntheticDraftReplacement(models.Model):
+    requested_change = models.OneToOneField(SyntheticReviewEvent,on_delete=models.PROTECT)
+    replacement = models.OneToOneField(SyntheticDraft,on_delete=models.PROTECT)
+
+
+class SyntheticTechnicalReview(models.Model):
+    draft = models.OneToOneField(SyntheticDraft,on_delete=models.PROTECT)
+    reviewer = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    completed_at = models.DateTimeField(default=timezone.now)
+
+
+class SyntheticApprovalEntitlement(models.Model):
+    assignment = models.OneToOneField(SyntheticAssignment,on_delete=models.PROTECT)
+    active = models.BooleanField(default=True)
+
+
+class SyntheticInternalApproval(models.Model):
+    review = models.OneToOneField(SyntheticTechnicalReview,on_delete=models.PROTECT)
+    manager = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    approved_at = models.DateTimeField(default=timezone.now)
+
+
+class SyntheticPublicationEntitlement(models.Model):
+    assignment = models.OneToOneField(SyntheticAssignment,on_delete=models.PROTECT)
+    active = models.BooleanField(default=True)
+
+
+class SyntheticPublicationRecord(models.Model):
+    approval = models.OneToOneField(SyntheticInternalApproval,on_delete=models.PROTECT)
+    publisher = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    snapshot_title = models.CharField(max_length=120)
+    snapshot_note = models.TextField()
+    attachment_manifest = models.JSONField(default=list)
+    recorded_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [models.CheckConstraint(
+            condition=Q(attachment_manifest=[]),name="progress_syn_publication_no_attachments",
+        )]
+
+
+class SyntheticOwnerProjectGrant(models.Model):
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    project = models.ForeignKey("projects.Project",on_delete=models.PROTECT)
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("owner","project"),name="progress_syn_owner_project_unique")]
+
+
+class SyntheticOwnerTextProjection(models.Model):
+    id = models.UUIDField(primary_key=True,default=uuid4,editable=False)
+    publication_record = models.OneToOneField(SyntheticPublicationRecord,on_delete=models.PROTECT)
+    fixture_project = models.OneToOneField("projects.Project",on_delete=models.PROTECT)
+    released_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    safe_title = models.CharField(max_length=120)
+    safe_summary = models.CharField(max_length=800)
+    released_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [models.CheckConstraint(
+            condition=~Q(safe_title__regex=r"^\s*$") & ~Q(safe_summary__regex=r"^\s*$"),
+            name="progress_syn_owner_text_shape",
+        )]

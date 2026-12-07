@@ -1,11 +1,55 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><meta charset="utf-8"><title>{{ draft.title }}</title>
-<main><a href="{% url 'progress_reports:my_drafts' %}">مسوداتي</a>
-<h1>{{ draft.title }}</h1><p role="status">مسودة داخلية · غير منشورة</p>
+<main>{% if manager_view %}<a href="{% url 'progress_reports:approval_inbox' %}">صندوق الاعتماد الداخلي</a>
+{% elif reviewer %}<a href="{% url 'progress_reports:review_inbox' %}">صندوق المراجعة</a>
+{% else %}<a href="{% url 'progress_reports:my_drafts' %}">مسوداتي</a>{% endif %}
+<h1>{{ draft.title }}</h1><p role="status">{% if draft.status == 'SUBMITTED' %}أُرسلت للمراجعة · غير منشورة{% elif draft.status == 'CHANGES_REQUESTED' %}مطلوب تعديل · غير منشورة{% else %}مسودة داخلية · غير منشورة{% endif %}</p>
 <dl>
   <dt>المشروع</dt><dd id="project">{{ draft.project }}</dd>
   <dt>بند التنفيذ</dt><dd id="item">{{ draft.item }}</dd>
   <dt>الفترة</dt><dd>{{ draft.first }} إلى {{ draft.last }}</dd>
 </dl>
 <pre id="note">{{ draft.note }}</pre>
+{% if draft.technical_review_recorded %}
+{% if draft.status == 'CHANGES_REQUESTED' %}
+<p id="technical_review_history">دليل تاريخي: سُجّل اكتمال مراجعة فنية قبل طلب التعديل · لا يمثل حالة مراجعة حالية.</p>
+{% else %}
+<p id="technical_review_recorded">سُجّل اكتمال المراجعة الفنية لهذه النسخة المرسلة فقط.</p>
+{% endif %}
+<p><time datetime="{{ draft.technical_review_recorded_at }}">{{ draft.technical_review_recorded_at }}</time></p>
+<p>ليس اعتمادًا إداريًا أو ماليًا، ولا إذنًا بالنشر.</p>
+{% endif %}
+{% if draft.internal_approval_recorded %}
+{% if draft.status == 'CHANGES_REQUESTED' %}
+<p id="internal_approval_history">دليل تاريخي: اعتُمدت هذه النسخة داخليًا قبل طلب التعديل، ولا يمثل اعتمادًا حاليًا.</p>
+{% else %}
+<p id="internal_approval_recorded">اعتُمدت هذه النسخة داخليًا فقط · غير منشورة.</p>
+{% endif %}
+<p>لا يمثل هذا إذنًا بالنشر ولا إجراءً ماليًا.</p>
+{% endif %}
+{% if draft.reason %}<p id="reason">{{ draft.reason }}</p>{% endif %}
+{% if not reviewer and not manager_view and draft.status == 'CHANGES_REQUESTED' %}
+{% if replacement %}<a href="{% url 'progress_reports:detail' replacement %}">فتح النسخة البديلة</a>
+{% else %}<a href="{% url 'progress_reports:replacement' draft.id %}">إنشاء نسخة بديلة</a>{% endif %}
+{% endif %}
+{% if not reviewer and not manager_view and draft.status == 'DRAFT' %}
+<form method="post" action="{% url 'progress_reports:submit' draft.id %}">
+  {% csrf_token %}<button type="submit">إرسال للمراجعة</button>
+</form>
+{% elif manager_view and draft.status == 'SUBMITTED' and not draft.internal_approval_recorded %}
+<form method="post" action="{% url 'progress_reports:record_internal_approval' draft.id %}">
+  {% csrf_token %}<button type="submit">اعتماد داخلي لهذه النسخة</button>
+</form>
+{% elif reviewer and draft.status == 'SUBMITTED' %}
+{% if not draft.technical_review_recorded %}
+<form method="post" action="{% url 'progress_reports:complete_technical' draft.id %}">
+  {% csrf_token %}<button type="submit">تسجيل اكتمال المراجعة الفنية</button>
+</form>
+{% endif %}
+<form method="post" action="{% url 'progress_reports:request_changes' draft.id %}">
+  {% csrf_token %}<label for="reason_input">سبب طلب التعديل</label>
+  <input id="reason_input" name="reason" required maxlength="240">
+  <button type="submit">طلب تعديل</button>
+</form>
+{% endif %}
 </main></html>

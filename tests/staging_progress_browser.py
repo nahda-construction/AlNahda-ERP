@@ -1,4 +1,5 @@
 """Genuine HTTPS staging app / native session browser acceptance on a disposable database."""
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import date
 import http.client
@@ -19,7 +20,7 @@ from uuid import uuid4
 
 import django
 from playwright.sync_api import expect,sync_playwright
-from psycopg import sql
+from psycopg import Error,sql
 
 from tests.invoice_pilot_browser_acceptance import runtime_connection
 
@@ -149,7 +150,15 @@ def provision(db,role,password):
             GRANT SELECT,INSERT,UPDATE,DELETE ON public.django_session TO {};
         """).format(name,name,name))
         for signature in ("progress_choices(integer)","progress_my_drafts(integer,uuid)",
-                          "progress_save_draft(integer,bigint,date,date,text,text)"):
+                          "progress_save_draft(integer,bigint,date,date,text,text)",
+                          "progress_review_read(integer,uuid,boolean)","progress_review_write(integer,uuid,text,text)",
+                          "progress_replacement_for(integer,uuid)","progress_save_replacement(integer,uuid,text,text)",
+                          "progress_technical_review_read(integer,uuid,boolean)",
+                          "progress_complete_technical_review(integer,uuid)",
+                          "progress_internal_approval_read(integer,uuid,boolean)",
+                          "progress_record_internal_approval(integer,uuid)",
+                          "progress_publication_read(integer,uuid)","progress_register_publication(integer,uuid)",
+                          "progress_owner_read(integer,uuid)","progress_release_owner_projection(integer,uuid,text,text)"):
             c.execute(sql.SQL("GRANT EXECUTE ON FUNCTION public."+signature+" TO {}").format(name))
     with runtime_connection(db,role,password) as connection:
         assert connection.execute("""
@@ -158,8 +167,317 @@ def provision(db,role,password):
                    has_table_privilege(current_user,'contracts_synthetictechnicalhistorymeasurement','SELECT,INSERT,UPDATE,DELETE'),
                    has_table_privilege(current_user,'access_control_projectaccess','SELECT,INSERT,UPDATE,DELETE'),
                    has_table_privilege(current_user,'accounting_ledgerposting','INSERT'),
-                   has_function_privilege(current_user,'public.progress_scope_rows(integer)','EXECUTE')
-        """).fetchone()==(False,)*6
+                   has_function_privilege(current_user,'public.progress_scope_rows(integer)','EXECUTE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticreviewevent','SELECT,INSERT,UPDATE,DELETE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticreviewer','SELECT,INSERT,UPDATE,DELETE'),
+                   has_function_privilege(current_user,'public.progress_can_review(integer,bigint)','EXECUTE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticdraftreplacement','SELECT,INSERT,UPDATE,DELETE'),
+                   has_table_privilege(current_user,'progress_reports_synthetictechnicalreview','SELECT,INSERT,UPDATE,DELETE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticapprovalentitlement','SELECT,INSERT,UPDATE,DELETE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticinternalapproval','SELECT,INSERT,UPDATE,DELETE'),
+                   has_function_privilege(current_user,'public.progress_can_approve(integer,bigint,integer)','EXECUTE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticpublicationentitlement','SELECT,INSERT,UPDATE,DELETE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticpublicationrecord','SELECT,INSERT,UPDATE,DELETE'),
+                   has_function_privilege(current_user,'public.progress_can_register_publication(integer,bigint)','EXECUTE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticownerprojectgrant','SELECT,INSERT,UPDATE,DELETE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticownertextprojection','SELECT,INSERT,UPDATE,DELETE'),
+                   has_function_privilege(current_user,'public.progress_owner_allowed(integer,uuid)','EXECUTE')
+        """).fetchone()==(False,)*20
+
+
+def race_progress_review(db,role,password,active_grant,actor,draft_ids):
+    """Verify real PostgreSQL lock waits using only fixture administration and approved functions."""
+    write_sql="SELECT public.progress_review_write(%s,%s,'CHANGES_REQUESTED',%s)"
+    grant_sql="UPDATE public.progress_reports_syntheticreviewer SET active=%s WHERE id=%s"
+    word="سبب متطابق للاختبار"
+    revoke_first,write_first,replay_key=draft_ids
+
+    with (
+        runtime_connection(db,db["USER"],db["PASSWORD"]) as admin,
+        runtime_connection(db,db["USER"],db["PASSWORD"]) as observer,
+        runtime_connection(db,role,password) as first,
+        runtime_connection(db,role,password) as second,
+        ThreadPoolExecutor(max_workers=1) as executor,
+    ):
+        observer.autocommit=True
+        for conn in (admin,first,second):
+            conn.execute("SET statement_timeout='10s'")
+            conn.commit()
+
+        def pid(conn):
+            return conn.info.backend_pid
+
+        def blocked(waiter,holder):
+            ends=monotonic()+5
+            while monotonic()<ends:
+                blockers=observer.execute("SELECT pg_blocking_pids(%s)",(pid(waiter),)).fetchone()[0]
+                if pid(holder) in blockers:
+                    return
+                sleep(.02)
+            raise AssertionError("Expected overlapping database transactions did not block")
+
+        def apply(conn,key,reason=word):
+            try:
+                event_id=conn.execute(write_sql,(actor,key,reason)).fetchone()[0]
+                conn.commit()
+                return event_id
+            except Error as exc:
+                conn.rollback()
+                return exc.sqlstate
+
+        def hold(key):
+            return first.execute(write_sql,(actor,key,word)).fetchone()[0]
+
+        def snapshot(key):
+            return observer.execute("""SELECT id,reason FROM public.progress_reports_syntheticreviewevent
+                 WHERE draft_id=%s AND kind='CHANGES_REQUESTED'""",(key,)).fetchall()
+
+        def set_review(active):
+            admin.execute(grant_sql,(active,active_grant))
+            admin.commit()
+
+        # Revocation owns the row, ordinary authorized request demonstrably waits then fails.
+        admin.execute(grant_sql,(False,active_grant))
+        denied=executor.submit(apply,second,revoke_first)
+        try:
+            blocked(second,admin)
+        finally:
+            admin.commit()
+        assert denied.result(timeout=10)=="42501" and snapshot(revoke_first)==[]
+        set_review(True)
+
+        # Transition owns the row first; revocation waits until the valid event commits.
+        event_id=hold(write_first)
+        revoker=executor.submit(set_review,False)
+        try:
+            blocked(admin,first)
+        finally:
+            first.commit()
+        revoker.result(timeout=10)
+        assert snapshot(write_first)==[(event_id,word)]
+        assert apply(second,write_first)=="42501"
+        try:
+            second.execute("SELECT public.progress_review_read(%s,%s,TRUE)",(actor,write_first))
+        except Error as exc:
+            assert exc.sqlstate=="42501"
+            second.rollback()
+        else:
+            raise AssertionError("Revoked reviewer retained detail access")
+        set_review(True)
+
+        # Replay is in flight (not just two sequential calls) before committing the first event.
+        event_id=hold(replay_key)
+        replay=executor.submit(apply,second,replay_key)
+        try:
+            blocked(second,first)
+        finally:
+            first.commit()
+        assert replay.result(timeout=10)==event_id
+        assert apply(second,replay_key,"سبب مختلف")=="22023"
+        assert snapshot(replay_key)==[(event_id,word)]
+
+
+def race_replacements(db,role,password,actor,originals):
+    command="SELECT public.progress_save_replacement(%s,%s,%s,%s)"
+    with (
+        runtime_connection(db,role,password) as first,
+        runtime_connection(db,role,password) as second,
+        runtime_connection(db,db["USER"],db["PASSWORD"]) as observer,
+        ThreadPoolExecutor(max_workers=1) as executor,
+    ):
+        observer.autocommit=True
+        for conn in (first,second):
+            conn.execute("SET statement_timeout='10s'")
+            conn.commit()
+
+        def apply(params):
+            try:
+                saved=second.execute(command,params).fetchone()[0]
+                second.commit()
+                return saved
+            except Error as exc:
+                second.rollback()
+                return exc.sqlstate
+
+        for key,other_note in zip(originals,("نص مطابق","نص مختلف"),strict=True):
+            before={r[0] for r in observer.execute("SELECT id FROM public.progress_reports_syntheticdraft")}
+            args=(actor,key,"نسخة سباق اصطناعية","نص مطابق")
+            child=first.execute(command,args).fetchone()[0]
+            pending=executor.submit(apply,args[:3]+(other_note,))
+            try:
+                ends=monotonic()+5
+                while monotonic()<ends:
+                    blockers=observer.execute("SELECT pg_blocking_pids(%s)",(second.info.backend_pid,)).fetchone()[0]
+                    if first.info.backend_pid in blockers:
+                        break
+                    sleep(.02)
+                else:
+                    raise AssertionError("Expected an overlapping replacement request")
+            finally:
+                first.commit()
+            assert pending.result(timeout=10)==(child if other_note==args[3] else "22023")
+            rows=observer.execute("""SELECT r.replacement_id FROM public.progress_reports_syntheticdraftreplacement r
+                JOIN public.progress_reports_syntheticreviewevent e ON e.id=r.requested_change_id
+                WHERE e.draft_id=%s AND e.kind='CHANGES_REQUESTED'""",(key,)).fetchall()
+            assert rows==[(child,)]
+            after={r[0] for r in observer.execute("SELECT id FROM public.progress_reports_syntheticdraft")}
+            assert after==before|{child}
+
+
+def race_technical_review(db,role,password,reviewer,originals):
+    finish="SELECT public.progress_complete_technical_review(%s,%s)"
+    change="SELECT public.progress_review_write(%s,%s,'CHANGES_REQUESTED','سبب طلب التعديل المتزامن')"
+    with (
+        runtime_connection(db,role,password) as first,
+        runtime_connection(db,role,password) as second,
+        runtime_connection(db,db["USER"],db["PASSWORD"]) as observer,
+        ThreadPoolExecutor(max_workers=1) as executor,
+    ):
+        observer.autocommit=True
+        for conn in (first,second):
+            conn.execute("SET statement_timeout='10s'")
+            conn.commit()
+
+        def apply(query, key):
+            try:
+                result=second.execute(query,(reviewer,key)).fetchone()[0]
+                second.commit()
+                return result
+            except Error as exc:
+                second.rollback()
+                return exc.sqlstate
+
+        for key,head,tail in zip(originals,(change,finish,finish),(finish,change,finish),strict=True):
+            original_id=first.execute(head,(reviewer,key)).fetchone()[0]
+            pending=executor.submit(apply,tail,key)
+            try:
+                ends=monotonic()+5
+                while monotonic()<ends:
+                    blockers=observer.execute("SELECT pg_blocking_pids(%s)",(second.info.backend_pid,)).fetchone()[0]
+                    if first.info.backend_pid in blockers:
+                        break
+                    sleep(.02)
+                else:
+                    raise AssertionError("Expected concurrent review action to wait")
+            finally:
+                first.commit()
+            result=pending.result(timeout=10)
+            proof=observer.execute("""SELECT id FROM public.progress_reports_synthetictechnicalreview
+                WHERE draft_id=%s""",(key,)).fetchall()
+            returned=observer.execute("""SELECT id FROM public.progress_reports_syntheticreviewevent
+                WHERE draft_id=%s AND kind='CHANGES_REQUESTED'""",(key,)).fetchall()
+            if head==change:
+                assert result=="22023" and proof==[] and returned==[(original_id,)]
+            elif tail==change:
+                assert proof==[(original_id,)] and isinstance(result,int) and returned==[(result,)]
+            else:
+                assert proof==[(original_id,)] and result==original_id and returned==[]
+
+
+def race_internal_approval(db,role,password,manager,reviewer,originals):
+    approve="SELECT public.progress_record_internal_approval(%s,%s)"
+    change="SELECT public.progress_review_write(%s,%s,'CHANGES_REQUESTED','طلب تعديل بالتزامن')"
+    with (
+        runtime_connection(db,role,password) as first,
+        runtime_connection(db,role,password) as second,
+        runtime_connection(db,db["USER"],db["PASSWORD"]) as observer,
+        ThreadPoolExecutor(max_workers=1) as executor,
+    ):
+        observer.autocommit=True
+        for conn in (first,second):
+            conn.execute("SET statement_timeout='10s'")
+            conn.commit()
+
+        def apply(query,key):
+            try:
+                result=second.execute(query,(manager if query==approve else reviewer,key)).fetchone()[0]
+                second.commit()
+                return result
+            except Error as exc:
+                second.rollback()
+                return exc.sqlstate
+
+        for key,head,tail in zip(originals,(change,approve,approve),(approve,change,approve),strict=True):
+            first.execute("SELECT public.progress_complete_technical_review(%s,%s)",(reviewer,key))
+            first.commit()
+            original_id=first.execute(head,(manager if head==approve else reviewer,key)).fetchone()[0]
+            pending=executor.submit(apply,tail,key)
+            try:
+                ends=monotonic()+5
+                while monotonic()<ends:
+                    blockers=observer.execute("SELECT pg_blocking_pids(%s)",(second.info.backend_pid,)).fetchone()[0]
+                    if first.info.backend_pid in blockers:
+                        break
+                    sleep(.02)
+                else:
+                    raise AssertionError("Expected concurrent approval action to wait")
+            finally:
+                first.commit()
+            result=pending.result(timeout=10)
+            proof=observer.execute("""SELECT a.id FROM public.progress_reports_syntheticinternalapproval a
+              JOIN public.progress_reports_synthetictechnicalreview t ON t.id=a.review_id WHERE t.draft_id=%s""",(key,)).fetchall()
+            returned=observer.execute("""SELECT id FROM public.progress_reports_syntheticreviewevent
+                WHERE draft_id=%s AND kind='CHANGES_REQUESTED'""",(key,)).fetchall()
+            if head==change:
+                assert result=="22023" and proof==[] and returned==[(original_id,)]
+            elif tail==change:
+                assert proof==[(original_id,)] and isinstance(result,int) and returned==[(result,)]
+            else:
+                assert proof==[(original_id,)] and result==original_id and returned==[]
+
+
+def race_publication(db,role,password,publisher,manager,reviewer,originals):
+    register="SELECT public.progress_register_publication(%s,%s)"
+    change="SELECT public.progress_review_write(%s,%s,'CHANGES_REQUESTED','طلب تعديل متزامن مع التسجيل')"
+    with (
+        runtime_connection(db,role,password) as first,
+        runtime_connection(db,role,password) as second,
+        runtime_connection(db,db["USER"],db["PASSWORD"]) as observer,
+        ThreadPoolExecutor(max_workers=1) as executor,
+    ):
+        observer.autocommit=True
+        for conn in (first,second):
+            conn.execute("SET statement_timeout='10s'")
+            conn.commit()
+
+        def apply(query,key):
+            try:
+                result=second.execute(query,(publisher if query==register else reviewer,key)).fetchone()[0]
+                second.commit()
+                return result
+            except Error as exc:
+                second.rollback()
+                return exc.sqlstate
+
+        for key,head,tail in zip(originals,(change,register,register),(register,change,register),strict=True):
+            first.execute("SELECT public.progress_complete_technical_review(%s,%s)",(reviewer,key))
+            first.execute("SELECT public.progress_record_internal_approval(%s,%s)",(manager,key))
+            first.commit()
+            original_id=first.execute(head,(publisher if head==register else reviewer,key)).fetchone()[0]
+            pending=executor.submit(apply,tail,key)
+            try:
+                ends=monotonic()+5
+                while monotonic()<ends:
+                    blockers=observer.execute("SELECT pg_blocking_pids(%s)",(second.info.backend_pid,)).fetchone()[0]
+                    if first.info.backend_pid in blockers:
+                        break
+                    sleep(.02)
+                else:
+                    raise AssertionError("Expected concurrent registration to wait")
+            finally:
+                first.commit()
+            result=pending.result(timeout=10)
+            snapshots=observer.execute("""SELECT r.id,r.attachment_manifest FROM public.progress_reports_syntheticpublicationrecord r
+              JOIN public.progress_reports_syntheticinternalapproval a ON a.id=r.approval_id
+              JOIN public.progress_reports_synthetictechnicalreview t ON t.id=a.review_id WHERE t.draft_id=%s""",(key,)).fetchall()
+            returned=observer.execute("""SELECT id FROM public.progress_reports_syntheticreviewevent
+                WHERE draft_id=%s AND kind='CHANGES_REQUESTED'""",(key,)).fetchall()
+            if head==change:
+                assert result=="22023" and snapshots==[] and returned==[(original_id,)]
+            elif tail==change:
+                assert snapshots==[(original_id,[])] and isinstance(result,int) and returned==[(result,)]
+            else:
+                assert snapshots==[(original_id,[])] and result==original_id and returned==[]
 
 
 def run():
@@ -177,7 +495,7 @@ def run():
     from django.utils import timezone
     from apps.access_control.models import ProjectAccess
     from apps.contracts.models import SyntheticTechnicalHistoryMeasurement,SyntheticTechnicalMeasureAssignment
-    from apps.progress_reports.models import SyntheticAssignment,SyntheticDraft
+    from apps.progress_reports.models import SyntheticAssignment,SyntheticDraft,SyntheticDraftReplacement,SyntheticReviewEvent,SyntheticReviewer,SyntheticTechnicalReview,SyntheticApprovalEntitlement,SyntheticInternalApproval,SyntheticPublicationEntitlement,SyntheticPublicationRecord,SyntheticOwnerProjectGrant,SyntheticOwnerTextProjection
     from apps.projects.models import Project,WorkNode
     from apps.accounting.models import LedgerPosting
     from apps.inventory.models import StockMovement
@@ -214,12 +532,31 @@ def run():
     engineer=employee("synthetic-progress-engineer")
     peer=employee("synthetic-progress-peer")
     foreign=employee("synthetic-progress-foreign")
+    reviewer=employee("synthetic-progress-reviewer")
+    manager=employee("synthetic-progress-manager")
+    publisher=employee("synthetic-progress-publisher")
     general=employee("synthetic-progress-unassigned")
     inactive=employee("synthetic-progress-inactive",active=False)
     owner_only=employee("synthetic-progress-owner",staff=False)
+    owner_b=employee("synthetic-progress-owner-b",staff=False)
+    publisher_b=employee("synthetic-progress-publisher-b")
+    grants_a=SyntheticOwnerProjectGrant.objects.create(owner=owner_only,project=p1)
+    SyntheticOwnerProjectGrant.objects.create(owner=owner_b,project=p2)
     assignment=SyntheticAssignment.objects.create(employee=engineer,project=p1,item=active)
     same=SyntheticAssignment.objects.create(employee=peer,project=p1,item=peer_item)
     other=SyntheticAssignment.objects.create(employee=foreign,project=p2,item=outside)
+    reviewer_scope=SyntheticAssignment.objects.create(employee=reviewer,project=p1,item=active)
+    reviewer_grant=SyntheticReviewer.objects.create(assignment=reviewer_scope)
+    manager_scope=SyntheticAssignment.objects.create(employee=manager,project=p1,item=active)
+    manager_grant=SyntheticApprovalEntitlement.objects.create(assignment=manager_scope)
+    publisher_scope=SyntheticAssignment.objects.create(employee=publisher,project=p1,item=active)
+    publisher_grant=SyntheticPublicationEntitlement.objects.create(assignment=publisher_scope)
+    for publication_scope in (same,other):
+        SyntheticPublicationEntitlement.objects.create(assignment=publication_scope)
+    for approval_scope in (assignment,reviewer_scope,same,other):
+        SyntheticApprovalEntitlement.objects.create(assignment=approval_scope)
+    for assigned in (assignment,same,other):
+        SyntheticReviewer.objects.create(assignment=assigned)
     closed_scope=SyntheticAssignment.objects.create(employee=engineer,project=p1,item=closed)
     SyntheticAssignment.objects.create(employee=inactive,project=p1,item=active)
     SyntheticAssignment.objects.create(employee=owner_only,project=p1,item=active)
@@ -243,7 +580,16 @@ def run():
     def revoke():
         SyntheticAssignment.objects.filter(pk=assignment.pk).update(active=False)
 
+    @owner_db
+    def revoke_reviewer():
+        SyntheticReviewer.objects.filter(pk=reviewer_grant.pk).update(active=False)
+
+    @owner_db
+    def review_events():
+        return list(SyntheticReviewEvent.objects.order_by("id").values())
+
     initial=state()
+    assert review_events()==[]
     assert initial[0]==[] and len(initial[1])==1
     role,role_pw,secret="erp_progress_"+token_hex(5),token_hex(16),token_hex(48)
     provision(db,role,role_pw)
@@ -318,6 +664,56 @@ def run():
                 expect(peer_browser.locator('[name="assignment"]')).to_have_value(str(allowed.id))
                 assert get(peer_browser,saved_path)==404
                 assert post(peer_browser,origin,CREATE,fields)==404
+            review_index=DRAFTS+"review/"
+            review_detail=review_index+str(row["id"])+"/"
+            changes_path=review_detail+"request-changes/"
+            submit_path=saved_path+"submit/"
+            reason="يرجى إضافة شرح للتقدم <b>نص فقط</b>"
+            review_page=signin(browser,origin,reviewer.username,pw)
+            assert review_page.goto(origin+review_index).status==200
+            expect(review_page.get_by_role("link",name="تقدم اصطناعي")).to_have_count(0)
+            assert get(review_page,review_detail)==404
+            assert post(review_page,origin,changes_path,{"reason":reason})==404
+            assert post(review_page,origin,submit_path,{})==404
+            assert review_events()==[]
+
+            back.get_by_role("button",name="إرسال للمراجعة").click()
+            expect(back.locator("p[role=status]")).to_contain_text("أُرسلت للمراجعة")
+            assert post(back,origin,submit_path,{})==200
+            assert get(back,review_detail)==404
+            assert post(back,origin,changes_path,{"reason":reason})==404
+            for wrong_user in (peer,foreign):
+                wrong=signin(browser,origin,wrong_user.username,pw)
+                assert wrong.goto(origin+review_index).status==200
+                expect(wrong.get_by_role("link",name="تقدم اصطناعي")).to_have_count(0)
+                assert get(wrong,review_detail)==404 and post(wrong,origin,changes_path,{"reason":reason})==404
+            assert len(review_events())==1
+            assert review_page.reload().status==200
+            review_page.get_by_role("link",name="تقدم اصطناعي").click()
+            assert urlsplit(review_page.url).path==review_detail
+            expect(review_page.locator("#note")).to_have_text(NOTE)
+            assert post(review_page,origin,changes_path,{"reason":" "})==400
+            assert post(review_page,origin,changes_path,{"reason":"R"*241})==400
+            review_page.get_by_label("سبب طلب التعديل").fill(reason)
+            review_page.get_by_role("button",name="طلب تعديل").click()
+            expect(review_page.locator("p[role=status]")).to_contain_text("مطلوب تعديل")
+            assert post(review_page,origin,changes_path,{"reason":reason})==200
+            assert post(review_page,origin,changes_path,{"reason":"سبب مختلف"})==400
+            assert back.reload().status==200
+            expect(back.locator("#reason")).to_have_text(reason)
+            expect(back.locator("#reason b")).to_have_count(0)
+            assert post(back,origin,submit_path,{})==400
+            assert owner_view.goto(owner_origin+review_detail).status==404
+            reviewed=review_events()
+            assert [(e["draft_id"],e["actor_id"],e["kind"],e["reason"]) for e in reviewed]==[
+                (row["id"],engineer.id,"SUBMITTED",""),(row["id"],reviewer.id,"CHANGES_REQUESTED",reason)]
+            assert reviewed[1]["created_at"]>=reviewed[0]["created_at"]
+            reviewer_cookie=next(c["value"] for c in review_page.context.cookies() if c["name"]=="sessionid")
+            revoke_reviewer()
+            assert get(review_page,review_index)==404 and get(review_page,review_detail)==404
+            assert post(review_page,origin,changes_path,{"reason":reason})==404
+            assert next(c["value"] for c in review_page.context.cookies() if c["name"]=="sessionid")==reviewer_cookie
+            assert review_events()==reviewed
             source_rename()
             assert back.reload().status==200
             expect(back.locator("#item")).to_contain_text("البند الأصلي للاختبار")
@@ -337,10 +733,540 @@ def run():
             off=signin(browser,origin,peer.username,pw)
             assert get(off,DRAFTS)==404
             assert get(off,saved_path)==404
+            assert get(off,review_index)==404 and get(off,review_detail)==404
+            assert post(off,origin,changes_path,{"reason":reason})==404
+            assert review_events()==reviewed
             assert post(off,origin,CREATE,fields)==404
             assert off.goto(owner_origin+DRAFTS).status==404
             assert state()==persisted
-        print(f"Chromium {browser.version}; PostgreSQL 18.7 OID {oid}; actual Django TLS staging, native session/logout, default OFF")
+        @owner_db
+        def restore_test_assignments():
+            SyntheticAssignment.objects.filter(pk=assignment.pk).update(active=True)
+            SyntheticReviewer.objects.filter(pk=reviewer_grant.pk).update(active=True)
+
+        restore_test_assignments()
+        with staging(env) as (origin,_):
+            race_author=signin(browser,origin,engineer.username,pw)
+            race_keys=[]
+            for case in range(3):
+                race_author.goto(origin+CREATE)
+                for name,value in fields.items():
+                    if name!="assignment":
+                        race_author.locator(f'[name="{name}"]').fill(
+                            f"مسودة التزامن {case}" if name=="title" else value)
+                race_author.get_by_role("button",name="حفظ المسودة الداخلية").click()
+                race_path=urlsplit(race_author.url).path
+                race_author.get_by_role("button",name="إرسال للمراجعة").click()
+                expect(race_author.locator("p[role=status]")).to_contain_text("أُرسلت للمراجعة")
+                race_keys.append(race_path.rstrip("/").split("/")[-1])
+        before_race_drafts=state()
+        race_progress_review(db,role,role_pw,reviewer_grant.pk,reviewer.pk,race_keys)
+        assert state()==before_race_drafts and state()[1]==persisted[1]
+        assert len(review_events())==7  # 2 original, 3 submitted, 2 committed change requests
+        print("Three PostgreSQL lock waits observed: revoke first rejects, transition first persists, same-actor replay reuses ID")
+        @owner_db
+        def lineage():
+            return list(SyntheticDraftReplacement.objects.order_by("id").values())
+
+        replacement_url=saved_path+"replacement/"
+        assert lineage()==[]
+        before_replacement_events=review_events()
+        with staging(env) as (origin,owner_origin):
+            author=signin(browser,origin,engineer.username,pw)
+            spec={"title":"نسخة بديلة اصطناعية","note":"مراجعة لاحقة <b>نص بدون تنسيق</b>"}
+            for no_change in (race_keys[0],):
+                url=DRAFTS+no_change+"/replacement/"
+                assert get(author,url)==404 and post(author,origin,url,spec)==404
+            for wrong_user in (peer,foreign,reviewer):
+                wrong=signin(browser,origin,wrong_user.username,pw)
+                assert get(wrong,replacement_url)==404 and post(wrong,origin,replacement_url,spec)==404
+            blocked=browser.new_context(ignore_https_errors=True).new_page()
+            assert blocked.goto(owner_origin+replacement_url).status==404
+            assert author.goto(origin+saved_path).status==200
+            expect(author.locator("#reason")).to_have_text(reason)
+            author.get_by_role("link",name="إنشاء نسخة بديلة").click()
+            assert urlsplit(author.url).path==replacement_url
+            assert post(author,origin,replacement_url,spec|{"assignment":str(assignment.id)})==404
+            assert post(author,origin,replacement_url,spec|{"note":""})==400 and lineage()==[]
+            author.get_by_label("عنوان النسخة البديلة").fill(spec["title"])
+            author.get_by_label("نص النسخة البديلة").fill(spec["note"])
+            author.get_by_role("button",name="حفظ النسخة البديلة").click()
+            child=urlsplit(author.url).path
+            assert child!=saved_path and child!=replacement_url
+            expect(author.locator("p[role=status]")).to_have_text("مسودة داخلية · غير منشورة")
+            expect(author.locator("#note")).to_have_text(spec["note"])
+            expect(author.locator("#note b")).to_have_count(0)
+            expect(author.locator("#item")).to_contain_text("البند الأصلي للاختبار")
+            assert post(author,origin,replacement_url,spec)==200
+            assert post(author,origin,replacement_url,spec|{"note":"نص مختلف"})==400
+            assert post(author,origin,LOGOUT,{})==200
+            fresh=signin(browser,origin,engineer.username,pw)
+            fresh.get_by_role("link",name=spec["title"]).click()
+            assert urlsplit(fresh.url).path==child
+            expect(fresh.locator("#note")).to_have_text(spec["note"])
+            assert fresh.goto(origin+saved_path).status==200
+            expect(fresh.locator("#reason")).to_have_text(reason)
+            fresh.get_by_role("link",name="فتح النسخة البديلة").click()
+            assert urlsplit(fresh.url).path==child
+            exact_child=child.rstrip("/").split("/")[-1]
+            newrows=state()[0]
+            new=next(d for d in newrows if str(d["id"])==exact_child)
+            assert all(new[k]==row[k] for k in ("assignment_id","first_date","last_date","project_reference","item_reference"))
+            assert row in newrows and review_events()==before_replacement_events
+            links=lineage()
+            assert len(links)==1 and str(links[0]["replacement_id"])==exact_child
+            assert links[0]["requested_change_id"]==reviewed[1]["id"]
+            named_reviewer=signin(browser,origin,reviewer.username,pw)
+            assert named_reviewer.goto(origin+review_index).status==200
+            expect(named_reviewer.get_by_role("link",name=spec["title"])).to_have_count(0)
+            assert get(named_reviewer,review_index+exact_child+"/")==404
+            assert blocked.goto(owner_origin+child).status==404
+            # The existing explicit submission action retains its original semantics.
+            fresh.get_by_role("button",name="إرسال للمراجعة").click()
+            assert named_reviewer.reload().status==200
+            named_reviewer.get_by_role("link",name=spec["title"]).click()
+            assert urlsplit(named_reviewer.url).path==review_index+exact_child+"/"
+            assert len(review_events())==len(before_replacement_events)+1
+            cookie=next(c["value"] for c in fresh.context.cookies() if c["name"]=="sessionid")
+            revoke()
+            assert get(fresh,child)==404 and post(fresh,origin,replacement_url,spec)==404
+            assert next(c["value"] for c in fresh.context.cookies() if c["name"]=="sessionid")==cookie
+            assert lineage()==links
+        with staging(env|{"ERP_STAGING_PROGRESS_REPORTS":"0"}) as (origin,_):
+            off=signin(browser,origin,engineer.username,pw)
+            assert get(off,replacement_url)==404 and post(off,origin,replacement_url,spec)==404
+            assert lineage()==links
+        restore_test_assignments()
+        race_replacements(db,role,role_pw,engineer.pk,race_keys[1:])
+        assert len(lineage())==3 and state()[1]==persisted[1]
+        print("Replacement: same original scope/period and reason, new UUID; explicit review visibility; exact concurrent replay and conflicting concurrent request")
+        @owner_db
+        def technical_proof():
+            return list(SyntheticTechnicalReview.objects.order_by("pk").values())
+
+        assert technical_proof()==[]
+        before_history=review_events()
+        before_drafts=state()
+        technical_slug="complete-technical/"
+        tech_detail=review_index+exact_child+"/"
+        tech_action=tech_detail+technical_slug
+        returned_action=review_detail+technical_slug
+        with staging(env) as (origin,owner_origin):
+            new_author=signin(browser,origin,engineer.username,pw)
+            new_reviewer=signin(browser,origin,reviewer.username,pw)
+            assert new_reviewer.goto(origin+tech_detail).status==200
+            expect(new_reviewer.locator("#technical_review_recorded")).to_have_count(0)
+            for wrong_user in (peer,foreign,engineer):
+                wrong=signin(browser,origin,wrong_user.username,pw)
+                assert post(wrong,origin,tech_action,{})==404
+            assert post(new_reviewer,origin,returned_action,{})==400
+            anonymous=browser.new_context(ignore_https_errors=True).new_page()
+            assert anonymous.goto(owner_origin+tech_detail).status==404
+            assert technical_proof()==[]
+            new_reviewer.get_by_role("button",name="تسجيل اكتمال المراجعة الفنية").click()
+            expect(new_reviewer.locator("#technical_review_recorded")).to_be_visible()
+            expect(new_reviewer.locator("#technical_review_history")).to_have_count(0)
+            expect(new_reviewer.get_by_text("ليس اعتمادًا إداريًا أو ماليًا، ولا إذنًا بالنشر.")).to_be_visible()
+            assert post(new_reviewer,origin,tech_action,{})==200
+            proof=technical_proof()
+            assert len(proof)==1 and str(proof[0]["draft_id"])==exact_child and proof[0]["reviewer_id"]==reviewer.pk
+            assert state()==before_drafts and review_events()==before_history
+            assert new_author.goto(origin+child).status==200
+            expect(new_author.locator("#technical_review_recorded")).to_be_visible()
+            new_reviewer.get_by_label("سبب طلب التعديل").fill("طلب تعديل لاحق للدليل الفني")
+            new_reviewer.get_by_role("button",name="طلب تعديل").click()
+            expect(new_reviewer.locator("p[role=status]")).to_contain_text("مطلوب تعديل")
+            expect(new_reviewer.locator("#technical_review_history")).to_be_visible()
+            expect(new_reviewer.locator("#technical_review_recorded")).to_have_count(0)
+            assert post(new_reviewer,origin,tech_action,{})==400 and technical_proof()==proof
+            assert new_author.reload().status==200
+            expect(new_author.locator("#technical_review_history")).to_be_visible()
+            new_author.get_by_role("link",name="إنشاء نسخة بديلة").click()
+            new_author.get_by_label("عنوان النسخة البديلة").fill("بديل بلا دليل مراجعة موروث")
+            new_author.get_by_label("نص النسخة البديلة").fill("نص النسخة المستقلة")
+            new_author.get_by_role("button",name="حفظ النسخة البديلة").click()
+            new_child=urlsplit(new_author.url).path
+            new_child_id=new_child.strip("/").split("/")[-1]
+            expect(new_author.locator("#technical_review_recorded, #technical_review_history")).to_have_count(0)
+            successor_review=review_index+new_child_id+"/"
+            assert post(new_reviewer,origin,successor_review+technical_slug,{})==404
+            new_author.get_by_role("button",name="إرسال للمراجعة").click()
+            assert new_reviewer.goto(origin+successor_review).status==200
+            expect(new_reviewer.locator("p[role=status]")).to_contain_text("أُرسلت للمراجعة")
+            expect(new_reviewer.locator("#technical_review_recorded, #technical_review_history")).to_have_count(0)
+            expect(new_reviewer.get_by_role("button",name="تسجيل اكتمال المراجعة الفنية")).to_be_visible()
+            assert technical_proof()==proof
+            cookie=next(c["value"] for c in new_reviewer.context.cookies() if c["name"]=="sessionid")
+            revoke_reviewer()
+            assert get(new_reviewer,tech_detail)==404 and post(new_reviewer,origin,tech_action,{})==404
+            assert next(c["value"] for c in new_reviewer.context.cookies() if c["name"]=="sessionid")==cookie
+            restore_test_assignments()
+            technical_races=[]
+            for number in range(3):
+                new_author.goto(origin+CREATE)
+                for name,value in fields.items():
+                    if name!="assignment":
+                        new_author.locator(f'[name="{name}"]').fill(
+                            f"مراجعة فنية متزامنة {number}" if name=="title" else value)
+                new_author.get_by_role("button",name="حفظ المسودة الداخلية").click()
+                key=urlsplit(new_author.url).path.rstrip("/").split("/")[-1]
+                new_author.get_by_role("button",name="إرسال للمراجعة").click()
+                expect(new_author.locator("p[role=status]")).to_contain_text("أُرسلت للمراجعة")
+                technical_races.append(key)
+            frozen=state()
+            race_technical_review(db,role,role_pw,reviewer.pk,technical_races)
+            assert state()==frozen and frozen[1]==persisted[1]
+            assert len(technical_proof())==3 and technical_proof()[0]==proof[0]
+            first_result=review_index+technical_races[0]+"/"
+            second_result=review_index+technical_races[1]+"/"
+            assert new_reviewer.goto(origin+first_result).status==200
+            expect(new_reviewer.locator("#technical_review_history, #technical_review_recorded")).to_have_count(0)
+            assert new_reviewer.goto(origin+second_result).status==200
+            expect(new_reviewer.locator("#technical_review_history")).to_be_visible()
+            expect(new_reviewer.locator("#technical_review_recorded")).to_have_count(0)
+        with staging(env|{"ERP_STAGING_PROGRESS_REPORTS":"0"}) as (origin,_):
+            off=signin(browser,origin,reviewer.username,pw)
+            assert get(off,tech_detail)==404 and post(off,origin,tech_action,{})==404
+        assert len(technical_proof())==3 and state()==frozen
+        print("Technical review: immutable once; return-before blocks, return-after keeps historical evidence only; concurrent retry reuses ID; no successor inherits proof")
+        @owner_db
+        def approval_records():
+            return list(SyntheticInternalApproval.objects.order_by("id").values("id","review_id","review__draft_id",
+                                                                               "manager_id","approved_at"))
+
+        def set_manager(active):
+            @owner_db
+            def update_grant():
+                SyntheticApprovalEntitlement.objects.filter(pk=manager_grant.pk).update(active=active)
+            update_grant()
+
+        approval_index=DRAFTS+"approval/"
+        chosen=technical_races[2]
+        approval_detail=approval_index+chosen+"/"
+        approval_action=approval_detail+"approve/"
+        unproven=approval_index+new_child_id+"/"
+        assert approval_records()==[]
+        before_state=state()
+        before_tech=technical_proof()
+        before_review=review_events()
+        with staging(env) as (origin,owner_origin):
+            mdl=signin(browser,origin,manager.username,pw)
+            assert mdl.goto(origin+approval_index).status==200
+            expect(mdl.get_by_role("link",name="مراجعة فنية متزامنة 2")).to_be_visible()
+            assert get(mdl,unproven)==404 and post(mdl,origin,unproven+"approve/",{})==404
+            for wrong_user in (engineer,reviewer,peer,foreign,general):
+                denied=signin(browser,origin,wrong_user.username,pw)
+                assert get(denied,approval_detail)==404 and post(denied,origin,approval_action,{})==404
+            no_owner=browser.new_context(ignore_https_errors=True).new_page()
+            assert no_owner.goto(owner_origin+approval_detail).status==404
+            assert mdl.goto(origin+approval_detail).status==200
+            standard_review=review_index+chosen+"/"
+            assert post(mdl,origin,standard_review+"request-changes/",{"reason":"مدير بلا إذن مراجعة"})==404
+            assert post(mdl,origin,standard_review+technical_slug,{})==404
+            assert technical_proof()==before_tech and review_events()==before_review
+            assert post(mdl,origin,approval_action,{"publish":"1"})==404
+            assert approval_records()==[]
+            mdl.get_by_role("button",name="اعتماد داخلي لهذه النسخة").click()
+            expect(mdl.locator("#internal_approval_recorded")).to_be_visible()
+            expect(mdl.locator("#internal_approval_history")).to_have_count(0)
+            assert post(mdl,origin,approval_action,{})==200
+            applied=approval_records()
+            assert len(applied)==1 and str(applied[0]["review__draft_id"])==chosen and applied[0]["manager_id"]==manager.pk
+            assert state()==before_state and technical_proof()==before_tech and review_events()==before_review
+            approvals_cookie=next(c["value"] for c in mdl.context.cookies() if c["name"]=="sessionid")
+            set_manager(False)
+            assert get(mdl,approval_index)==404 and get(mdl,approval_detail)==404
+            assert post(mdl,origin,approval_action,{})==404
+            assert next(c["value"] for c in mdl.context.cookies() if c["name"]=="sessionid")==approvals_cookie
+            assert approval_records()==applied
+            set_manager(True)
+            named_reviewer=signin(browser,origin,reviewer.username,pw)
+            assert named_reviewer.goto(origin+review_index+chosen+"/").status==200
+            named_reviewer.get_by_label("سبب طلب التعديل").fill("تعديل بعد الاعتماد الداخلي — تاريخ محفوظ")
+            named_reviewer.get_by_role("button",name="طلب تعديل").click()
+            assert mdl.goto(origin+approval_detail).status==200
+            expect(mdl.locator("p[role=status]")).to_contain_text("مطلوب تعديل")
+            expect(mdl.locator("#internal_approval_history")).to_be_visible()
+            expect(mdl.locator("#internal_approval_recorded")).to_have_count(0)
+            assert post(mdl,origin,approval_action,{})==400 and approval_records()==applied
+
+            author=signin(browser,origin,engineer.username,pw)
+            assert author.goto(origin+DRAFTS+chosen+"/").status==200
+            expect(author.locator("#internal_approval_history")).to_be_visible()
+            author.get_by_role("link",name="إنشاء نسخة بديلة").click()
+            author.get_by_label("عنوان النسخة البديلة").fill("بديل بلا اعتماد موروث")
+            author.get_by_label("نص النسخة البديلة").fill("تفاصيل مستقلة")
+            author.get_by_role("button",name="حفظ النسخة البديلة").click()
+            no_inherited_key=urlsplit(author.url).path.rstrip("/").split("/")[-1]
+            author.get_by_role("button",name="إرسال للمراجعة").click()
+            expect(author.locator("#internal_approval_history, #internal_approval_recorded")).to_have_count(0)
+            assert get(mdl,approval_index+no_inherited_key+"/")==404
+            assert named_reviewer.goto(origin+review_index+no_inherited_key+"/").status==200
+            expect(named_reviewer.locator("#technical_review_history, #technical_review_recorded")).to_have_count(0)
+            named_reviewer.get_by_role("button",name="تسجيل اكتمال المراجعة الفنية").click()
+            assert mdl.goto(origin+approval_index+no_inherited_key+"/").status==200
+            expect(mdl.locator("#internal_approval_history, #internal_approval_recorded")).to_have_count(0)
+            expect(mdl.get_by_role("button",name="اعتماد داخلي لهذه النسخة")).to_be_visible()
+            assert approval_records()==applied
+
+            cases=[]
+            for number in range(3):
+                author.goto(origin+CREATE)
+                for name,value in fields.items():
+                    if name!="assignment":
+                        author.locator(f'[name="{name}"]').fill(
+                            f"اعتماد داخلي متزامن {number}" if name=="title" else value)
+                author.get_by_role("button",name="حفظ المسودة الداخلية").click()
+                cases.append(urlsplit(author.url).path.rstrip("/").split("/")[-1])
+                author.get_by_role("button",name="إرسال للمراجعة").click()
+                expect(author.locator("p[role=status]")).to_contain_text("أُرسلت للمراجعة")
+            frozen=state()
+            race_internal_approval(db,role,role_pw,manager.pk,reviewer.pk,cases)
+            assert frozen==state() and frozen[1]==persisted[1]
+            assert len(approval_records())==3 and approval_records()[0]==applied[0]
+            assert get(mdl,approval_index+cases[0]+"/")==404
+            assert mdl.goto(origin+approval_index+cases[1]+"/").status==200
+            expect(mdl.locator("#internal_approval_history")).to_be_visible()
+        with staging(env|{"ERP_STAGING_PROGRESS_REPORTS":"0"}) as (origin,_):
+            off=signin(browser,origin,manager.username,pw)
+            assert get(off,approval_index)==404 and get(off,approval_detail)==404
+            assert post(off,origin,approval_action,{})==404 and len(approval_records())==3
+        print("Internal approval: distinct named manager; evidence-bound and never inherited; both return orders and exact retry observed; no publishing or finance")
+        @owner_db
+        def publication_records():
+            return list(SyntheticPublicationRecord.objects.order_by("id").values(
+                "id","approval_id","approval__review__draft_id","publisher_id","snapshot_title",
+                "snapshot_note","attachment_manifest","recorded_at"))
+
+        def set_publisher(active):
+            @owner_db
+            def update_grant():
+                SyntheticPublicationEntitlement.objects.filter(pk=publisher_grant.pk).update(active=active)
+            update_grant()
+
+        pub_index=DRAFTS+"publication-record/"
+        selected=cases[2]
+        pub_detail=pub_index+selected+"/"
+        pub_action=pub_detail+"register/"
+        pub_unapproved=pub_index+no_inherited_key+"/"
+        assert publication_records()==[]
+        start_state=state()
+        start_approvals=approval_records()
+        start_reviews=review_events()
+        start_tech=technical_proof()
+        with staging(env) as (origin,owner_origin):
+            named_publisher=signin(browser,origin,publisher.username,pw)
+            assert named_publisher.goto(origin+pub_index).status==200
+            expect(named_publisher.get_by_role("link",name="اعتماد داخلي متزامن 2")).to_be_visible()
+            for denied_key,post_code in ((no_inherited_key,404),(cases[1],400)):
+                denial=pub_index+denied_key+"/"
+                assert get(named_publisher,denial)==404
+                assert post(named_publisher,origin,denial+"register/",{})==post_code
+            for wrong_user in (manager,engineer,reviewer,peer,foreign,general):
+                wrong=signin(browser,origin,wrong_user.username,pw)
+                assert get(wrong,pub_detail)==404 and post(wrong,origin,pub_action,{})==404
+            owner_page=browser.new_context(ignore_https_errors=True).new_page()
+            assert owner_page.goto(owner_origin+pub_index).status==404
+            assert owner_page.goto(owner_origin+pub_detail).status==404
+            assert named_publisher.goto(origin+pub_detail).status==200
+            assert post(named_publisher,origin,pub_action,{"note":"بديل من العميل"})==404
+            assert post(named_publisher,origin,pub_action,{"attachment_manifest":"[1]"})==404
+            assert publication_records()==[]
+            named_publisher.get_by_role("button",name="تسجيل لقطة نشر داخلية فقط").click()
+            expect(named_publisher.locator("p[role=status]")).to_contain_text("داخليًا فقط")
+            expect(named_publisher.locator("#publication_note")).to_have_text(NOTE)
+            expect(named_publisher.locator("#publication_note b")).to_have_count(0)
+            expect(named_publisher.locator("#publication_attachments")).to_contain_text("فارغة")
+            done=publication_records()
+            assert len(done)==1 and str(done[0]["approval__review__draft_id"])==selected
+            assert (done[0]["publisher_id"],done[0]["snapshot_title"],done[0]["snapshot_note"],done[0]["attachment_manifest"])==(
+                publisher.pk,"اعتماد داخلي متزامن 2",NOTE,[])
+            expect(named_publisher.locator("#publication_record")).to_have_text(str(done[0]["id"]))
+            assert post(named_publisher,origin,pub_action,{})==200 and publication_records()==done
+            assert state()==start_state and approval_records()==start_approvals
+            assert review_events()==start_reviews and technical_proof()==start_tech
+            assert owner_page.goto(owner_origin+pub_detail).status==404 and NOTE not in owner_page.content()
+            cookie=next(c["value"] for c in named_publisher.context.cookies() if c["name"]=="sessionid")
+            set_publisher(False)
+            assert get(named_publisher,pub_index)==404 and get(named_publisher,pub_detail)==404
+            assert post(named_publisher,origin,pub_action,{})==404
+            assert next(c["value"] for c in named_publisher.context.cookies() if c["name"]=="sessionid")==cookie
+            set_publisher(True)
+            fixed_reviewer=signin(browser,origin,reviewer.username,pw)
+            assert fixed_reviewer.goto(origin+review_index+selected+"/").status==200
+            fixed_reviewer.get_by_label("سبب طلب التعديل").fill("بعد التسجيل الداخلي فقط")
+            fixed_reviewer.get_by_role("button",name="طلب تعديل").click()
+            assert named_publisher.reload().status==200
+            expect(named_publisher.locator("p[role=status]")).to_contain_text("تاريخي فقط")
+            expect(named_publisher.get_by_role("button",name="تسجيل لقطة نشر داخلية فقط")).to_have_count(0)
+            assert post(named_publisher,origin,pub_action,{})==400 and publication_records()==done
+            named_author=signin(browser,origin,engineer.username,pw)
+            concurrent_keys=[]
+            for number in range(3):
+                named_author.goto(origin+CREATE)
+                for name,value in fields.items():
+                    if name!="assignment":
+                        named_author.locator(f'[name="{name}"]').fill(
+                            f"تسجيل داخلي متزامن {number}" if name=="title" else value)
+                named_author.get_by_role("button",name="حفظ المسودة الداخلية").click()
+                concurrent_keys.append(urlsplit(named_author.url).path.rstrip("/").split("/")[-1])
+                named_author.get_by_role("button",name="إرسال للمراجعة").click()
+                expect(named_author.locator("p[role=status]")).to_contain_text("أُرسلت للمراجعة")
+            frozen=state()
+            race_publication(db,role,role_pw,publisher.pk,manager.pk,reviewer.pk,concurrent_keys)
+            assert frozen==state() and frozen[1]==persisted[1]
+            assert len(publication_records())==3 and publication_records()[0]==done[0]
+            assert get(named_publisher,pub_index+concurrent_keys[0]+"/")==404
+            assert named_publisher.goto(origin+pub_index+concurrent_keys[1]+"/").status==200
+            expect(named_publisher.locator("p[role=status]")).to_contain_text("تاريخي فقط")
+        with staging(env|{"ERP_STAGING_PROGRESS_REPORTS":"0"}) as (origin,_):
+            off=signin(browser,origin,publisher.username,pw)
+            assert get(off,pub_index)==404 and get(off,pub_detail)==404
+            assert post(off,origin,pub_action,{})==404 and len(publication_records())==3
+        print("Internal publication registration: exact approved non-returned version, independent entitlement, title/note-only immutable snapshot and empty manifest; no owner or real publication")
+        @owner_db
+        def owner_projections():
+            return list(SyntheticOwnerTextProjection.objects.order_by("fixture_project_id").values())
+
+        @owner_db
+        def revoke_owner_a():
+            SyntheticOwnerProjectGrant.objects.filter(pk=grants_a.pk).update(active=False)
+
+        def owner_signin(browser,origin,person,*,ok=True):
+            page=browser.new_context(ignore_https_errors=True).new_page()
+            page.goto(origin+"/reports/login/")
+            page.locator('[name="username"]').fill(person.username)
+            page.locator('[name="password"]').fill(pw)
+            with page.expect_response(lambda r:r.request.method=="POST") as result:
+                page.get_by_role("button",name="دخول").click()
+            assert result.value.status==(302 if ok else 200)
+            if ok:
+                page.wait_for_url(origin+"/reports/")
+                cookie=next(c for c in page.context.cookies() if c["name"]=="sessionid")
+                assert cookie["secure"] and cookie["domain"]==OWNER
+            else:
+                assert not any(c["name"]=="sessionid" for c in page.context.cookies())
+            return page
+
+        @owner_db
+        def commission_owner_b_pipeline():
+            scope_b_review=SyntheticAssignment.objects.create(employee=reviewer,project=p2,item=outside)
+            scope_b_manager=SyntheticAssignment.objects.create(employee=manager,project=p2,item=outside)
+            scope_b_publisher=SyntheticAssignment.objects.create(employee=publisher_b,project=p2,item=outside)
+            SyntheticReviewer.objects.create(assignment=scope_b_review)
+            SyntheticApprovalEntitlement.objects.create(assignment=scope_b_manager)
+            SyntheticPublicationEntitlement.objects.create(assignment=scope_b_publisher)
+
+        commission_owner_b_pipeline()
+        path_a=pub_index+concurrent_keys[2]+"/owner-projection/"
+        alt_path=pub_index+no_inherited_key+"/owner-projection/"
+        safe_a={"safe_title":"تحديث المالك للمشروع ألف","safe_summary":"ملخص إيجابي مختار <b>كنص عادي</b>"}
+        safe_b={"safe_title":"تحديث المالك للمشروع باء","safe_summary":"تقدم المشروع الثاني · تحديث مُختار"}
+        assert owner_projections()==[]
+        with staging(env) as (staff_host,owner_host):
+            no_owner=browser.new_context(ignore_https_errors=True).new_page()
+            assert no_owner.goto(owner_host+"/reports/").status==404
+            staff_off=signin(browser,staff_host,publisher.username,pw)
+            assert get(staff_off,path_a)==404 and post(staff_off,staff_host,path_a,safe_a)==404
+        with staging(env|{"ERP_STAGING_PROGRESS_OWNER_PROJECTION":"1"}) as (staff_host,owner_host):
+            actor_a=signin(browser,staff_host,publisher.username,pw)
+            owner_signin(browser,owner_host,publisher,ok=False)
+            owner_a=owner_signin(browser,owner_host,owner_only)
+            owner2=owner_signin(browser,owner_host,owner_b)
+            expect(owner_a.get_by_text("لا توجد تقارير للعرض.")).to_be_visible()
+            expect(owner2.get_by_text("لا توجد تقارير للعرض.")).to_be_visible()
+            assert get(owner_a,"/reports/"+concurrent_keys[2]+"/")==404
+            assert actor_a.goto(staff_host+path_a).status==200
+            expect(actor_a.get_by_label("عنوان آمن موجّه للمالك")).to_have_value("")
+            expect(actor_a.get_by_label("ملخص آمن موجّه للمالك")).to_have_value("")
+            assert NOTE not in actor_a.content()
+            assert post(actor_a,staff_host,path_a,safe_a|{"safe_summary":NOTE})==400
+            assert post(actor_a,staff_host,path_a,safe_a|{"safe_title":"تسجيل داخلي متزامن 2"})==400
+            assert post(actor_a,staff_host,path_a,safe_a|{"attachment_manifest":"[]","amount":"1"})==404
+            assert owner_projections()==[]
+
+            b_author=signin(browser,staff_host,foreign.username,pw)
+            b_author.goto(staff_host+CREATE)
+            for name,value in fields.items():
+                if name!="assignment":
+                    b_author.locator(f'[name="{name}"]').fill(
+                        "عنوان داخلي للمشروع الثاني" if name=="title" else value)
+            b_author.get_by_role("button",name="حفظ المسودة الداخلية").click()
+            b_key=urlsplit(b_author.url).path.rstrip("/").split("/")[-1]
+            b_author.get_by_role("button",name="إرسال للمراجعة").click()
+            expect(b_author.locator("p[role=status]")).to_contain_text("أُرسلت للمراجعة")
+            with runtime_connection(db,role,role_pw) as fixture_runtime:
+                fixture_runtime.execute("SELECT public.progress_complete_technical_review(%s,%s)",(reviewer.pk,b_key))
+                fixture_runtime.execute("SELECT public.progress_record_internal_approval(%s,%s)",(manager.pk,b_key))
+                fixture_runtime.execute("SELECT public.progress_register_publication(%s,%s)",(publisher_b.pk,b_key))
+                fixture_runtime.execute("SELECT public.progress_record_internal_approval(%s,%s)",(manager.pk,no_inherited_key))
+                fixture_runtime.execute("SELECT public.progress_register_publication(%s,%s)",(publisher.pk,no_inherited_key))
+            path_b=pub_index+b_key+"/owner-projection/"
+            assert post(actor_a,staff_host,path_b,safe_b)==404
+            assert get(actor_a,alt_path)==200 and post(actor_a,staff_host,alt_path,safe_a)==404
+            assert owner_projections()==[]
+            # Exact approval and the prior internal record alone do not cross the display boundary.
+            owner_a.reload()
+            owner2.reload()
+            expect(owner_a.get_by_text("لا توجد تقارير للعرض.")).to_be_visible()
+            expect(owner2.get_by_text("لا توجد تقارير للعرض.")).to_be_visible()
+            assert get(owner_a,"/reports/"+no_inherited_key+"/")==404
+
+            frozen_before=(state(),review_events(),approval_records(),technical_proof(),publication_records())
+            actor_b=signin(browser,staff_host,publisher_b.username,pw)
+            assert post(actor_b,staff_host,path_a,safe_a)==404
+            keys=[]
+            for author,path,selected in ((actor_a,path_a,safe_a),(actor_b,path_b,safe_b)):
+                assert author.goto(staff_host+path).status==200
+                author.get_by_label("عنوان آمن موجّه للمالك").fill(selected["safe_title"])
+                author.get_by_label("ملخص آمن موجّه للمالك").fill(selected["safe_summary"])
+                author.get_by_role("button",name="حفظ النص المختار للعرض الاصطناعي").click()
+                keys.append(author.locator("#projection_id").inner_text())
+                assert post(author,staff_host,path,selected)==200
+                assert post(author,staff_host,path,selected|{"safe_summary":"محتوى بديل"})==400
+            assert keys[0]!=concurrent_keys[2] and keys[1]!=b_key
+            rows=owner_projections()
+            assert {str(r["id"]) for r in rows}==set(keys)
+            assert (state(),review_events(),approval_records(),technical_proof(),publication_records())==frozen_before
+            exact_a="/reports/"+keys[0]+"/"
+            exact_b="/reports/"+keys[1]+"/"
+            anon=browser.new_context(ignore_https_errors=True).new_page()
+            anon_response=anon.goto(owner_host+exact_a)
+            assert urlsplit(anon.url).path=="/reports/login/" and safe_a["safe_title"] not in anon.content()
+            assert "no-store" in anon_response.headers["cache-control"]
+            assert "no-store" in anon_response.request.redirected_from.response().headers["cache-control"]
+            for viewer,own,other_key,shown,hidden in (
+                (owner_a,exact_a,exact_b,safe_a,safe_b),(owner2,exact_b,exact_a,safe_b,safe_a),
+            ):
+                assert viewer.goto(owner_host+"/reports/").status==200
+                expect(viewer.get_by_role("link",name=shown["safe_title"])).to_be_visible()
+                assert hidden["safe_title"] not in viewer.content() and other_key not in viewer.content()
+                viewer.get_by_role("link",name=shown["safe_title"]).click()
+                assert urlsplit(viewer.url).path==own
+                expect(viewer.locator("#summary")).to_have_text(shown["safe_summary"])
+                expect(viewer.locator("#summary b")).to_have_count(0)
+                raw=viewer.content()
+                for forbidden in ("SYN-OLD-EVIDENCE","عنوان داخلي للمشروع الثاني",concurrent_keys[2],b_key,
+                                  "publication_record","اعتماد داخلي","المرفقات","/employees/",hidden["safe_title"]):
+                    assert forbidden not in raw
+                assert NOTE not in raw and "نص اصطناعي ثابت" not in raw
+                assert post(viewer,owner_host,own,{})==405
+                denied_detail=viewer.goto(owner_host+other_key)
+                assert denied_detail.status==404 and "no-store" in denied_detail.headers["cache-control"]
+                assert denied_detail.text()=="هذا المحتوى غير متاح."
+                assert viewer.goto(owner_host+"/employees/progress/").status==404
+            cookie=next(c["value"] for c in owner_a.context.cookies() if c["name"]=="sessionid")
+            revoke_owner_a()
+            for denied in ("/reports/",exact_a):
+                res=owner_a.goto(owner_host+denied)
+                assert res.status==404 and "no-store" in res.headers["cache-control"]
+                assert res.text()=="هذا المحتوى غير متاح."
+            assert next(c["value"] for c in owner_a.context.cookies() if c["name"]=="sessionid")==cookie
+            assert owner2.goto(owner_host+exact_b).status==200
+            assert owner_projections()==rows
+            assert (state(),review_events(),approval_records(),technical_proof(),publication_records())==frozen_before
+        print("Owner projection: two native synthetic identities and projects, positive text allowlist only, no source/internal response fields, unpublished denial, direct isolation and same-session revocation")
+        print(f"Chromium {browser.version}; PostgreSQL 18.7 OID {oid}; actual Django TLS staging, unchanged draft, append-only submit and request changes, default OFF")
         browser.close()
 
 

@@ -42,3 +42,156 @@ route is off; it does not give the normal runtime access or activate any
 route. The safe functional rollback is disabling the staging opt-in, which
 preserves those draft rows. Removing the new schema is refused if recorded
 draft history would be erased. No prior migration or role policy is modified.
+
+## Synthetic submit → request changes extension
+
+The earlier text describes the initial draft-only milestone. The same
+commissioned profile now lets the active author submit that exact immutable
+draft. An independently named reviewer, with a separate active opt-in on a
+live synthetic assignment for that exact project/item, can read it after
+submission and request changes with a short plain-text reason. The two
+actions are append-only; stored draft content is never updated. No
+resubmission, editing, approval, publication or owner access is added.
+The same actor can retry an identical action only while it is still the
+current state and they remain authorized.
+
+Each restricted Staging database runtime needs separately commissioned
+EXECUTE on the two new review functions; the migration does not grant
+runtime access by default. The browser harness provisions that access
+without direct access to draft, event, reviewer or source tables, then
+checks native access, exact scope, self-review, revocation, history, and
+non-effects. Disabling the opt-in is non-destructive; downgrade after
+recorded review history is refused.
+
+The synthetic acceptance uses exactly one named author and one distinct
+same-item reviewer for positive requests. Named assignments are eligibility
+fixtures, not a production allocation policy. Distribution to multiple
+reviewers is outside this test. Do not modify a prior #68 staging role in
+place: this extension requires a newly provisioned isolated fixture role
+with the explicit review function grants, not an upgrade of any live access.
+
+The native browser creates and submits three additional drafts to verify
+serialized concurrent requests. The test independently observes actual
+blocking sessions in PostgreSQL: revocation commits first and denies a
+change request without a row; the action commits first and leaves one
+event, then revocation hides access; two overlapping identical requests by
+the same eligible reviewer return the same event ID and keep one row. A
+conflicting reason is rejected without adding a row.
+
+## Synthetic direct replacement after a change request
+
+The author alone, while still assigned, may explicitly save one new DRAFT
+against the original CHANGES_REQUESTED event; both the draft and its
+one-to-one lineage row are saved atomically. The period, project and
+execution-item snapshot come exactly from the original, not recomputed
+from the current display labels. Only title and note are accepted.
+Existing versions and review reasons are immutable. The replacement is
+invisible to the reviewer until a new explicit submit. No approval,
+publication, financial effects, or owner access is added.
+
+Commission a fresh isolated #71 fixture runtime instead of upgrading a
+previous #70 role in place: explicitly grant only the two new narrow
+EXECUTE calls for replacement read/write, never direct table rights. Replaying matching normalized
+title/text as the same authorized author returns the same UUID;
+conflicting text returns no second draft. Each race verifies both one
+lineage row and exactly one newly persisted draft UUID. The acceptance proves native
+browser persistence, same-item scope, prior/changed states and actual
+blocking two-connection PostgreSQL exact/conflicting races.
+Disable the opt-in to preserve lineage; schema rollback with lineage
+is refused. No live rollout or in-place grants.
+
+## Synthetic technical review evidence for an exact submitted draft
+
+SRS‑071 and SRS‑088 distinguish technical review, internal approval,
+and publication. A named eligible reviewer who did not write the draft
+can record one completion witness for its exact submitted UUID. This is
+not a managerial or financial approval, or a prerequisite or permission
+for approval/publication. Nothing appears automatically on submission.
+If the existing request-for-changes operation commits first, no completion
+may be recorded. If completion commits first, the unchanged
+request-for-changes operation may later return the draft; the prior proof
+is then historical and the current visible status is still «مطلوب تعديل».
+No proof is inherited by a replacement, including after its own explicit
+submission and before a reviewer records separate completion. The new scoped functions require
+explicit EXECUTE on a newly commissioned isolated synthetic runtime only.
+Disable the profile to preserve evidence; schema downgrade with evidence
+is refused. Actual database sequencing and same-actor replay are checked
+after browser-created submissions using ordinary scoped functions and
+observed PostgreSQL blocking, not by concurrent browser calls.
+
+## Synthetic internal approval of the reviewed version (S5-STAFF-PROGRESS-APPROVE-01)
+
+SRS‑071/088 distinguish the separate technical and manager actions and the
+later publication step. This demonstration uses a named active synthetic
+manager grant scoped to exactly the same project/item as the immutable
+submitted draft, with a person distinct from both preparer and technical
+reviewer, including if either person also has an otherwise matching fixture
+approval grant. The exercised slice requires present technical evidence for
+this version. SUBMITTED alone is not evidence; support for cases without
+technical evidence is outside the fixture, not decided as production policy.
+
+No publishing, publication entitlement, or financial action is provided.
+The existing request-for-changes operation is unchanged: a prior return
+prevents approval; a subsequent return takes precedence in the UI, while
+the existing internal approval remains historical only. A replacement
+inherits neither technical proof nor approval; even following its own
+technical review it is not internally approved without a new manager action.
+The integration checks these outcomes and same-actor replay using observed
+overlapping PostgreSQL transactions after real browser submissions.
+The synthetic manager grants no real role. Commission a new isolated
+runtime with two scoped EXECUTE grants, not broader table rights or an
+in-place existing role update. Turn OFF to preserve history; rollback
+is refused when a recorded approval would be lost.
+
+## Synthetic text-only internal publication registration
+
+SRS‑071/088 and the owner workflow's publication contract inform this
+internal-only slice. A separate currently active, named publisher grant
+for the exact project/item is required and is never inherited from
+approval. The positive fixture uses separate accounts to demonstrate that
+separation of permission; the system does not require another person.
+A manager receiving both explicit grants can hold both permissions. Only an exact submitted, internally approved, not currently
+returned version is eligible. The append-only snapshot is constructed
+on the server from the explicitly included title and plain-text note;
+the separately stored attachment manifest is exactly empty and enforced
+by the database. There are no attachment selection, download, owner
+paths, external publish commands, visibility/version-policy decisions,
+or financial operations. Identical authorized retries reuse the record.
+If changes are requested later via the existing action, display any
+record as internal history only and preserve it. The fixture tests both
+observed PostgreSQL orderings plus overlapping exact requests, and
+native browser scope and revocation. No old grant or existing role is
+expanded; commission a fresh synthetic runtime with the two explicit
+functions only. Disable the synthetic profile to retain the history;
+destructive downgrade after registration is refused.
+
+## Synthetic owner-safe first-version text projection
+
+OP-01 and OP-04, and text-only portions of OP-02/OP-06: an already
+internally approved and internally recorded draft remains invisible
+until the authorized synthetic publisher explicitly selects the two
+owner text fields on a blank Staff form. Either field rejects an exact
+match to the internal title or note. Neither is auto-copied. Staff must
+select safe wording; this does not scan for sensitive content, detect
+paraphrases, or establish that a manually redacted summary is safe. The two
+owner-only native Django accounts can read only their own allowed
+project's safe title/summary, with a separate projection UUID. The
+restricted SQL contract sends only positive fields; no outside data,
+financial or workflow fields, attachment links, share or download.
+Matched owner-list/detail denials are generic and non-cacheable. No
+claim is made about arbitrary unmatched 404s elsewhere in the application.
+
+Requires the existing signed isolated PostgreSQL/Staging profile and a
+second opt-in on the exact loopback synthetic owner host. The #68
+owner URLConf was unchanged; the present slice mounts its own narrow
+path in that URLConf only for isolated processing. Ordinary owner routes
+remain empty. Create a fresh restricted fixture role, not an
+operational grant. One first original projection per synthetic project
+only. The fixture covers an unexposed replacement but does not cover
+published alternatives, prior versions after V2, or automatic owner
+withdrawal after return. The synthetic query conservatively excludes an
+unsupported later-return state, not as a general withdrawal policy; no
+post-release return case is claimed verified. Unsupported returned,
+multiple or replacement cases fail closed in this fixture only; that is not a lifecycle policy
+nor full OP-07/SEC acceptance. Turning off the flag preserves records;
+schema removal with recorded projections is refused.

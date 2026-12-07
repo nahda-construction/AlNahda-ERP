@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><title>{{ draft.title }}</title>
+<main>
+<a href="{% url 'progress_reports:publication_inbox' %}">سجل تجربة النشر الداخلي</a>
+<h1>{{ draft.title }}</h1>
+{% if draft.returned %}
+<p role="status">طُلب تعديلها · السجل الداخلي تاريخي فقط.</p>
+{% elif draft.record_id %}
+<p role="status">سُجّلت لقطة اصطناعية داخليًا فقط.</p>
+{% else %}
+<p role="status">معتمدة داخليًا · جاهزة للتسجيل الاصطناعي فقط.</p>
+{% endif %}
+<pre id="publication_note">{{ draft.note }}</pre>
+<p id="publication_attachments">قائمة المرفقات: فارغة.</p>
+<p>لا نشر للمالك ولا مشاركة أو إجراء مالي.</p>
+{% if draft.record_id %}<p>معرّف السجل الداخلي: <span id="publication_record">{{ draft.record_id }}</span></p>{% endif %}
+{% if owner_projection_enabled and not draft.returned and draft.record_id %}
+<p><a href="{% url 'progress_reports:release_owner_projection' draft.id %}">اختيار نص عرض المالك الاصطناعي</a></p>
+{% endif %}
+{% if not draft.returned and not draft.record_id %}
+<form method="post" action="{% url 'progress_reports:register_publication' draft.id %}">
+  {% csrf_token %}<button type="submit">تسجيل لقطة نشر داخلية فقط</button>
+</form>
+{% endif %}
+</main></html>
