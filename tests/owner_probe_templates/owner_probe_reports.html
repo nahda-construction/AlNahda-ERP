@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8">
+<title>تقارير اصطناعية منشورة في العينة</title>
+<main><h1>تقارير اصطناعية منشورة في العينة</h1>
+<ul>{% for report in reports %}
+  <li><a href="{% url 'owner_probe_report' report.report_id %}">{{ report.title }}</a>
+      · {{ report.project_title }} · V{{ report.version }}</li>
+{% endfor %}</ul>
+</main></html>
