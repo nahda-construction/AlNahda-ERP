@@ -343,9 +343,12 @@ class AtomicInvoicePayableTests(TransactionTestCase):
         original_audit = list(original.journal.audit_events.order_by("pk").values())
         approval = purch.SupplierInvoiceApproval.objects.values().get()
         previous = [("purchasing", "0008_structured_invoice_identity")]
-        latest = [("purchasing", "0009_atomic_payable_reversal")]
-        MigrationExecutor(connection).migrate(previous)
-        MigrationExecutor(connection).migrate(latest)
+        executor = MigrationExecutor(connection)
+        full_schema = executor.loader.graph.leaf_nodes()
+        try:
+            executor.migrate(previous)
+        finally:
+            MigrationExecutor(connection).migrate(full_schema)
         purchase_reversal = lambda: prepare_reversal(
             self.case.preparer, original.pk, entry_date=original.entry_date,
             reason="Synthetic correction of atomic invoice", voucher_reference=f"PIP-REV-{uuid4().hex}",
@@ -387,7 +390,7 @@ class AtomicInvoicePayableTests(TransactionTestCase):
         self.assertFalse(purch.ManualInvoicePosting.objects.exists())
         self.assertFalse(StockMovement.objects.exists())
         self.assertEqual((acc.LedgerPosting.objects.count(), acc.PostingReceipt.objects.count()), (2, 2))
-        with self.assertRaisesMessage(DatabaseError, "Protected atomic payable reversal prevents rollback"):
+        with self.assertRaisesMessage(DatabaseError, "Protected atomic payable reversal prevents rollback"), transaction.atomic():
             MigrationExecutor(connection).migrate(previous)
         independent, approval_id = self.independent_in_sample_project()
         independent_receipt = self.case.post(self.linked_manual(independent, approval_id))
@@ -457,14 +460,15 @@ class AtomicInvoicePayableTests(TransactionTestCase):
 
     def test_migration_can_round_trip_before_reservation_and_refuses_after_it(self):
         target = [("purchasing", "0006_invoice_payable_witness")]
-        latest = [("purchasing", "0009_atomic_payable_reversal")]
-        MigrationExecutor(connection).migrate(target)
+        executor = MigrationExecutor(connection)
+        full_schema = executor.loader.graph.leaf_nodes()
         try:
+            executor.migrate(target)
             with connection.cursor() as cursor:
                 cursor.execute("SELECT to_regclass('public.purchasing_atomicinvoicerule')")
                 self.assertIsNone(cursor.fetchone()[0])
         finally:
-            MigrationExecutor(connection).migrate(latest)
+            MigrationExecutor(connection).migrate(full_schema)
         line, fingerprint, _ = self.build()
         with self.assertRaisesMessage(DatabaseError, "reservation prevents rollback"), transaction.atomic():
             MigrationExecutor(connection).migrate(target)
