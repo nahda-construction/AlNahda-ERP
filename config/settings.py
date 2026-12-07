@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "apps.inventory.apps.InventoryConfig",
     "apps.purchasing.apps.PurchasingConfig",
     "apps.progress_reports.apps.ProgressReportsConfig",
+    "apps.claim_evidence",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
