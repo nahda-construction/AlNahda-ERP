@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "apps.progress_reports.apps.ProgressReportsConfig",
     "apps.claim_evidence",
     "apps.expense_evidence",
+    "apps.statement_preview",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
