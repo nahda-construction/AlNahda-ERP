@@ -62,3 +62,18 @@ without direct access to draft, event, reviewer or source tables, then
 checks native access, exact scope, self-review, revocation, history, and
 non-effects. Disabling the opt-in is non-destructive; downgrade after
 recorded review history is refused.
+
+The synthetic acceptance uses exactly one named author and one distinct
+same-item reviewer for positive requests. Named assignments are eligibility
+fixtures, not a production allocation policy. Distribution to multiple
+reviewers is outside this test. Do not modify a prior #68 staging role in
+place: this extension requires a newly provisioned isolated fixture role
+with the explicit review function grants, not an upgrade of any live access.
+
+The native browser creates and submits three additional drafts to verify
+serialized concurrent requests. The test independently observes actual
+blocking sessions in PostgreSQL: revocation commits first and denies a
+change request without a row; the action commits first and leaves one
+event, then revocation hides access; two overlapping identical requests by
+the same eligible reviewer return the same event ID and keep one row. A
+conflicting reason is rejected without adding a row.
