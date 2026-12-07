@@ -3,14 +3,18 @@ from functools import wraps
 import json
 import os
 import re
+from uuid import uuid4
 
+from django import forms
 from django.conf import settings
 from django.contrib.auth import login,logout
 from django.contrib.auth.forms import AuthenticationForm
+from django.db import DatabaseError
 from django.http import Http404,HttpResponse,HttpResponseNotFound
 from django.shortcuts import redirect,render
 from django.template.loader import render_to_string
 from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_GET,require_POST,require_safe,require_http_methods
 
 from apps.printing import client as print_client
@@ -77,7 +81,7 @@ def report(request,projection_id):
         return redirect("synthetic_owner_reports:login")
     data=_read(request,projection_id)
     return render(request,"progress_reports/owner_detail.html",{
-        "report":data,"attachments":_attachments(request,projection_id),
+        "report":data,"attachments":_attachments(request,projection_id),"note_request_key":uuid4(),
     })
 
 
@@ -164,3 +168,36 @@ def report_xlsx(request,projection_id):
         "Content-Disposition":'attachment; filename="progress-report.xlsx"',
         "X-Content-Type-Options":"nosniff",
     })
+
+
+class OwnerNoteForm(forms.Form):
+    request_key = forms.UUIDField()
+    note = forms.CharField(max_length=800)
+
+
+@never_cache
+@_owner_not_found
+@require_POST
+@csrf_protect
+def record_note(request, projection_id):
+    _gate(request)
+    if not request.user.is_authenticated:
+        raise Http404
+    # Return the same generic denial on inaccessible objects regardless of form validity.
+    _read(request, projection_id)
+    form = OwnerNoteForm(request.POST)
+    invalid = HttpResponse("لم تُسجّل الملاحظة. راجع النص وأعد فتح التقرير.", status=400,
+                           content_type="text/plain; charset=utf-8")
+    if (request.FILES or set(request.POST)-{"csrfmiddlewaretoken", "request_key", "note"}
+            or any(len(request.POST.getlist(name)) != 1 for name in ("request_key", "note"))
+            or not form.is_valid()):
+        return invalid
+    try:
+        data = json.loads(_sql("SELECT public.progress_record_owner_note(%s,%s,%s,%s)::text", (
+            request.user.pk, projection_id, form.cleaned_data["request_key"], form.cleaned_data["note"],
+        )))
+    except DatabaseError as exc:
+        if getattr(exc.__cause__, "sqlstate", None) == "22023":
+            return invalid
+        raise
+    return render(request, "progress_reports/owner_note_receipt.html", {"receipt": data})

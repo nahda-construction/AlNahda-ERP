@@ -9,5 +9,11 @@
 <li><a href="{% url 'synthetic_owner_reports:download' report.id attachment.id %}">تنزيل صورة {{ forloop.counter }}</a></li>
 {% endfor %}</ul>
 {% endif %}
+<form method="post" action="{% url 'synthetic_owner_reports:note' report.id %}">
+{% csrf_token %}<input type="hidden" name="request_key" value="{{ note_request_key }}">
+<label for="owner_note">ملاحظة على هذا التقرير</label>
+<textarea id="owner_note" name="note" maxlength="800" required></textarea>
+<button type="submit">إرسال الملاحظة</button>
+</form>
 <form method="post" action="{% url 'synthetic_owner_reports:logout' %}">{% csrf_token %}<button type="submit">خروج</button></form>
 </main></html>
