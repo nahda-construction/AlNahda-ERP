@@ -25,6 +25,9 @@ from psycopg import Error,sql
 
 from tests.invoice_pilot_browser_acceptance import runtime_connection
 from tests.staging_progress_owner_current import verify_current, verify_pointer_permissions
+from tests.staging_progress_owner_lifecycle import (
+    exact_concurrent_replay, queued_exports, verify_lifecycle_denied, verify_lifecycle_visible,
+)
 from tests.staging_progress_owner_note import NOTE as OWNER_NOTE, send as owner_note_post, verify_owner_note, verify_revoked_note
 from tests.staging_progress_owner_pdf import browser_pdf_controls,probe_pdf_printer
 from tests.staging_progress_owner_xlsx import browser_xlsx_controls,revoked_xlsx_denial
@@ -45,7 +48,8 @@ def staging(env):
         socket_listener.bind(("127.0.0.1",0))
         back=socket_listener.getsockname()[1]
     with subprocess.Popen([sys.executable,"-m","gunicorn","--no-control-socket","--bind",
-          f"127.0.0.1:{back}","config.wsgi"],env=os.environ|env) as worker, TemporaryDirectory() as folder:
+          f"127.0.0.1:{back}",("tests.staging_progress_owner_lifecycle_wsgi:application"
+                              if "FLOW_OWNER_LIFECYCLE_BARRIER" in env else "config.wsgi")],env=os.environ|env) as worker, TemporaryDirectory() as folder:
         try:
             until=monotonic()+20
             while True:
@@ -143,6 +147,17 @@ def get(page,path):
     return page.evaluate("async path => (await fetch(path)).status",path)
 
 
+def grant_lifecycle(role):
+    from django.db import connection
+    with connection.cursor() as cursor:
+        for contract in ("progress_owner_v2_choices(integer,uuid)",
+                         "progress_release_owner_v2(integer,uuid,text,text,uuid)",
+                         "progress_owner_withdraw_view(integer,uuid)",
+                         "progress_owner_withdraw_list(integer)",
+                         "progress_owner_withdraw(integer,uuid,text)"):
+            cursor.execute(sql.SQL("GRANT EXECUTE ON FUNCTION public."+contract+" TO {}").format(sql.Identifier(role)))
+
+
 def provision(db,role,password):
     from django.db import connection
     with connection.cursor() as c:
@@ -168,6 +183,8 @@ def provision(db,role,password):
                           "progress_owner_attachment_choices(integer,uuid)","progress_owner_attachment_list(integer,uuid)",
                           "progress_owner_attachment_bytes(integer,uuid,uuid)","progress_record_owner_note(integer,uuid,uuid,text)"):
             c.execute(sql.SQL("GRANT EXECUTE ON FUNCTION public."+signature+" TO {}").format(name))
+    if os.environ.get("FLOW_OWNER_CURRENT_BACKFILL")!="1":
+        grant_lifecycle(role)
     with runtime_connection(db,role,password) as connection:
         assert connection.execute("""
             SELECT has_table_privilege(current_user,'progress_reports_syntheticassignment','SELECT,INSERT,UPDATE,DELETE'),
@@ -1244,6 +1261,7 @@ def run():
             assert get(staff_off,path_a)==404 and post(staff_off,staff_host,path_a,safe_a)==404
         with probe_pdf_printer() as printer, staging(env|{
             "ERP_STAGING_PROGRESS_OWNER_PROJECTION":"1","ERP_PRINT_URL":printer["url"],
+            "GUNICORN_CMD_ARGS":"--workers 4","FLOW_OWNER_LIFECYCLE_BARRIER":str(printer["pause"].parent),
         }) as (staff_host,owner_host):
             actor_a=signin(browser,staff_host,publisher.username,pw)
             owner_signin(browser,owner_host,publisher,ok=False)
@@ -1330,6 +1348,8 @@ def run():
             @owner_db
             def install_current_guard():
                 call_command("migrate","progress_reports","0011",verbosity=0)
+                call_command("migrate","progress_reports","0012",verbosity=0)
+                grant_lifecycle(role)
 
             if os.environ.get("FLOW_OWNER_CURRENT_BACKFILL")=="1":
                 # The two original immutable projections and their selected images already
@@ -1519,10 +1539,140 @@ def run():
             assert prove_private_lineage()==v2_title
             assert (state(),approval_records(),technical_proof(),publication_records())==(
                     frozen_before[0],frozen_before[2],frozen_before[3],frozen_before[4])
+            from apps.progress_reports.models import (
+                SyntheticOwnerReplacementImage,SyntheticOwnerWithdrawal,SyntheticOwnerWithdrawalEntitlement,
+            )
+
+            @owner_db
+            def commission_withdrawal():
+                return SyntheticOwnerWithdrawalEntitlement.objects.create(assignment=manager_scope).pk
+
+            withdraw_grant=commission_withdrawal()
+
+            def grant_withdrawal(active):
+                @owner_db
+                def change_grant():
+                    SyntheticOwnerWithdrawalEntitlement.objects.filter(pk=withdraw_grant).update(active=active)
+                change_grant()
+
+            @owner_db
+            def lifecycle_history():
+                records=list(SyntheticOwnerWithdrawal.objects.values())
+                bindings=list(SyntheticOwnerReplacementImage.objects.values_list("projection_id","image_id"))
+                with connection.cursor() as cursor:
+                    cursor.execute("""SELECT projection_id,series_id,project_id,parent_projection_id
+                       FROM public.progress_owner_series_version ORDER BY projection_id""")
+                    members=cursor.fetchall()
+                    cursor.execute("SELECT current_projection_id FROM public.progress_owner_series WHERE id=%s",(keys[0],))
+                    current=cursor.fetchone()[0]
+                return records,bindings,members,current
+
+            # Build the replacement of the same V1 a native reviewer just returned.
+            author_v2=signin(browser,staff_host,engineer.username,pw)
+            assert author_v2.goto(staff_host+DRAFTS+concurrent_keys[2]+"/").status==200
+            author_v2.get_by_role("link",name="إنشاء نسخة بديلة").click()
+            author_v2.get_by_label("عنوان النسخة البديلة").fill("بديل داخلي من نفس سلسلة ألف")
+            author_v2.get_by_label("نص النسخة البديلة").fill("تفاصيل مراجعة لا تُعرض للمالك")
+            author_v2.get_by_role("button",name="حفظ النسخة البديلة").click()
+            v2_key=urlsplit(author_v2.url).path.rstrip("/").split("/")[-1]
+            v2_form=pub_index+v2_key+"/owner-replacement/"
+            wrong_line=pub_index+no_inherited_key+"/owner-replacement/"
+            assert get(actor_a,v2_form)==404 and get(actor_a,wrong_line)==404
+            verify_lifecycle_visible(owner_a,owner_host,exact_a,images["A-01"],safe_a["safe_title"],PNG_FIXTURES["A-01"][1])
+            author_v2.get_by_role("button",name="إرسال للمراجعة").click()
+            assert returning_reviewer.goto(staff_host+review_index+v2_key+"/").status==200
+            returning_reviewer.get_by_role("button",name="تسجيل اكتمال المراجعة الفنية").click()
+            mdl=signin(browser,staff_host,manager.username,pw)
+            assert mdl.goto(staff_host+approval_index+v2_key+"/").status==200
+            mdl.get_by_role("button",name="اعتماد داخلي لهذه النسخة").click()
+            assert actor_a.goto(staff_host+pub_index+v2_key+"/").status==200
+            actor_a.get_by_role("button",name="تسجيل لقطة نشر داخلية فقط").click()
+            frozen_v2=(state(),review_events(),approval_records(),technical_proof(),publication_records())
+            with runtime_connection(db,private_role,private_pw) as secret_db:
+                actual_v2_image=secret_db.execute("SELECT public.progress_record_private_v2_image(%s,%s)",
+                                                  (publisher.pk,v2_key)).fetchone()[0]
+            assert str(actual_v2_image)!=private_image
+            verify_lifecycle_denied(owner_a,owner_host,"/reports/"+v2_key+"/",actual_v2_image,"بديل داخلي من نفس سلسلة ألف")
+            matched_denial(owner_a,exact_a+"images/"+str(actual_v2_image)+"/")
+            verify_lifecycle_visible(owner_a,owner_host,exact_a,images["A-01"],safe_a["safe_title"],PNG_FIXTURES["A-01"][1])
+            outside_publisher=signin(browser,staff_host,publisher_b.username,pw)
+            v2_copy={"safe_title":"عرض بديل مختار لمشروع ألف","safe_summary":"تقدم بديل آمن للمالك"}
+            assert post(outside_publisher,staff_host,v2_form,v2_copy)==404
+            assert post(actor_a,staff_host,wrong_line,v2_copy)==404
+            assert post(actor_a,staff_host,v2_form,v2_copy|{"images":str(images["B-01"])})==400
+            assert note_records()==saved and owner_projections()==rows and lifecycle_history()[3]==UUID(keys[0])
+            baseline=lifecycle_history()
+            with runtime_connection(db,role,role_pw) as pending_release:
+                provisional=pending_release.execute("SELECT public.progress_release_owner_v2(%s,%s,%s,%s,%s)",
+                    (publisher.pk,v2_key,v2_copy["safe_title"],v2_copy["safe_summary"],actual_v2_image)).fetchone()[0]
+                assert provisional is not None
+                pending_release.rollback()
+            assert lifecycle_history()==baseline and owner_projections()==rows
+            assert owner_a.goto(owner_host+exact_a).status==200
+
+            assert actor_a.goto(staff_host+v2_form).status==200
+            for field,label in (("safe_title","عنوان آمن موجّه للمالك"),("safe_summary","ملخص آمن موجّه للمالك")):
+                actor_a.get_by_label(label).fill(v2_copy[field])
+            actor_a.locator(f'input[name="images"][value="{actual_v2_image}"]').check()
+            assert owner_a.goto(owner_host+exact_a).status==200
+            with queued_exports(owner_a,exact_a,printer):
+                actor_a.get_by_role("button",name="نشر البديل الاصطناعي").click()
+                released_v2=actor_a.locator("#projection_id").inner_text()
+            exact_v2="/reports/"+released_v2+"/"
+            assert lifecycle_history()[3]==UUID(released_v2)
+            exact_concurrent_replay(runtime_connection,db,role,role_pw,
+                "SELECT public.progress_release_owner_v2(%s,%s,%s,%s,%s)",
+                (publisher.pk,v2_key,v2_copy["safe_title"],v2_copy["safe_summary"],actual_v2_image),released_v2)
+            assert post(actor_a,staff_host,v2_form,v2_copy|{"images":str(actual_v2_image),"safe_summary":"تغيير مرفوض"})==400
+            verify_lifecycle_denied(owner_a,owner_host,exact_a,images["A-01"],safe_a["safe_title"])
+            matched_denial(owner_a,exact_v2+"images/"+str(images["A-01"])+"/")
+            verify_revoked_note(owner_a,exact_a,payload)
+            verify_lifecycle_visible(owner_a,owner_host,exact_v2,actual_v2_image,v2_copy["safe_title"],PRIVATE_V2_SHA)
+            verify_lifecycle_denied(owner2,owner_host,exact_v2,actual_v2_image,v2_copy["safe_title"])
+            assert owner2.goto(owner_host+exact_b).status==200
+            withdraw_path=DRAFTS+"owner-release/"+released_v2+"/withdraw/"
+            assert post(actor_a,staff_host,withdraw_path,{"reason":"هذا ليس تفويضًا بالسحب"})==404
+            assert post(mdl,staff_host,DRAFTS+"owner-release/"+keys[0]+"/withdraw/",{"reason":"نسخة تاريخية"})==404
+            assert mdl.goto(staff_host+DRAFTS+"owner-release/").status==200
+            expect(mdl.get_by_role("link",name=v2_copy["safe_title"])).to_be_visible()
+            assert safe_a["safe_title"] not in mdl.content() and safe_b["safe_title"] not in mdl.content()
+            mdl.get_by_role("link",name=v2_copy["safe_title"]).click()
+            expect(mdl).to_have_url(staff_host+withdraw_path)
+            grant_withdrawal(False)
+            assert post(mdl,staff_host,withdraw_path,{"reason":"بعد السحب من حساب المدير"})==404
+            assert lifecycle_history()[3]==UUID(released_v2)
+            grant_withdrawal(True)
+            assert mdl.goto(staff_host+withdraw_path).status==200
+            assert post(mdl,staff_host,withdraw_path,{"reason":" "})==400
+            assert owner_a.goto(owner_host+exact_v2).status==200
+            v2_note={"request_key":owner_a.locator('input[name="request_key"]').input_value(),"note":"ملاحظة بعد سحب V2"}
+            reason="سبب اصطناعي صريح مستقل، لا عودة لنسخة أقدم"
+            mdl.get_by_label("سبب السحب").fill(reason)
+            with queued_exports(owner_a,exact_v2,printer):
+                mdl.get_by_role("button",name="سحب العرض صراحةً").click()
+                withdrawn=mdl.locator("#withdrawal_receipt").inner_text()
+            exact_concurrent_replay(runtime_connection,db,role,role_pw,
+                "SELECT public.progress_owner_withdraw(%s,%s,%s)",(manager.pk,released_v2,reason),withdrawn)
+            assert post(mdl,staff_host,withdraw_path,{"reason":"تغيير سبب محفوظ"})==400
+            assert post(actor_a,staff_host,v2_form,v2_copy|{"images":str(actual_v2_image)})==404
+            verify_lifecycle_denied(owner_a,owner_host,exact_v2,actual_v2_image,v2_copy["safe_title"])
+            verify_revoked_note(owner_a,exact_v2,v2_note)
+            verify_lifecycle_denied(owner_a,owner_host,exact_a,images["A-01"],safe_a["safe_title"])
+            assert owner2.goto(owner_host+exact_b).status==200
+            decisions,bindings,members,current=lifecycle_history()
+            assert current is None and len(decisions)==1 and decisions[0]["reason"]==reason
+            assert (str(decisions[0]["id"]),str(decisions[0]["projection_id"]),str(decisions[0]["series_id"]),decisions[0]["actor_id"])==(
+                withdrawn,released_v2,keys[0],manager.pk)
+            assert bindings==[(UUID(released_v2),actual_v2_image)]
+            assert (UUID(released_v2),UUID(keys[0]),p1.pk,UUID(keys[0])) in members
+            assert len(owner_projections())==3 and all(row in owner_projections() for row in rows)
+            assert {(str(k),str(v)) for k,v in selected_pngs()}==selected_links and note_records()==saved
+            assert (state(),review_events(),approval_records(),technical_proof(),publication_records())==frozen_v2
         with staging(env) as (_,owner_host):
             off=browser.new_context(ignore_https_errors=True).new_page()
             assert off.goto(owner_host+exact_a+"note/").status==404
         assert note_records()==saved
+        print("Same-series owner lifecycle: authentic V1 retained before V2, selected private V2 PNG switches atomically, distinct explicit withdrawal no fallback; in-flight real PDF/XLSX denied at both transitions and PG replays wait")
         print("Current-only guard: returned V1 retains owner access across text/image/PDF/XLSX/note; no-current refused across every route; exact series constraints")
         print("Owner note: native scoped intake/receipt and same-key replay; CSRF, invalid input, foreign/unpublished/revoked denied")
         print("Owner XLSX: two native downloads, RTL and explicit literal = + - @ cells, no formulas/links, exact scope and timely recheck verified")

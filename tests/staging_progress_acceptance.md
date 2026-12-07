@@ -355,9 +355,51 @@ not product withdrawal, and there is no V2 publication/current replacement
 claim. Cross-project pointer assignment must fail at the FK. For the backfill
 test, use a fresh disposable database, migrate progress_reports to 0010
 before running `FLOW_OWNER_CURRENT_BACKFILL=1 python -m tests.staging_progress_browser`;
-the harness creates originals through the prior schema, then applies 0011 and
+the harness creates originals through the prior schema, then applies 0011 (and 0012 when present) and
 checks no profile, document or selected image changed.
 
 Rollback: disable the owner Staging surface without deleting history. Empty
 0011 down/up is safe; once any original exists, the downgrade intentionally
 refuses to re-enable the prior hide-on-return semantics. No live exposure.
+
+### S5 owner replacement and explicit withdrawal — integrated lifecycle
+
+The approved 7 December policy is current-only, not "show all releases".
+Internal edits/return, even after V1 was published, do not change what the
+owner sees. The bounded V2 must derive from the exact changes-request witness
+of the current published V1 and share its project and work item. It must be
+submitted, technically checked, internally approved, independently sealed,
+and not returned. The authorized publisher chooses external-safe text and,
+in this synthetic fixture, optionally the exact existing version-bound
+private PNG. This does not validate user-selected text sensitivity or offer a
+general asset uploader. The transaction records a distinct projection with
+version ancestry and attachment and updates the current pointer together;
+before that commit V1 remains available. V1 and its artifacts stay internal,
+never served through historical links after the switch.
+
+A separately entitled staff manager may withdraw an exact current publication,
+even if the same person also holds another separately assigned function.
+The withdrawal requires a plain-text reason and creates a protected receipt.
+The pointer becomes NULL without a fallback or edit to either version, private
+image or owner notes. Existing V1 cannot be restored by retrying V2. No new
+grants on shared tables/roles, owner routes, public site, upload/secrets, real
+data, visibility windows, or financial effects are introduced. Only this
+synthetic V1→V2 lifecycle is implemented; V3/history reactivation is outside
+this fixture.
+
+Run `python -m tests.staging_progress_browser` with the signed staging fixture
+and native Chromium/PG18, as above. The actual managed sessions prove same
+lineage before and after release, PNG hashes and no cross-project/ineligible
+binding, unchanged historical snapshots, denied replaced and withdrawn
+page/image/PDF/XLSX/note endpoints, empty-current no fallback, independent
+withdrawal and revoked scope. Test-only delivery barriers suspend genuine
+PDF and XLSX bytes after rendering in isolated test services only. Releasing
+them after a published switch or withdrawal must produce a no-store denial.
+Two restricted connections verify observable lock waits on explicit equivalent
+replays. The covered race is replay on a committed operation, not every
+unrelated write ordering. The transaction rollback control performs the real
+replacement write then rolls it back before any observer can see V2.
+
+Rollback: turn off owner Staging to retain immutable data. Migration 0012 can
+be reversed without lifecycle history; once a replacement or withdrawal has
+been recorded it refuses loss of the new history and semantics.

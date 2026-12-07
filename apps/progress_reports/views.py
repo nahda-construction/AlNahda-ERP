@@ -70,7 +70,7 @@ def _sql(query,args):
 @require_GET
 def my_drafts(request):
     rows=json.loads(_sql("SELECT public.progress_review_read(%s,NULL::uuid,FALSE)::text",(_actor(request),)))
-    return render(request,"progress_reports/my_drafts.html",{"drafts":rows})
+    return render(request,"progress_reports/my_drafts.html",{"drafts":rows,"has_owner_lifecycle":getattr(settings,"ERP_STAGING_PROGRESS_OWNER_PROJECTION",False)})
 
 
 @never_cache
@@ -331,3 +331,84 @@ def release_owner_projection(request,draft_id):
                 return render(request,"progress_reports/owner_projection_saved.html",{"projection_id":projection_id})
     return render(request,"progress_reports/owner_projection_form.html",{"form":form,"draft_id":draft_id},
                   status=400 if post else 200)
+
+
+class WithdrawalForm(forms.Form):
+    reason = forms.CharField(label="سبب السحب", max_length=400, widget=forms.Textarea)
+
+
+def _lifecycle_actor(request):
+    if not getattr(settings, "ERP_STAGING_PROGRESS_OWNER_PROJECTION", False):
+        raise Http404
+    return _actor(request)
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+def release_owner_replacement(request, draft_id):
+    actor = _lifecycle_actor(request)
+    images = json.loads(_sql("SELECT public.progress_owner_v2_choices(%s,%s)::text", (actor, draft_id)))
+    is_post = request.method == "POST"
+    form = OwnerProjectionForm(request.POST if is_post else None, image_choices=images)
+    if is_post:
+        if (request.FILES or request.content_type != "application/x-www-form-urlencoded"
+                or set(request.POST)-{"csrfmiddlewaretoken","images"} != {"safe_title","safe_summary"}
+                or any(len(values) != 1 for _,values in request.POST.lists())):
+            raise Http404
+        if form.is_valid():
+            selected = form.cleaned_data["images"]
+            if len(selected) > 1:
+                raise Http404
+            try:
+                projection_id = _sql("SELECT public.progress_release_owner_v2(%s,%s,%s,%s,%s)", (
+                    actor,draft_id,form.cleaned_data["safe_title"],form.cleaned_data["safe_summary"],
+                    selected[0] if selected else None,
+                ))
+            except DatabaseError as exc:
+                if getattr(exc.__cause__,"sqlstate",None) != "22023":
+                    raise
+                form.add_error(None,"لم يُنشر بديل. راجع المدخلات والنسخة السارية.")
+            else:
+                return render(request,"progress_reports/owner_projection_saved.html",{
+                    "projection_id":projection_id,"show_withdrawal":True,
+                })
+    return render(request,"progress_reports/owner_replacement_form.html",{
+        "form":form,"draft_id":draft_id,
+    }, status=400 if is_post else 200)
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET","POST"])
+def withdraw_owner_projection(request, projection_id):
+    actor = _lifecycle_actor(request)
+    _sql("SELECT public.progress_owner_withdraw_view(%s,%s)", (actor,projection_id))
+    is_post = request.method == "POST"
+    form = WithdrawalForm(request.POST if is_post else None)
+    if is_post:
+        if (request.FILES or request.content_type != "application/x-www-form-urlencoded"
+                or set(request.POST)-{"csrfmiddlewaretoken"} != {"reason"}
+                or any(len(values) != 1 for _,values in request.POST.lists())):
+            raise Http404
+        if form.is_valid():
+            try:
+                receipt = _sql("SELECT public.progress_owner_withdraw(%s,%s,%s)",
+                               (actor,projection_id,form.cleaned_data["reason"]))
+            except DatabaseError as exc:
+                if getattr(exc.__cause__,"sqlstate",None) != "22023":
+                    raise
+                form.add_error(None,"لم يُسجّل سحب جديد. السجل المحفوظ لا يتغير.")
+            else:
+                return render(request,"progress_reports/owner_withdrawal.html",{"receipt":receipt})
+    return render(request,"progress_reports/owner_withdrawal.html",{"form":form}, status=400 if is_post else 200)
+
+
+
+@never_cache
+@login_required
+@require_GET
+def owner_withdrawal_inbox(request):
+    actor = _lifecycle_actor(request)
+    entries = json.loads(_sql("SELECT public.progress_owner_withdraw_list(%s)::text", (actor,)))
+    return render(request,"progress_reports/owner_withdrawal_inbox.html",{"entries":entries})
