@@ -24,6 +24,7 @@ from playwright.sync_api import expect,sync_playwright
 from psycopg import Error,sql
 
 from tests.invoice_pilot_browser_acceptance import runtime_connection
+from tests.staging_progress_owner_note import NOTE as OWNER_NOTE, verify_owner_note, verify_revoked_note
 from tests.staging_progress_owner_pdf import browser_pdf_controls,probe_pdf_printer
 from tests.staging_progress_owner_xlsx import browser_xlsx_controls,revoked_xlsx_denial
 from tests.staging_progress_attachment_fixtures import PNG_FIXTURES,PRIVATE_V2_PNG,PRIVATE_V2_SHA
@@ -164,7 +165,7 @@ def provision(db,role,password):
                           "progress_publication_read(integer,uuid)","progress_register_publication(integer,uuid)",
                           "progress_owner_read(integer,uuid)","progress_release_owner_projection_images(integer,uuid,text,text,uuid[])",
                           "progress_owner_attachment_choices(integer,uuid)","progress_owner_attachment_list(integer,uuid)",
-                          "progress_owner_attachment_bytes(integer,uuid,uuid)"):
+                          "progress_owner_attachment_bytes(integer,uuid,uuid)","progress_record_owner_note(integer,uuid,uuid,text)"):
             c.execute(sql.SQL("GRANT EXECUTE ON FUNCTION public."+signature+" TO {}").format(name))
     with runtime_connection(db,role,password) as connection:
         assert connection.execute("""
@@ -1422,6 +1423,25 @@ def run():
             redirect_result=login_result.request.redirected_from.response()
             assert redirect_result.status==302 and "no-store" in redirect_result.headers["cache-control"]
             assert "content-disposition" not in redirect_result.headers
+            from apps.progress_reports.models import SyntheticOwnerNoteReceipt
+
+            @owner_db
+            def note_records():
+                return list(SyntheticOwnerNoteReceipt.objects.values_list("id","owner_id","projection_id",
+                                                                         "request_key","note","received_at"))
+
+            assert note_records()==[]
+            receipt, payload=verify_owner_note(owner_a,owner2,anon,owner_host,exact_a,exact_b,
+                                               "/reports/"+no_inherited_key+"/")
+            saved=note_records()
+            assert len(saved)==1 and tuple(str(v) for v in saved[0][:5])==(
+                receipt,str(owner_only.pk),exact_a.strip("/").split("/")[-1],payload["request_key"],OWNER_NOTE)
+            assert saved[0][-1] is not None
+            with runtime_connection(db,role,role_pw) as target:
+                assert target.execute("""
+                     SELECT has_table_privilege(current_user,'progress_reports_syntheticownernotereceipt',
+                                                'SELECT,INSERT,UPDATE,DELETE')
+                """).fetchone()==(False,)
             browser_xlsx_controls(browser,owner_a,owner2,owner_host,exact_a,exact_b,safe_a,safe_b,
                                   "/reports/"+no_inherited_key+"/",owner_signin,owner_only,
                                   ("SYN-OLD-EVIDENCE","عنوان داخلي للمشروع الثاني","نص اصطناعي ثابت",
@@ -1439,11 +1459,18 @@ def run():
             assert next(c["value"] for c in owner_a.context.cookies() if c["name"]=="sessionid")==cookie
             matched_denial(owner_a,download_path(exact_a,"A-01"))
             revoked_xlsx_denial(owner_a,owner_host,exact_a)
+            verify_revoked_note(owner_a,exact_a,payload)
+            assert note_records()==saved
             assert owner2.goto(owner_host+exact_b).status==200
             assert {(str(k),str(v)) for k,v in selected_pngs()}==selected_links
             assert owner_projections()==rows
             assert (state(),review_events(),approval_records(),technical_proof(),publication_records())==frozen_before
             assert prove_private_lineage()==v2_title
+        with staging(env) as (_,owner_host):
+            off=browser.new_context(ignore_https_errors=True).new_page()
+            assert off.goto(owner_host+exact_a+"note/").status==404
+        assert note_records()==saved
+        print("Owner note: native scoped intake/receipt and same-key replay; CSRF, invalid input, foreign/unpublished/revoked denied")
         print("Owner XLSX: two native downloads, RTL and explicit literal = + - @ cells, no formulas/links, exact scope and timely recheck verified")
         print("Owner PDF: real private Arabic report, positive text only, no images or source metadata; overload/timeout and in-flight revocation verified")
         print("Private OP-06 witness: genuine approved unreleased replacement and existing fourth private PNG; real existing V1 projection and download remain positive in an independent lineage")

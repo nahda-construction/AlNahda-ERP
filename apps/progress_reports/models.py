@@ -145,3 +145,20 @@ class SyntheticPrivateV2Image(models.Model):
     recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
     payload = models.BinaryField(max_length=4096)
     recorded_at = models.DateTimeField(default=timezone.now)
+
+
+class SyntheticOwnerNoteReceipt(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    projection = models.ForeignKey(SyntheticOwnerTextProjection, on_delete=models.PROTECT)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    request_key = models.UUIDField(editable=False)
+    note = models.CharField(max_length=800)
+    received_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("projection", "owner", "request_key"),
+                                    name="progress_syn_owner_note_replay"),
+            models.CheckConstraint(condition=~Q(note__regex=r"^\s*$"),
+                                   name="progress_syn_owner_note_text"),
+        ]

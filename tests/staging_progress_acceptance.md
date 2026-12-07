@@ -289,3 +289,36 @@ that the completed workbook is discarded if authorization fails on the
 second read, and that a writer error yields a generic no-store failure.
 No full production owner policy, version-history decision, financial
 export, deployment or SEC acceptance is asserted.
+
+### S5-OWNER-COMMENT-RECEIPT — synthetic owner note intake only
+
+SRS‑058/089, workflows §5.3 and the audit annex support owner feedback
+on an exact published report without changing the report, amounts, or ledger.
+This fixture records only the owner's bounded plain text and returns an
+independent UUID, immutable published-projection UUID, and receipt time in the
+POST response (no status/assignee, history, acknowledgement of the original
+report, financial objection, response, notification, or staff screen). It
+does not select a policy for historical versions or invite external accounts.
+
+Use the existing isolated PostgreSQL 18 runtime, explicit owner feature flag
+and HTTPS loopback. Re-provision the synthetic runtime role with only the new
+`EXECUTE` in the harness, not table access, and run
+`python -m tests.staging_progress_browser`. An issued form UUID is scoped to
+the actor and projection; an identical normalized payload with that UUID
+returns the stored receipt, while changing the payload under the same UUID
+fails. A new form key intentionally means a new submission, even for identical
+text. The SQL transaction locks the existing authorization/draft and grant and
+rechecks the published projection. No direct protected table grants or writes
+to the report, review history, stock, or ledger.
+
+With two real browser-backed synthetic identities, verify legitimate form
+submission, scoped receipt/time, exact replay without duplicate, and denied
+cross-project/unreleased/anonymous/already-revoked submission, missing CSRF,
+invalid length/text, and changed replay data. The original report detail stays
+GET/HEAD-only. The fixture's revocation outcome is a new request with the same
+session after revocation, not a browser concurrency test.
+
+Rollback: switch the current owner Staging feature off to hide the surface and
+retain history. On disposable PostgreSQL, apply 0010, unapply to 0009 only
+when empty, and reapply. Once a receipt exists the downgrade refuses to drop
+the table; do not delete records to force a rollback.

@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><title>إيصال الملاحظة</title>
+<main><h1>استُلمت الملاحظة</h1>
+<p>هذا إيصال تسجيل فقط، ولا يغيّر التقرير المنشور.</p>
+<dl>
+<dt>رقم الإيصال</dt><dd id="receipt-id"><bdi>{{ receipt.id }}</bdi></dd>
+<dt>معرّف النسخة المعروضة</dt><dd><bdi>{{ receipt.projection_id }}</bdi></dd>
+<dt>وقت الاستلام</dt><dd><time datetime="{{ receipt.received_at }}"><bdi>{{ receipt.received_at }}</bdi></time></dd>
+</dl>
+<a href="{% url 'synthetic_owner_reports:detail' receipt.projection_id %}">العودة إلى التقرير</a>
+</main></html>
