@@ -77,3 +77,23 @@ change request without a row; the action commits first and leaves one
 event, then revocation hides access; two overlapping identical requests by
 the same eligible reviewer return the same event ID and keep one row. A
 conflicting reason is rejected without adding a row.
+
+## Synthetic direct replacement after a change request
+
+The author alone, while still assigned, may explicitly save one new DRAFT
+against the original CHANGES_REQUESTED event; both the draft and its
+one-to-one lineage row are saved atomically. The period, project and
+execution-item snapshot come exactly from the original, not recomputed
+from the current display labels. Only title and note are accepted.
+Existing versions and review reasons are immutable. The replacement is
+invisible to the reviewer until a new explicit submit. No approval,
+publication, financial effects, or owner access is added.
+
+An isolated fixture must explicitly grant the new narrow read/write
+functions, never direct table rights. Replaying matching normalized
+title/text as the same authorized author returns the same UUID;
+conflicting text returns no second draft. The acceptance proves native
+browser persistence, same-item scope, prior/changed states and actual
+blocking two-connection PostgreSQL exact/conflicting races.
+Disable the opt-in to preserve lineage; schema rollback with lineage
+is refused. No live rollout or in-place grants.
