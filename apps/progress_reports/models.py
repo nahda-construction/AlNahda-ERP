@@ -56,3 +56,9 @@ class SyntheticReviewEvent(models.Model):
 class SyntheticDraftReplacement(models.Model):
     requested_change = models.OneToOneField(SyntheticReviewEvent,on_delete=models.PROTECT)
     replacement = models.OneToOneField(SyntheticDraft,on_delete=models.PROTECT)
+
+
+class SyntheticTechnicalReview(models.Model):
+    draft = models.OneToOneField(SyntheticDraft,on_delete=models.PROTECT)
+    reviewer = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    completed_at = models.DateTimeField(default=timezone.now)

@@ -9,6 +9,15 @@
   <dt>الفترة</dt><dd>{{ draft.first }} إلى {{ draft.last }}</dd>
 </dl>
 <pre id="note">{{ draft.note }}</pre>
+{% if draft.technical_review_recorded %}
+{% if draft.status == 'CHANGES_REQUESTED' %}
+<p id="technical_review_history">دليل تاريخي: سُجّل اكتمال مراجعة فنية قبل طلب التعديل · لا يمثل حالة مراجعة حالية.</p>
+{% else %}
+<p id="technical_review_recorded">سُجّل اكتمال المراجعة الفنية لهذه النسخة المرسلة فقط.</p>
+{% endif %}
+<p><time datetime="{{ draft.technical_review_recorded_at }}">{{ draft.technical_review_recorded_at }}</time></p>
+<p>ليس اعتمادًا إداريًا أو ماليًا، ولا إذنًا بالنشر.</p>
+{% endif %}
 {% if draft.reason %}<p id="reason">{{ draft.reason }}</p>{% endif %}
 {% if not reviewer and draft.status == 'CHANGES_REQUESTED' %}
 {% if replacement %}<a href="{% url 'progress_reports:detail' replacement %}">فتح النسخة البديلة</a>
@@ -19,6 +28,11 @@
   {% csrf_token %}<button type="submit">إرسال للمراجعة</button>
 </form>
 {% elif reviewer and draft.status == 'SUBMITTED' %}
+{% if not draft.technical_review_recorded %}
+<form method="post" action="{% url 'progress_reports:complete_technical' draft.id %}">
+  {% csrf_token %}<button type="submit">تسجيل اكتمال المراجعة الفنية</button>
+</form>
+{% endif %}
 <form method="post" action="{% url 'progress_reports:request_changes' draft.id %}">
   {% csrf_token %}<label for="reason_input">سبب طلب التعديل</label>
   <input id="reason_input" name="reason" required maxlength="240">

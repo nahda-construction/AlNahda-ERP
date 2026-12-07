@@ -8,7 +8,7 @@ from django.db import DatabaseError, connection
 from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET, require_http_methods
+from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
 from apps.access_control.policies import is_internal_employee
 
@@ -77,7 +77,7 @@ def my_drafts(request):
 @require_GET
 def detail(request,draft_id):
     actor=_actor(request)
-    row=json.loads(_sql("SELECT public.progress_review_read(%s,%s,FALSE)::text",(actor,draft_id)))
+    row=json.loads(_sql("SELECT public.progress_technical_review_read(%s,%s,FALSE)::text",(actor,draft_id)))
     replacement=None
     if row["status"]=="CHANGES_REQUESTED":
         replacement=_sql("SELECT public.progress_replacement_for(%s,%s)",(actor,draft_id))
@@ -123,7 +123,8 @@ def review_inbox(request):
 @login_required
 @require_GET
 def review_detail(request,draft_id):
-    return render(request,"progress_reports/detail.html",{"draft":_review_read(request,draft_id),"reviewer":True})
+    row=json.loads(_sql("SELECT public.progress_technical_review_read(%s,%s,TRUE)::text",(_actor(request),draft_id)))
+    return render(request,"progress_reports/detail.html",{"draft":row,"reviewer":True})
 
 
 @never_cache
@@ -183,3 +184,23 @@ def replacement(request,draft_id):
     original=json.loads(_sql("SELECT public.progress_review_read(%s,%s,FALSE)::text",(actor,draft_id)))
     return render(request,"progress_reports/replacement.html",{"form":form,"original":original},
                   status=400 if request.method=="POST" else 200)
+
+
+
+@never_cache
+@login_required
+@require_POST
+def complete_technical_review(request,draft_id):
+    actor=_actor(request)
+    if (request.FILES or request.content_type!="application/x-www-form-urlencoded"
+        or set(request.POST)-{"csrfmiddlewaretoken"}
+        or any(len(values)!=1 for _,values in request.POST.lists())):
+        raise Http404
+    try:
+        _sql("SELECT public.progress_complete_technical_review(%s,%s)",(actor,draft_id))
+    except DatabaseError as exc:
+        if getattr(exc.__cause__,"sqlstate",None)=="22023":
+            return HttpResponseBadRequest("لا يمكن تسجيل اكتمال المراجعة في الحالة الحالية.",
+                                          content_type="text/plain; charset=utf-8")
+        raise
+    return redirect("progress_reports:review_detail",draft_id=draft_id)
