@@ -4,4 +4,5 @@
 <ul>{% for report in reports %}
 <li><a href="{% url 'synthetic_owner_reports:detail' report.id %}">{{ report.title }}</a></li>
 {% empty %}<li>لا توجد تقارير للعرض.</li>{% endfor %}</ul>
+<form method="post" action="{% url 'synthetic_owner_reports:logout' %}">{% csrf_token %}<button type="submit">خروج</button></form>
 </main></html>

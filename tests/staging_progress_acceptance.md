@@ -195,3 +195,26 @@ post-release return case is claimed verified. Unsupported returned,
 multiple or replacement cases fail closed in this fixture only; that is not a lifecycle policy
 nor full OP-07/SEC acceptance. Turning off the flag preserves records;
 schema removal with recorded projections is refused.
+
+## Private synthetic PNG attachments
+
+Only explicit selections made when creating an owner projection are
+bound by this migration. The sidecar and positive text commit or roll
+back together; a saved projection cannot gain or replace images later.
+The prior internal record and its empty manifest are unchanged. The
+fixture database accepts only three immutable checksum-pinned PNGs.
+A newly scoped isolated runtime receives the selection wrapper, not direct
+EXECUTE for the older text writer or table privileges. Nothing is served
+from STATIC, MEDIA or an external address; there is
+no file upload, general storage, or change to historical visibility.
+
+In the opt-in local Staging browser, the owner downloads selected A-01
+and B-01 from each corresponding projection and the downloaded bytes
+match their fixed SHA-256. OP-03 covers an unselected A-02 known to the
+test; OP-05 covers reciprocal cross-project requests and substitution
+of a foreign image UUID on one's own projection. Anonymous or newly
+logged-out and revoked same-session requests never receive a filename
+or bytes. Denials on matched image routes are generic and non-cacheable.
+OP-06 for published/unpublished V2 attachments and OP-07 remain outside
+this fixture. Disabling preserves rows; rollback with bound images
+refuses to remove the history. No owner/financial live effects.

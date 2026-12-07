@@ -2,4 +2,10 @@
 <html lang="ar" dir="rtl"><meta charset="utf-8"><title>{{ report.title }}</title>
 <main><a href="{% url 'synthetic_owner_reports:reports' %}">التقارير</a>
 <h1>{{ report.title }}</h1><p id="summary">{{ report.summary }}</p>
+{% if attachments %}
+<ul id="report_attachments">{% for attachment in attachments %}
+<li><a href="{% url 'synthetic_owner_reports:download' report.id attachment.id %}">تنزيل صورة {{ forloop.counter }}</a></li>
+{% endfor %}</ul>
+{% endif %}
+<form method="post" action="{% url 'synthetic_owner_reports:logout' %}">{% csrf_token %}<button type="submit">خروج</button></form>
 </main></html>

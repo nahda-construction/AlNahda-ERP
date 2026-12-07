@@ -7,5 +7,7 @@ app_name = "synthetic_owner_reports"
 urlpatterns = [
     path("",owner_views.reports,name="reports"),
     path("login/",owner_views.owner_login,name="login"),
+    path("logout/",owner_views.owner_logout,name="logout"),
+    path("<uuid:projection_id>/images/<uuid:image_id>/",owner_views.download,name="download"),
     path("<uuid:projection_id>/",owner_views.report,name="detail"),
 ]

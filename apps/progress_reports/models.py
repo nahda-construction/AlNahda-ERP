@@ -117,3 +117,23 @@ class SyntheticOwnerTextProjection(models.Model):
             condition=~Q(safe_title__regex=r"^\s*$") & ~Q(safe_summary__regex=r"^\s*$"),
             name="progress_syn_owner_text_shape",
         )]
+
+
+class SyntheticFixtureImage(models.Model):
+    id = models.UUIDField(primary_key=True,default=uuid4,editable=False)
+    project = models.ForeignKey("projects.Project",on_delete=models.PROTECT)
+    fixture_code = models.CharField(max_length=4)
+    payload = models.BinaryField(max_length=4096)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("project","fixture_code"),name="progress_syn_fixture_img_unique"),
+                       models.CheckConstraint(condition=Q(fixture_code__in=("A-01","A-02","B-01")),
+                                              name="progress_syn_fixture_img_code")]
+
+
+class SyntheticOwnerAttachment(models.Model):
+    projection = models.ForeignKey(SyntheticOwnerTextProjection,on_delete=models.PROTECT)
+    image = models.ForeignKey(SyntheticFixtureImage,on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("projection","image"),name="progress_syn_owner_attachment_unique")]

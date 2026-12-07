@@ -3,12 +3,12 @@ from functools import wraps
 import json
 
 from django.conf import settings
-from django.contrib.auth import login
+from django.contrib.auth import login,logout
 from django.contrib.auth.forms import AuthenticationForm
-from django.http import Http404,HttpResponseNotFound
+from django.http import Http404,HttpResponse,HttpResponseNotFound
 from django.shortcuts import redirect,render
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_safe,require_http_methods
+from django.views.decorators.http import require_GET,require_POST,require_safe,require_http_methods
 
 from .views import _sql
 
@@ -69,4 +69,37 @@ def report(request,projection_id):
     _gate(request)
     if not request.user.is_authenticated:
         return redirect("synthetic_owner_reports:login")
-    return render(request,"progress_reports/owner_detail.html",{"report":_read(request,projection_id)})
+    data=_read(request,projection_id)
+    return render(request,"progress_reports/owner_detail.html",{
+        "report":data,"attachments":_attachments(request,projection_id),
+    })
+
+
+def _attachments(request,projection_id):
+    return json.loads(_sql("SELECT public.progress_owner_attachment_list(%s,%s)::text",(request.user.pk,projection_id)))
+
+
+@never_cache
+@_owner_not_found
+@require_GET
+def download(request,projection_id,image_id):
+    _gate(request)
+    if not request.user.is_authenticated:
+        return redirect("synthetic_owner_reports:login")
+    payload=_sql("SELECT public.progress_owner_attachment_bytes(%s,%s,%s)",(request.user.pk,projection_id,image_id))
+    response=HttpResponse(payload,content_type="image/png")
+    response["Content-Disposition"]='attachment; filename="synthetic-progress.png"'
+    response["X-Content-Type-Options"]="nosniff"
+    return response
+
+
+@never_cache
+@_owner_not_found
+@require_POST
+def owner_logout(request):
+    _gate(request)
+    if request.POST or request.FILES:
+        if set(request.POST)!={"csrfmiddlewaretoken"} or request.FILES:
+            raise Http404
+    logout(request)
+    return redirect("synthetic_owner_reports:login")
