@@ -148,7 +148,9 @@ is refused when a recorded approval would be lost.
 SRS‑071/088 and the owner workflow's publication contract inform this
 internal-only slice. A separate currently active, named publisher grant
 for the exact project/item is required and is never inherited from
-approval. Only an exact submitted, internally approved, not currently
+approval. The positive fixture uses separate accounts to demonstrate that
+separation of permission; the system does not require another person.
+A manager receiving both explicit grants can hold both permissions. Only an exact submitted, internally approved, not currently
 returned version is eligible. The append-only snapshot is constructed
 on the server from the explicitly included title and plain-text note;
 the separately stored attachment manifest is exactly empty and enforced
