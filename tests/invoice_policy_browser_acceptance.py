@@ -111,7 +111,7 @@ def run():
     from apps.accounting import models as acc
     from apps.accounting import services as accounting
     from apps.inventory.models import StockMovement
-    from apps.projects.models import Project
+    from apps.projects.models import Project, WorkNode
     from apps.purchasing import models as purch
     from tests.test_s2_purch_atomic_payable import AtomicInvoicePayableTests
 
@@ -146,11 +146,11 @@ def run():
     fixture.operator.user_permissions.add(case.permission("acc_view"),case.permission("acc_prepare"))
     fixture.manager.user_permissions.add(case.permission("acc_view"),case.permission("acc_review"),case.permission("acc_post"))
 
-    def evidence(kind, supplemental=False, accepted_quantity=80):
+    def evidence(kind, supplemental=False, accepted_quantity=80, work_node=None):
         base = fixture.purchase(route="DIRECT", kind=kind, supplier=case.vendor)
         item = purch.PurchaseLine.objects.create(
             purchase=base.purchase, number=2, item_code=base.item_code, kind=kind,
-            work_node=case.node, quantity=80, unit="EA", unit_price="12.5000",
+            work_node=work_node or case.node, quantity=80, unit="EA", unit_price="12.5000",
         )
         proof = fixture.receipt(item, accepted_quantity)
         if supplemental:
@@ -159,7 +159,11 @@ def run():
 
     accepted = [evidence("SERVICE", accepted_quantity=70 if scenario=="held" else 80), evidence("SERVICE")]
     foreign_buy = fixture.purchase(route="DIRECT", kind="SERVICE", supplier=case.vendor, project=case.other_project)
-    already = [evidence("GOODS"), evidence("SERVICE", supplemental=True)]
+    activity_parent = WorkNode.objects.create(project=case.project, parent=case.node.parent,
+        parent_type="SCOPE", node_type="ITEM", code="SYN-ACT-PARENT", name="Synthetic separate parent")
+    activity = WorkNode.objects.create(project=case.project, parent=activity_parent,
+        parent_type="ITEM", node_type="ACTIVITY_1", code="SYN-ACT-LEAF", name="Unsupported activity leaf")
+    already = [evidence("GOODS"), evidence("SERVICE", supplemental=True), evidence("SERVICE", work_node=activity)]
     excluded = [*already, fixture.receipt(foreign_buy,80)]
     password = token_hex(16)
     for actor in (fixture.operator, fixture.manager, fixture.other):

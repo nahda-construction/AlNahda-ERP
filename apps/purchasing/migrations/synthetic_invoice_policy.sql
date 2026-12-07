@@ -41,7 +41,7 @@ RETURNS SETOF uuid LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
         ON enrollment.company_id=policy.company_id AND enrollment.party_id=buy.supplier_id AND enrollment.active
     JOIN public.projects_worknode node ON node.id=line.work_node_id AND node.project_id=policy.project_id
     WHERE policy.id=policy_key AND policy.project_id=target_project AND buy.route='DIRECT' AND buy.currency='EGP'
-      AND line.kind='SERVICE' AND node.status='ACTIVE' AND node.node_type<>'SCOPE'
+      AND line.kind='SERVICE' AND node.status='ACTIVE' AND node.node_type='ITEM'
       AND NOT EXISTS (SELECT FROM public.projects_worknode child WHERE child.parent_id=node.id)
       AND receipt_line.accepted>0 AND receipt_line.unit=line.unit AND receipt_line.service_effect_id IS NULL
       AND 1=(SELECT count(*) FROM public.purchasing_receiptline other WHERE other.purchase_line_id=line.id AND other.accepted>0);

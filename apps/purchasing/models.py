@@ -338,9 +338,9 @@ class SyntheticWorkflowPostIntent(models.Model):
     """Private SQL intent. Included in Django state for correct isolated DB flush."""
 
     invoice = models.OneToOneField(SyntheticInvoiceWorkflowDraft, primary_key=True, on_delete=models.PROTECT)
-    company = models.ForeignKey("projects.Party", on_delete=models.PROTECT)
+    company = models.ForeignKey("projects.Party", on_delete=models.PROTECT, db_index=False)
     journal_id = models.UUIDField(unique=True)
-    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, db_index=False)
     request_key = models.UUIDField()
     fingerprint = models.CharField(max_length=64)
     transaction_id = models.BigIntegerField()
@@ -357,7 +357,7 @@ class SyntheticWorkflowFirstPayable(models.Model):
 
     pk = models.CompositePrimaryKey("company_id", "invoice_id")
     invoice = models.OneToOneField(SyntheticInvoiceWorkflowDraft, on_delete=models.PROTECT)
-    company = models.ForeignKey("projects.Party", on_delete=models.PROTECT)
+    company = models.ForeignKey("projects.Party", on_delete=models.PROTECT, db_index=False)
     approval = models.OneToOneField(SupplierInvoiceApproval, on_delete=models.PROTECT)
     journal = models.OneToOneField("accounting.JournalDraft", on_delete=models.PROTECT)
     posting = models.OneToOneField("accounting.LedgerPosting", on_delete=models.PROTECT)
