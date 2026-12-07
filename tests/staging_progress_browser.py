@@ -25,6 +25,7 @@ from psycopg import Error,sql
 
 from tests.invoice_pilot_browser_acceptance import runtime_connection
 from tests.staging_progress_owner_pdf import browser_pdf_controls,probe_pdf_printer
+from tests.staging_progress_owner_xlsx import browser_xlsx_controls,revoked_xlsx_denial
 from tests.staging_progress_attachment_fixtures import PNG_FIXTURES,PRIVATE_V2_PNG,PRIVATE_V2_SHA
 
 STAFF="staff-progress.localhost"
@@ -1231,8 +1232,8 @@ def run():
         images=commission_fixture_pngs()
         path_a=pub_index+concurrent_keys[2]+"/owner-projection/"
         alt_path=pub_index+no_inherited_key+"/owner-projection/"
-        safe_a={"safe_title":"تحديث المالك للمشروع ألف","safe_summary":"ملخص إيجابي مختار <b>كنص عادي</b>"}
-        safe_b={"safe_title":"تحديث المالك للمشروع باء","safe_summary":"تقدم المشروع الثاني · تحديث مُختار"}
+        safe_a={"safe_title":"=تحديث المالك للمشروع ألف","safe_summary":"+ملخص إيجابي مختار <b>كنص عادي</b>"}
+        safe_b={"safe_title":"-تحديث المالك للمشروع باء","safe_summary":"@تقدم المشروع الثاني · تحديث مُختار"}
         assert owner_projections()==[] and selected_pngs()==set()
         with staging(env) as (staff_host,owner_host):
             no_owner=browser.new_context(ignore_https_errors=True).new_page()
@@ -1421,6 +1422,10 @@ def run():
             redirect_result=login_result.request.redirected_from.response()
             assert redirect_result.status==302 and "no-store" in redirect_result.headers["cache-control"]
             assert "content-disposition" not in redirect_result.headers
+            browser_xlsx_controls(browser,owner_a,owner2,owner_host,exact_a,exact_b,safe_a,safe_b,
+                                  "/reports/"+no_inherited_key+"/",owner_signin,owner_only,
+                                  ("SYN-OLD-EVIDENCE","عنوان داخلي للمشروع الثاني","نص اصطناعي ثابت",
+                                   concurrent_keys[2],b_key,keys[0],keys[1],"المرفقات","الحساب"))
             browser_pdf_controls(printer,browser,owner_a,owner2,owner_host,exact_a,exact_b,
                                  "/reports/"+no_inherited_key+"/",revoke_owner_a,owner_signin,owner_only,
                                  ("SYN-OLD-EVIDENCE","عنوان داخلي للمشروع الثاني","نص اصطناعي ثابت",
@@ -1433,11 +1438,13 @@ def run():
                 assert res.text()=="هذا المحتوى غير متاح."
             assert next(c["value"] for c in owner_a.context.cookies() if c["name"]=="sessionid")==cookie
             matched_denial(owner_a,download_path(exact_a,"A-01"))
+            revoked_xlsx_denial(owner_a,owner_host,exact_a)
             assert owner2.goto(owner_host+exact_b).status==200
             assert {(str(k),str(v)) for k,v in selected_pngs()}==selected_links
             assert owner_projections()==rows
             assert (state(),review_events(),approval_records(),technical_proof(),publication_records())==frozen_before
             assert prove_private_lineage()==v2_title
+        print("Owner XLSX: two native downloads, RTL and explicit literal = + - @ cells, no formulas/links, exact scope and timely recheck verified")
         print("Owner PDF: real private Arabic report, positive text only, no images or source metadata; overload/timeout and in-flight revocation verified")
         print("Private OP-06 witness: genuine approved unreleased replacement and existing fourth private PNG; real existing V1 projection and download remain positive in an independent lineage")
         print("Owner attachment: two actual Chromium downloads match the fixed bytes; unselected/cross-project/logged-out/revoked blocked; transactional rollback and no late attachment")
