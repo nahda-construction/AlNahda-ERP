@@ -156,7 +156,8 @@ def provision(db,role,password):
                           "progress_technical_review_read(integer,uuid,boolean)",
                           "progress_complete_technical_review(integer,uuid)",
                           "progress_internal_approval_read(integer,uuid,boolean)",
-                          "progress_record_internal_approval(integer,uuid)"):
+                          "progress_record_internal_approval(integer,uuid)",
+                          "progress_publication_read(integer,uuid)","progress_register_publication(integer,uuid)"):
             c.execute(sql.SQL("GRANT EXECUTE ON FUNCTION public."+signature+" TO {}").format(name))
     with runtime_connection(db,role,password) as connection:
         assert connection.execute("""
@@ -173,8 +174,11 @@ def provision(db,role,password):
                    has_table_privilege(current_user,'progress_reports_synthetictechnicalreview','SELECT,INSERT,UPDATE,DELETE'),
                    has_table_privilege(current_user,'progress_reports_syntheticapprovalentitlement','SELECT,INSERT,UPDATE,DELETE'),
                    has_table_privilege(current_user,'progress_reports_syntheticinternalapproval','SELECT,INSERT,UPDATE,DELETE'),
-                   has_function_privilege(current_user,'public.progress_can_approve(integer,bigint,integer)','EXECUTE')
-        """).fetchone()==(False,)*14
+                   has_function_privilege(current_user,'public.progress_can_approve(integer,bigint,integer)','EXECUTE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticpublicationentitlement','SELECT,INSERT,UPDATE,DELETE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticpublicationrecord','SELECT,INSERT,UPDATE,DELETE'),
+                   has_function_privilege(current_user,'public.progress_can_register_publication(integer,bigint)','EXECUTE')
+        """).fetchone()==(False,)*17
 
 
 def race_progress_review(db,role,password,active_grant,actor,draft_ids):
@@ -418,6 +422,60 @@ def race_internal_approval(db,role,password,manager,reviewer,originals):
                 assert proof==[(original_id,)] and result==original_id and returned==[]
 
 
+def race_publication(db,role,password,publisher,manager,reviewer,originals):
+    register="SELECT public.progress_register_publication(%s,%s)"
+    change="SELECT public.progress_review_write(%s,%s,'CHANGES_REQUESTED','طلب تعديل متزامن مع التسجيل')"
+    with (
+        runtime_connection(db,role,password) as first,
+        runtime_connection(db,role,password) as second,
+        runtime_connection(db,db["USER"],db["PASSWORD"]) as observer,
+        ThreadPoolExecutor(max_workers=1) as executor,
+    ):
+        observer.autocommit=True
+        for conn in (first,second):
+            conn.execute("SET statement_timeout='10s'")
+            conn.commit()
+
+        def apply(query,key):
+            try:
+                result=second.execute(query,(publisher if query==register else reviewer,key)).fetchone()[0]
+                second.commit()
+                return result
+            except Error as exc:
+                second.rollback()
+                return exc.sqlstate
+
+        for key,head,tail in zip(originals,(change,register,register),(register,change,register),strict=True):
+            first.execute("SELECT public.progress_complete_technical_review(%s,%s)",(reviewer,key))
+            first.execute("SELECT public.progress_record_internal_approval(%s,%s)",(manager,key))
+            first.commit()
+            original_id=first.execute(head,(publisher if head==register else reviewer,key)).fetchone()[0]
+            pending=executor.submit(apply,tail,key)
+            try:
+                ends=monotonic()+5
+                while monotonic()<ends:
+                    blockers=observer.execute("SELECT pg_blocking_pids(%s)",(second.info.backend_pid,)).fetchone()[0]
+                    if first.info.backend_pid in blockers:
+                        break
+                    sleep(.02)
+                else:
+                    raise AssertionError("Expected concurrent registration to wait")
+            finally:
+                first.commit()
+            result=pending.result(timeout=10)
+            snapshots=observer.execute("""SELECT r.id,r.attachment_manifest FROM public.progress_reports_syntheticpublicationrecord r
+              JOIN public.progress_reports_syntheticinternalapproval a ON a.id=r.approval_id
+              JOIN public.progress_reports_synthetictechnicalreview t ON t.id=a.review_id WHERE t.draft_id=%s""",(key,)).fetchall()
+            returned=observer.execute("""SELECT id FROM public.progress_reports_syntheticreviewevent
+                WHERE draft_id=%s AND kind='CHANGES_REQUESTED'""",(key,)).fetchall()
+            if head==change:
+                assert result=="22023" and snapshots==[] and returned==[(original_id,)]
+            elif tail==change:
+                assert snapshots==[(original_id,[])] and isinstance(result,int) and returned==[(result,)]
+            else:
+                assert snapshots==[(original_id,[])] and result==original_id and returned==[]
+
+
 def run():
     name=os.environ.get("POSTGRES_DB","")
     if not __debug__ or not re.fullmatch(r"erp_progress_stage_[a-f0-9]{12}",name) or os.environ.get("POSTGRES_HOST")!="127.0.0.1":
@@ -433,7 +491,7 @@ def run():
     from django.utils import timezone
     from apps.access_control.models import ProjectAccess
     from apps.contracts.models import SyntheticTechnicalHistoryMeasurement,SyntheticTechnicalMeasureAssignment
-    from apps.progress_reports.models import SyntheticAssignment,SyntheticDraft,SyntheticDraftReplacement,SyntheticReviewEvent,SyntheticReviewer,SyntheticTechnicalReview,SyntheticApprovalEntitlement,SyntheticInternalApproval
+    from apps.progress_reports.models import SyntheticAssignment,SyntheticDraft,SyntheticDraftReplacement,SyntheticReviewEvent,SyntheticReviewer,SyntheticTechnicalReview,SyntheticApprovalEntitlement,SyntheticInternalApproval,SyntheticPublicationEntitlement,SyntheticPublicationRecord
     from apps.projects.models import Project,WorkNode
     from apps.accounting.models import LedgerPosting
     from apps.inventory.models import StockMovement
@@ -472,6 +530,7 @@ def run():
     foreign=employee("synthetic-progress-foreign")
     reviewer=employee("synthetic-progress-reviewer")
     manager=employee("synthetic-progress-manager")
+    publisher=employee("synthetic-progress-publisher")
     general=employee("synthetic-progress-unassigned")
     inactive=employee("synthetic-progress-inactive",active=False)
     owner_only=employee("synthetic-progress-owner",staff=False)
@@ -482,6 +541,10 @@ def run():
     reviewer_grant=SyntheticReviewer.objects.create(assignment=reviewer_scope)
     manager_scope=SyntheticAssignment.objects.create(employee=manager,project=p1,item=active)
     manager_grant=SyntheticApprovalEntitlement.objects.create(assignment=manager_scope)
+    publisher_scope=SyntheticAssignment.objects.create(employee=publisher,project=p1,item=active)
+    publisher_grant=SyntheticPublicationEntitlement.objects.create(assignment=publisher_scope)
+    for publication_scope in (same,other):
+        SyntheticPublicationEntitlement.objects.create(assignment=publication_scope)
     for approval_scope in (assignment,reviewer_scope,same,other):
         SyntheticApprovalEntitlement.objects.create(assignment=approval_scope)
     for assigned in (assignment,same,other):
@@ -961,6 +1024,98 @@ def run():
             assert get(off,approval_index)==404 and get(off,approval_detail)==404
             assert post(off,origin,approval_action,{})==404 and len(approval_records())==3
         print("Internal approval: distinct named manager; evidence-bound and never inherited; both return orders and exact retry observed; no publishing or finance")
+        @owner_db
+        def publication_records():
+            return list(SyntheticPublicationRecord.objects.order_by("id").values(
+                "id","approval_id","approval__review__draft_id","publisher_id","snapshot_title",
+                "snapshot_note","attachment_manifest","recorded_at"))
+
+        def set_publisher(active):
+            @owner_db
+            def update_grant():
+                SyntheticPublicationEntitlement.objects.filter(pk=publisher_grant.pk).update(active=active)
+            update_grant()
+
+        pub_index=DRAFTS+"publication-record/"
+        selected=cases[2]
+        pub_detail=pub_index+selected+"/"
+        pub_action=pub_detail+"register/"
+        pub_unapproved=pub_index+no_inherited_key+"/"
+        assert publication_records()==[]
+        start_state=state()
+        start_approvals=approval_records()
+        start_reviews=review_events()
+        start_tech=technical_proof()
+        with staging(env) as (origin,owner_origin):
+            named_publisher=signin(browser,origin,publisher.username,pw)
+            assert named_publisher.goto(origin+pub_index).status==200
+            expect(named_publisher.get_by_role("link",name="اعتماد داخلي متزامن 2")).to_be_visible()
+            for denied_key,post_code in ((no_inherited_key,404),(cases[1],400)):
+                denial=pub_index+denied_key+"/"
+                assert get(named_publisher,denial)==404
+                assert post(named_publisher,origin,denial+"register/",{})==post_code
+            for wrong_user in (manager,engineer,reviewer,peer,foreign,general):
+                wrong=signin(browser,origin,wrong_user.username,pw)
+                assert get(wrong,pub_detail)==404 and post(wrong,origin,pub_action,{})==404
+            owner_page=browser.new_context(ignore_https_errors=True).new_page()
+            assert owner_page.goto(owner_origin+pub_index).status==404
+            assert owner_page.goto(owner_origin+pub_detail).status==404
+            assert named_publisher.goto(origin+pub_detail).status==200
+            assert post(named_publisher,origin,pub_action,{"note":"بديل من العميل"})==404
+            assert post(named_publisher,origin,pub_action,{"attachment_manifest":"[1]"})==404
+            assert publication_records()==[]
+            named_publisher.get_by_role("button",name="تسجيل لقطة نشر داخلية فقط").click()
+            expect(named_publisher.locator("p[role=status]")).to_contain_text("داخليًا فقط")
+            expect(named_publisher.locator("#publication_note")).to_have_text(NOTE)
+            expect(named_publisher.locator("#publication_note b")).to_have_count(0)
+            expect(named_publisher.locator("#publication_attachments")).to_contain_text("فارغة")
+            done=publication_records()
+            assert len(done)==1 and str(done[0]["approval__review__draft_id"])==selected
+            assert (done[0]["publisher_id"],done[0]["snapshot_title"],done[0]["snapshot_note"],done[0]["attachment_manifest"])==(
+                publisher.pk,"اعتماد داخلي متزامن 2",NOTE,[])
+            expect(named_publisher.locator("#publication_record")).to_have_text(str(done[0]["id"]))
+            assert post(named_publisher,origin,pub_action,{})==200 and publication_records()==done
+            assert state()==start_state and approval_records()==start_approvals
+            assert review_events()==start_reviews and technical_proof()==start_tech
+            assert owner_page.goto(owner_origin+pub_detail).status==404 and NOTE not in owner_page.content()
+            cookie=next(c["value"] for c in named_publisher.context.cookies() if c["name"]=="sessionid")
+            set_publisher(False)
+            assert get(named_publisher,pub_index)==404 and get(named_publisher,pub_detail)==404
+            assert post(named_publisher,origin,pub_action,{})==404
+            assert next(c["value"] for c in named_publisher.context.cookies() if c["name"]=="sessionid")==cookie
+            set_publisher(True)
+            fixed_reviewer=signin(browser,origin,reviewer.username,pw)
+            assert fixed_reviewer.goto(origin+review_index+selected+"/").status==200
+            fixed_reviewer.get_by_label("سبب طلب التعديل").fill("بعد التسجيل الداخلي فقط")
+            fixed_reviewer.get_by_role("button",name="طلب تعديل").click()
+            assert named_publisher.reload().status==200
+            expect(named_publisher.locator("p[role=status]")).to_contain_text("تاريخي فقط")
+            expect(named_publisher.get_by_role("button",name="تسجيل لقطة نشر داخلية فقط")).to_have_count(0)
+            assert post(named_publisher,origin,pub_action,{})==400 and publication_records()==done
+            named_author=signin(browser,origin,engineer.username,pw)
+            concurrent_keys=[]
+            for number in range(3):
+                named_author.goto(origin+CREATE)
+                for name,value in fields.items():
+                    if name!="assignment":
+                        named_author.locator(f'[name="{name}"]').fill(
+                            f"تسجيل داخلي متزامن {number}" if name=="title" else value)
+                named_author.get_by_role("button",name="حفظ المسودة الداخلية").click()
+                concurrent_keys.append(urlsplit(named_author.url).path.rstrip("/").split("/")[-1])
+                named_author.get_by_role("button",name="إرسال للمراجعة").click()
+                expect(named_author.locator("p[role=status]")).to_contain_text("أُرسلت للمراجعة")
+            frozen=state()
+            race_publication(db,role,role_pw,publisher.pk,manager.pk,reviewer.pk,concurrent_keys)
+            assert frozen==state() and frozen[1]==persisted[1]
+            assert len(publication_records())==3 and publication_records()[0]==done[0]
+            assert get(named_publisher,pub_index+concurrent_keys[0]+"/")==404
+            assert named_publisher.goto(origin+pub_index+concurrent_keys[1]+"/").status==200
+            expect(named_publisher.locator("p[role=status]")).to_contain_text("تاريخي فقط")
+        with staging(env|{"ERP_STAGING_PROGRESS_REPORTS":"0"}) as (origin,_):
+            off=signin(browser,origin,publisher.username,pw)
+            assert get(off,pub_index)==404 and get(off,pub_detail)==404
+            assert post(off,origin,pub_action,{})==404 and len(publication_records())==3
+        print("Internal publication registration: exact approved non-returned version, independent entitlement, title/note-only immutable snapshot and empty manifest; no owner or real publication")
         print(f"Chromium {browser.version}; PostgreSQL 18.7 OID {oid}; actual Django TLS staging, unchanged draft, append-only submit and request changes, default OFF")
         browser.close()
 
