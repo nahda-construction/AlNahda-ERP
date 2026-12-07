@@ -16,6 +16,7 @@ LIST = "/synthetic-owner/reports/"
 def readonly():
     db = sqlite3.connect("file:" + settings.OWNER_PROBE_FIXTURE + "?mode=ro", uri=True)
     db.row_factory = sqlite3.Row
+    db.execute("PRAGMA query_only=ON")
     try:
         # One consistent fixture snapshot in every report request. No writer handle exists.
         db.execute("BEGIN")
@@ -66,7 +67,7 @@ VISIBLE = """
     WHERE s.state='PUBLISHED'
 """
 PROJECTION = """SELECT s.id,s.version,s.description,s.published_at,r.title,p.title AS project_title,r.id AS report_id """
-CURRENT = """ AND NOT EXISTS (SELECT FROM published_snapshot newer
+CURRENT = """ AND NOT EXISTS (SELECT 1 FROM published_snapshot newer
                       WHERE newer.previous=s.id AND newer.state='PUBLISHED') """
 
 
