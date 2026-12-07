@@ -322,3 +322,42 @@ Rollback: switch the current owner Staging feature off to hide the surface and
 retain history. On disposable PostgreSQL, apply 0010, unapply to 0009 only
 when empty, and reapply. Once a receipt exists the downgrade refuses to drop
 the table; do not delete records to force a rollback.
+
+### S5 owner current-report guard — slice A
+
+Approved policy: the owner sees only the current published projection of a
+report series. An internal request for changes does not change that pointer.
+A subsequent authorized replacement or explicit withdrawal will be a separate
+operation, not implemented or exposed here. Existing private drafts, approvals,
+publications, images and receipts are not edited. The previous original-only
+release restriction (including its unique project constraint) is unchanged.
+
+Migration 0011 adds a series anchored to the immutable V1 projection and a
+version membership table. Composite foreign keys bind root, parent, version
+and current pointer to exact same series/project membership; NULL means no
+current report. Existing V1 rows are backfilled without changing any UUID or
+content; inconsistent project or replacement ancestry aborts migration. A
+new original V1 creates its series/pointer in the same transaction. The tested
+web runtime cannot manipulate either table or call a pointer operation.
+Backfill is only a Staging procedure, not deployment approval.
+
+The same SQL read contract gates the owner list, detail, attachment metadata
+and bytes, PDF/XLSX before and after generation, and note receipt. Note writes
+lock and recheck the current membership in the same transaction as the note,
+also on replay. Existing default-off signed loopback restrictions still apply.
+The application has no new owner-path, role or V2 publish/withdrawal operation.
+
+Standard native Chromium harness proves two V1 originals. A real internal
+request for modification leaves the exact V1 authorized across the above
+surfaces; a privileged **fixture-only** NULL test against that real projection
+blocks all matched routes and leaves the other project positive. This NULL is
+not product withdrawal, and there is no V2 publication/current replacement
+claim. Cross-project pointer assignment must fail at the FK. For the backfill
+test, use a fresh disposable database, migrate progress_reports to 0010
+before running `FLOW_OWNER_CURRENT_BACKFILL=1 python -m tests.staging_progress_browser`;
+the harness creates originals through the prior schema, then applies 0011 and
+checks no profile, document or selected image changed.
+
+Rollback: disable the owner Staging surface without deleting history. Empty
+0011 down/up is safe; once any original exists, the downgrade intentionally
+refuses to re-enable the prior hide-on-return semantics. No live exposure.

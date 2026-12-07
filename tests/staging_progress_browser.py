@@ -17,14 +17,15 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 from time import monotonic,sleep
 from urllib.parse import urlsplit
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import django
 from playwright.sync_api import expect,sync_playwright
 from psycopg import Error,sql
 
 from tests.invoice_pilot_browser_acceptance import runtime_connection
-from tests.staging_progress_owner_note import NOTE as OWNER_NOTE, verify_owner_note, verify_revoked_note
+from tests.staging_progress_owner_current import verify_current, verify_pointer_permissions
+from tests.staging_progress_owner_note import NOTE as OWNER_NOTE, send as owner_note_post, verify_owner_note, verify_revoked_note
 from tests.staging_progress_owner_pdf import browser_pdf_controls,probe_pdf_printer
 from tests.staging_progress_owner_xlsx import browser_xlsx_controls,revoked_xlsx_denial
 from tests.staging_progress_attachment_fixtures import PNG_FIXTURES,PRIVATE_V2_PNG,PRIVATE_V2_SHA
@@ -1326,6 +1327,28 @@ def run():
             selected_links={(keys[0],str(images["A-01"])),(keys[1],str(images["B-01"]))}
             assert {(str(k),str(v)) for k,v in selected_pngs()}==selected_links
             assert (state(),review_events(),approval_records(),technical_proof(),publication_records())==frozen_before
+            @owner_db
+            def install_current_guard():
+                call_command("migrate","progress_reports","0011",verbosity=0)
+
+            if os.environ.get("FLOW_OWNER_CURRENT_BACKFILL")=="1":
+                # The two original immutable projections and their selected images already
+                # exist from native browser releases using the prior schema.
+                install_current_guard()
+                assert owner_projections()==rows
+                assert {(str(k),str(v)) for k,v in selected_pngs()}==selected_links
+
+            @owner_db
+            def pointers():
+                with connection.cursor() as cursor:
+                    cursor.execute("""SELECT s.id,s.project_id,s.current_projection_id,v.parent_projection_id
+                        FROM public.progress_owner_series s LEFT JOIN public.progress_owner_series_version v
+                          ON (v.projection_id,v.series_id,v.project_id)=(s.current_projection_id,s.id,s.project_id)""")
+                    return set(cursor.fetchall())
+
+            expected_pointers={(UUID(keys[0]),p1.pk,UUID(keys[0]),None),(UUID(keys[1]),p2.pk,UUID(keys[1]),None)}
+            assert pointers()==expected_pointers
+            verify_pointer_permissions(runtime_connection,db,role,role_pw,keys[0],keys[1])
             exact_a="/reports/"+keys[0]+"/"
             exact_b="/reports/"+keys[1]+"/"
             anon=browser.new_context(ignore_https_errors=True).new_page()
@@ -1466,10 +1489,41 @@ def run():
             assert owner_projections()==rows
             assert (state(),review_events(),approval_records(),technical_proof(),publication_records())==frozen_before
             assert prove_private_lineage()==v2_title
+
+            @owner_db
+            def restore_owner():
+                SyntheticOwnerProjectGrant.objects.filter(pk=grants_a.pk).update(active=True)
+
+            def set_current(active):
+                @owner_db
+                def set_pointer():
+                    with connection.cursor() as cursor:
+                        cursor.execute("UPDATE public.progress_owner_series SET current_projection_id=%s WHERE id=%s",
+                                       (keys[0] if active else None,keys[0]))
+                        assert cursor.rowcount==1
+                set_pointer()
+
+            restore_owner()
+            returning_reviewer=signin(browser,staff_host,reviewer.username,pw)
+            assert returning_reviewer.goto(staff_host+review_index+concurrent_keys[2]+"/").status==200
+            returning_reviewer.get_by_label("سبب طلب التعديل").fill("تم طلب تعديل النسخة المعروضة داخليًا فقط")
+            returning_reviewer.get_by_role("button",name="طلب تعديل").click()
+            expect(returning_reviewer.locator("p[role=status]")).to_contain_text("مطلوب تعديل")
+            assert any(str(event["draft_id"])==concurrent_keys[2] and event["kind"]=="CHANGES_REQUESTED"
+                       for event in review_events())
+            assert owner_projections()==rows and pointers()==expected_pointers
+            verify_current(owner_a,owner2,owner_host,exact_a,exact_b,download_path(exact_a,"A-01"),owner_note_post,
+                           payload, set_current,receipt,safe_a["safe_title"])
+            assert note_records()==saved and owner_projections()==rows and pointers()==expected_pointers
+            assert {(str(k),str(v)) for k,v in selected_pngs()}==selected_links
+            assert prove_private_lineage()==v2_title
+            assert (state(),approval_records(),technical_proof(),publication_records())==(
+                    frozen_before[0],frozen_before[2],frozen_before[3],frozen_before[4])
         with staging(env) as (_,owner_host):
             off=browser.new_context(ignore_https_errors=True).new_page()
             assert off.goto(owner_host+exact_a+"note/").status==404
         assert note_records()==saved
+        print("Current-only guard: returned V1 retains owner access across text/image/PDF/XLSX/note; no-current refused across every route; exact series constraints")
         print("Owner note: native scoped intake/receipt and same-key replay; CSRF, invalid input, foreign/unpublished/revoked denied")
         print("Owner XLSX: two native downloads, RTL and explicit literal = + - @ cells, no formulas/links, exact scope and timely recheck verified")
         print("Owner PDF: real private Arabic report, positive text only, no images or source metadata; overload/timeout and in-flight revocation verified")
