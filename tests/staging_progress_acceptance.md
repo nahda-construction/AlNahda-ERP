@@ -89,10 +89,12 @@ Existing versions and review reasons are immutable. The replacement is
 invisible to the reviewer until a new explicit submit. No approval,
 publication, financial effects, or owner access is added.
 
-An isolated fixture must explicitly grant the new narrow read/write
-functions, never direct table rights. Replaying matching normalized
+Commission a fresh isolated #71 fixture runtime instead of upgrading a
+previous #70 role in place: explicitly grant only the two new narrow
+EXECUTE calls for replacement read/write, never direct table rights. Replaying matching normalized
 title/text as the same authorized author returns the same UUID;
-conflicting text returns no second draft. The acceptance proves native
+conflicting text returns no second draft. Each race verifies both one
+lineage row and exactly one newly persisted draft UUID. The acceptance proves native
 browser persistence, same-item scope, prior/changed states and actual
 blocking two-connection PostgreSQL exact/conflicting races.
 Disable the opt-in to preserve lineage; schema rollback with lineage

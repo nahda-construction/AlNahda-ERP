@@ -284,6 +284,7 @@ def race_replacements(db,role,password,actor,originals):
                 return exc.sqlstate
 
         for key,other_note in zip(originals,("نص مطابق","نص مختلف"),strict=True):
+            before={r[0] for r in observer.execute("SELECT id FROM public.progress_reports_syntheticdraft")}
             args=(actor,key,"نسخة سباق اصطناعية","نص مطابق")
             child=first.execute(command,args).fetchone()[0]
             pending=executor.submit(apply,args[:3]+(other_note,))
@@ -303,6 +304,8 @@ def race_replacements(db,role,password,actor,originals):
                 JOIN public.progress_reports_syntheticreviewevent e ON e.id=r.requested_change_id
                 WHERE e.draft_id=%s AND e.kind='CHANGES_REQUESTED'""",(key,)).fetchall()
             assert rows==[(child,)]
+            after={r[0] for r in observer.execute("SELECT id FROM public.progress_reports_syntheticdraft")}
+            assert after==before|{child}
 
 
 def run():
