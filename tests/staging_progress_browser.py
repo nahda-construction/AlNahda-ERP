@@ -294,6 +294,13 @@ def run():
             assert len(persisted[0])==1 and persisted[1]==initial[1]
             row=persisted[0][0]
             assert str(row["id"])==saved_path.rstrip("/").split("/")[-1] and row["assignment_id"]==assignment.id
+            # The owner host must deny a known valid detail URL, not just the index.
+            owner_view=browser.new_context(ignore_https_errors=True).new_page()
+            assert owner_view.goto(owner_origin+saved_path).status==404
+            assert NOTE not in owner_view.content()
+            owner_account=signin(browser,origin,owner_only.username,pw,ok=False)
+            owner_account.goto(origin+saved_path)
+            assert urlsplit(owner_account.url).path==LOGIN and NOTE not in owner_account.content()
             assert (row["first_date"],row["last_date"],row["status"])==(date(2026,1,10),date(2026,1,15),"DRAFT")
             assert post(author,origin,LOGOUT,{})==200
             author.goto(origin+saved_path)
@@ -304,6 +311,9 @@ def run():
             expect(back.locator("#note")).to_have_text(NOTE)
             for user,allowed in ((peer,same),(foreign,other)):
                 peer_browser=signin(browser,origin,user.username,pw)
+                expect(peer_browser.get_by_role("heading",name="مسوداتي")).to_be_visible()
+                expect(peer_browser.get_by_role("link",name="تقدم اصطناعي")).to_have_count(0)
+                assert saved_path not in peer_browser.content() and str(row["id"]) not in peer_browser.content()
                 assert peer_browser.goto(origin+CREATE).status==200
                 expect(peer_browser.locator('[name="assignment"]')).to_have_value(str(allowed.id))
                 assert get(peer_browser,saved_path)==404

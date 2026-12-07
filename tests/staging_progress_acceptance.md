@@ -37,6 +37,8 @@ revocation, owner/default-off routes, and unchanged existing technical
 evidence and financial/stock counts. Do not use this for a live staging
 deployment or on an office/shared database.
 
-The safe functional rollback is disabling the staging opt-in. The additive
-migration refuses schema removal with synthetic draft history; no prior
-migration or role policy is modified.
+The additive migration installs inactive tables and scoped SQL even when the
+route is off; it does not give the normal runtime access or activate any
+route. The safe functional rollback is disabling the staging opt-in, which
+preserves those draft rows. Removing the new schema is refused if recorded
+draft history would be erased. No prior migration or role policy is modified.
