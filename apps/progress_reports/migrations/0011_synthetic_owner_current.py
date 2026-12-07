@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from django.db import migrations
+from django.db import migrations, models
 
 
 def sql_body(name):
@@ -60,4 +60,29 @@ def remove(apps, editor):
 
 class Migration(migrations.Migration):
     dependencies = [("progress_reports", "0010_synthetic_owner_note")]
-    operations = [migrations.RunPython(install, remove)]
+    operations = [
+        migrations.SeparateDatabaseAndState(
+            database_operations=[migrations.RunPython(install, remove)],
+            state_operations=[
+                migrations.CreateModel(
+                    name="SyntheticOwnerPublicationSeries",
+                    fields=[
+                        ("id", models.UUIDField(primary_key=True, editable=False, serialize=False)),
+                        ("project_id", models.UUIDField(editable=False)),
+                        ("current_projection_id", models.UUIDField(null=True, editable=False)),
+                    ],
+                    options={"db_table":"progress_owner_series","default_permissions":()},
+                ),
+                migrations.CreateModel(
+                    name="SyntheticOwnerPublicationVersion",
+                    fields=[
+                        ("projection_id", models.UUIDField(primary_key=True, editable=False, serialize=False)),
+                        ("series_id", models.UUIDField(editable=False)),
+                        ("project_id", models.UUIDField(editable=False)),
+                        ("parent_projection_id", models.UUIDField(null=True, editable=False)),
+                    ],
+                    options={"db_table":"progress_owner_series_version","default_permissions":()},
+                ),
+            ],
+        ),
+    ]
