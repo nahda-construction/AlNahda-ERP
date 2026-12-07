@@ -99,3 +99,22 @@ browser persistence, same-item scope, prior/changed states and actual
 blocking two-connection PostgreSQL exact/conflicting races.
 Disable the opt-in to preserve lineage; schema rollback with lineage
 is refused. No live rollout or in-place grants.
+
+## Synthetic technical review evidence for an exact submitted draft
+
+SRS‑071 and SRS‑088 distinguish technical review, internal approval,
+and publication. A named eligible reviewer who did not write the draft
+can record one completion witness for its exact submitted UUID. This is
+not a managerial or financial approval, or a prerequisite or permission
+for approval/publication. Nothing appears automatically on submission.
+If the existing request-for-changes operation commits first, no completion
+may be recorded. If completion commits first, the unchanged
+request-for-changes operation may later return the draft; the prior proof
+is then historical and the current visible status is still «مطلوب تعديل».
+No proof is inherited by a replacement, including after its own explicit
+submission and before a reviewer records separate completion. The new scoped functions require
+explicit EXECUTE on a newly commissioned isolated synthetic runtime only.
+Disable the profile to preserve evidence; schema downgrade with evidence
+is refused. Actual database sequencing and same-actor replay are checked
+after browser-created submissions using ordinary scoped functions and
+observed PostgreSQL blocking, not by concurrent browser calls.
