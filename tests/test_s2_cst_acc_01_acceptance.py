@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from decimal import Decimal
 from threading import Event
 from time import monotonic, sleep
 from uuid import uuid4
@@ -32,6 +33,7 @@ class SyntheticServiceAccrualTests(TransactionTestCase):
     prepare = accounting_fixture.AccountingDraftAcceptanceTests.prepare
     submit = accounting_fixture.AccountingDraftAcceptanceTests.submit
     review = accounting_fixture.AccountingDraftAcceptanceTests.review
+    setup_function = accounting_fixture.AccountingDraftAcceptanceTests.setup_function
 
     def setUp(self):
         accounting_fixture.AccountingDraftAcceptanceTests.setUp(self)
@@ -142,6 +144,66 @@ class SyntheticServiceAccrualTests(TransactionTestCase):
         self.ensure_bundle(stable, publisher=self.service_actor)
         with self.assertRaisesMessage(DatabaseError, "reservation prevents rollback"), transaction.atomic():
             MigrationExecutor(connection).migrate([("accounting", "0008_posting_scope_lock")])
+
+    def test_cutoffs_before_and_after_service_accrual_remain_stable_on_replay(self):
+        from apps.accounting.reporting import report_at_cutoff
+
+        self.preparer.user_permissions.add(self.permission("acc_company"))
+        self.assertEqual(self.bind(), self.version.pk)
+        self.assert_no_accounting_effect()
+        original = cst.CostEffect.objects.get()
+        self.assertEqual(original.amount, Decimal("1000.00"))
+
+        def snapshot():
+            cutoff_id = self.setup_function("acc_create_cutoff", self.window.pk)
+            return report_at_cutoff(self.preparer, cutoff_id)
+
+        def read_evidence(report):
+            return (
+                report.posting_count, report.trial_balance, report.activity,
+                report.reconciliation, report.total_debit, report.total_credit,
+                frozenset(report.cutoff.posting_memberships.values_list("posting_id", flat=True)),
+                frozenset(report.cutoff.payable_memberships.values_list("movement_id", flat=True)),
+            )
+
+        # A precedes accounting recognition, not the approved technical cost.
+        before = snapshot()
+        before_evidence = read_evidence(before)
+        self.assertEqual(before_evidence, (
+            0, (), (), (), Decimal("0.00"), Decimal("0.00"), frozenset(), frozenset(),
+        ))
+
+        with self.worker() as worker:
+            first_backend = worker.info.backend_pid
+            receipt_id = self.run_auto(worker)
+        after = snapshot()
+        after_evidence = read_evidence(after)
+        self.assertNotEqual(after.cutoff.pk, before.cutoff.pk)
+        self.assertEqual(after.posting_count, 1)
+        self.assertEqual((after.total_debit, after.total_credit), (Decimal("1000.00"), Decimal("1000.00")))
+        self.assertEqual({row.account_code: row.closing_balance for row in after.trial_balance}, {
+            self.direct.code: Decimal("1000.00"),
+            self.control.code: Decimal("-1000.00"),
+        })
+        self.assertTrue(after.matches)
+        (supplier,) = after.reconciliation
+        self.assertEqual(supplier.supplier_id, self.vendor.pk)
+        self.assertEqual(supplier.payable_reference, self.sample.payable_reference)
+        self.assertEqual((supplier.ledger.movement, supplier.subledger.movement),
+                         (Decimal("1000.00"), Decimal("1000.00")))
+        receipt = acc.PostingReceipt.objects.get(pk=receipt_id)
+        self.assertEqual(after_evidence[-2], {receipt.posting_id})
+        self.assertEqual(after_evidence[-1], {acc.SupplierMovement.objects.get().pk})
+
+        with self.worker() as worker:
+            self.assertNotEqual(worker.info.backend_pid, first_backend)
+            self.assertEqual(self.run_auto(worker), receipt_id)
+        self.ensure_bundle(receipt_id, publisher=self.service_actor)
+        self.assertEqual(cst.CostEffect.objects.get(), original)
+        self.assertEqual(cst.CostEffect.objects.get().amount, Decimal("1000.00"))
+        self.assertEqual(cst.ServiceAccrualCandidate.objects.get(), self.source)
+        self.assertEqual(read_evidence(report_at_cutoff(self.preparer, before.cutoff.pk)), before_evidence)
+        self.assertEqual(read_evidence(report_at_cutoff(self.preparer, after.cutoff.pk)), after_evidence)
 
     def test_reject_missing_binding_wrong_hash_actor_scope_and_closed_period(self):
         with self.worker() as worker:
