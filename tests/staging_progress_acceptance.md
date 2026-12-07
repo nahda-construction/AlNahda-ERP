@@ -218,3 +218,28 @@ or bytes. Denials on matched image routes are generic and non-cacheable.
 OP-06 for published/unpublished V2 attachments and OP-07 remain outside
 this fixture. Disabling preserves rows; rollback with bound images
 refuses to remove the history. No owner/financial live effects.
+
+## Limited OP-06: existing private PNG on an unreleased genuine V2
+
+In the same synthetic project, the application creates a real replacement
+using its existing lineage, submits it, records its own technical review
+and exact internal approval, and writes its existing text-only internal
+registration. A **separate restricted PostgreSQL fixture runtime** binds
+one checksum-pinned fourth image to that exact internal record and verifies
+actual bytes and identity. This role is never supplied to the owner/staff
+web server; it cannot read the tables or the owner functions. The ordinary
+Django fixture runtime has no access to these private witness operations
+or bytes. There is no new route and no public/owner projection for V2.
+The fourth image is never inserted into the eligible image store or the
+prior internal text-only manifest. A failed binding/lookup cannot expose it.
+
+In actual Chromium, the owner continues to see and download the correct
+published **independent** V1 control in project A. The extant private image
+is denied on the actual download URL for that allowed V1 projection. The
+known database UUID of V2 is also denied by the existing owner detail and
+download routes, but it is not a valid owner projection UUID: no positive
+public identifier for V2 exists and no such identifier is fabricated.
+No proof or policy is claimed about V1 from V2's own lineage after return,
+about release of V2 or supersession after V2, or OP-07. No production,
+external visibility, or financial effect. Populated private witness history
+prevents schema rollback.

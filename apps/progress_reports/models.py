@@ -137,3 +137,11 @@ class SyntheticOwnerAttachment(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=("projection","image"),name="progress_syn_owner_attachment_unique")]
+
+
+class SyntheticPrivateV2Image(models.Model):
+    id = models.UUIDField(primary_key=True,default=uuid4,editable=False)
+    publication_record = models.OneToOneField(SyntheticPublicationRecord,on_delete=models.PROTECT)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    payload = models.BinaryField(max_length=4096)
+    recorded_at = models.DateTimeField(default=timezone.now)

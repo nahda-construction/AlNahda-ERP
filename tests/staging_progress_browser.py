@@ -24,7 +24,7 @@ from playwright.sync_api import expect,sync_playwright
 from psycopg import Error,sql
 
 from tests.invoice_pilot_browser_acceptance import runtime_connection
-from tests.staging_progress_attachment_fixtures import PNG_FIXTURES
+from tests.staging_progress_attachment_fixtures import PNG_FIXTURES,PRIVATE_V2_PNG,PRIVATE_V2_SHA
 
 STAFF="staff-progress.localhost"
 OWNER="owner-progress.localhost"
@@ -188,8 +188,10 @@ def provision(db,role,password):
                    has_function_privilege(current_user,'public.progress_owner_allowed(integer,uuid)','EXECUTE'),
                    has_table_privilege(current_user,'progress_reports_syntheticfixtureimage','SELECT,INSERT,UPDATE,DELETE'),
                    has_table_privilege(current_user,'progress_reports_syntheticownerattachment','SELECT,INSERT,UPDATE,DELETE'),
-                   has_function_privilege(current_user,'public.progress_release_owner_projection(integer,uuid,text,text)','EXECUTE')
-        """).fetchone()==(False,)*23
+                   has_function_privilege(current_user,'public.progress_release_owner_projection(integer,uuid,text,text)','EXECUTE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticprivatev2image','SELECT,INSERT,UPDATE,DELETE'),
+                   has_function_privilege(current_user,'public.progress_read_private_v2_image(integer,uuid,uuid)','EXECUTE')
+        """).fetchone()==(False,)*25
 
 
 def race_progress_review(db,role,password,active_grant,actor,draft_ids):
@@ -487,6 +489,52 @@ def race_publication(db,role,password,publisher,manager,reviewer,originals):
                 assert snapshots==[(original_id,[])] and result==original_id and returned==[]
 
 
+def provision_private_v2(db,private_role,password):
+    """A separate fixture runtime, never assigned to Django or the owner host."""
+    with runtime_connection(db,db["USER"],db["PASSWORD"]) as admin:
+        name=sql.Identifier(private_role)
+        admin.execute(sql.SQL("CREATE ROLE {} LOGIN NOINHERIT PASSWORD {}").format(name,sql.Literal(password)))
+        admin.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(sql.Identifier(db["NAME"]),name))
+        admin.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(name))
+        admin.execute(sql.SQL("GRANT EXECUTE ON FUNCTION public.progress_record_private_v2_image(integer,uuid),"
+                              "public.progress_read_private_v2_image(integer,uuid,uuid) TO {}").format(name))
+    with runtime_connection(db,private_role,password) as private:
+        assert private.execute("""SELECT
+            has_table_privilege(current_user,'progress_reports_syntheticprivatev2image','SELECT,INSERT,UPDATE,DELETE'),
+            has_function_privilege(current_user,'public.progress_owner_read(integer,uuid)','EXECUTE'),
+            has_function_privilege(current_user,'public.progress_owner_attachment_bytes(integer,uuid,uuid)','EXECUTE'),
+            has_function_privilege(current_user,'public.progress_release_owner_projection_images(integer,uuid,text,text,uuid[])','EXECUTE'),
+            has_function_privilege(current_user,'public.progress_unreleased_v2_record(integer,uuid)','EXECUTE')
+        """).fetchone()==(False,)*5
+
+
+def prove_private_v2(db,private_role,password,publisher,owner_actor,wrong_publisher,draft_key,control_key):
+    link="SELECT public.progress_record_private_v2_image(%s,%s)"
+    read="SELECT public.progress_read_private_v2_image(%s,%s,%s)"
+
+    def expect_denied(statement,params):
+        try:
+            with runtime_connection(db,private_role,password) as connection:
+                connection.execute(statement,params)
+        except Error as exc:
+            assert exc.sqlstate=="42501"
+        else:
+            raise AssertionError("Unexpected internal V2 fixture access")
+
+    expect_denied(link,(publisher,control_key))
+    expect_denied(link,(owner_actor,draft_key))
+    expect_denied(link,(wrong_publisher,draft_key))
+    with runtime_connection(db,private_role,password) as connection:
+        ident=connection.execute(link,(publisher,draft_key)).fetchone()[0]
+        assert connection.execute(link,(publisher,draft_key)).fetchone()[0]==ident
+        binary=connection.execute(read,(publisher,draft_key,ident)).fetchone()[0]
+        assert binary==PRIVATE_V2_PNG and sha256(binary).hexdigest()==PRIVATE_V2_SHA
+    expect_denied(read,(owner_actor,draft_key,ident))
+    expect_denied(read,(publisher,control_key,ident))
+    expect_denied(read,(wrong_publisher,draft_key,ident))
+    return str(ident)
+
+
 def run():
     name=os.environ.get("POSTGRES_DB","")
     if not __debug__ or not re.fullmatch(r"erp_progress_stage_[a-f0-9]{12}",name) or os.environ.get("POSTGRES_HOST")!="127.0.0.1":
@@ -502,7 +550,7 @@ def run():
     from django.utils import timezone
     from apps.access_control.models import ProjectAccess
     from apps.contracts.models import SyntheticTechnicalHistoryMeasurement,SyntheticTechnicalMeasureAssignment
-    from apps.progress_reports.models import SyntheticAssignment,SyntheticDraft,SyntheticDraftReplacement,SyntheticReviewEvent,SyntheticReviewer,SyntheticTechnicalReview,SyntheticApprovalEntitlement,SyntheticInternalApproval,SyntheticPublicationEntitlement,SyntheticPublicationRecord,SyntheticOwnerProjectGrant,SyntheticOwnerTextProjection,SyntheticFixtureImage,SyntheticOwnerAttachment
+    from apps.progress_reports.models import SyntheticAssignment,SyntheticDraft,SyntheticDraftReplacement,SyntheticReviewEvent,SyntheticReviewer,SyntheticTechnicalReview,SyntheticApprovalEntitlement,SyntheticInternalApproval,SyntheticPublicationEntitlement,SyntheticPublicationRecord,SyntheticOwnerProjectGrant,SyntheticOwnerTextProjection,SyntheticFixtureImage,SyntheticOwnerAttachment,SyntheticPrivateV2Image
     from apps.projects.models import Project,WorkNode
     from apps.accounting.models import LedgerPosting
     from apps.inventory.models import StockMovement
@@ -1310,6 +1358,36 @@ def run():
                 assert "content-disposition" not in denied.headers
                 assert denied.text()=="هذا المحتوى غير متاح."
 
+            private_role,private_pw="erp_progress_"+token_hex(5),token_hex(16)
+            provision_private_v2(db,private_role,private_pw)
+            private_image=prove_private_v2(db,private_role,private_pw,publisher.pk,owner_only.pk,
+                                          publisher_b.pk,no_inherited_key,concurrent_keys[2])
+
+            @owner_db
+            def prove_private_lineage():
+                evidence=SyntheticPrivateV2Image.objects.get(pk=private_image)
+                seal=evidence.publication_record
+                actual_v2=seal.approval.review.draft
+                assert str(actual_v2.pk)==no_inherited_key and actual_v2.assignment.project_id==p1.pk
+                relation=SyntheticDraftReplacement.objects.get(replacement_id=actual_v2.pk)
+                parent=relation.requested_change.draft
+                assert relation.requested_change.kind=="CHANGES_REQUESTED" and parent.assignment.project_id==p1.pk
+                assert str(parent.pk)!=concurrent_keys[2]  # Separate from the still-visible control.
+                assert SyntheticReviewEvent.objects.filter(draft=actual_v2,kind="SUBMITTED").exists()
+                assert not SyntheticOwnerTextProjection.objects.filter(publication_record=seal).exists()
+                assert not SyntheticFixtureImage.objects.filter(pk=private_image).exists()
+                assert evidence.recorded_by_id==publisher.pk and sha256(evidence.payload).hexdigest()==PRIVATE_V2_SHA
+                return actual_v2.title
+
+            v2_title=prove_private_lineage()
+            assert owner_a.goto(owner_host+"/reports/").status==200
+            assert v2_title not in owner_a.content() and no_inherited_key not in owner_a.content()
+            matched_denial(owner_a,"/reports/"+no_inherited_key+"/")
+            # A genuine V2 draft UUID exists but is not an owner projection UUID.
+            matched_denial(owner_a,"/reports/"+no_inherited_key+"/images/"+private_image+"/")
+            # The real allowed V1 projection UUID also cannot serve the extant private image.
+            matched_denial(owner_a,exact_a+"images/"+private_image+"/")
+
             for audience,report_path,fixture in ((owner_a,exact_a,"A-01"),(owner2,exact_b,"B-01")):
                 assert audience.goto(owner_host+report_path).status==200
                 expected_path=download_path(report_path,fixture)
@@ -1352,6 +1430,8 @@ def run():
             assert {(str(k),str(v)) for k,v in selected_pngs()}==selected_links
             assert owner_projections()==rows
             assert (state(),review_events(),approval_records(),technical_proof(),publication_records())==frozen_before
+            assert prove_private_lineage()==v2_title
+        print("Private OP-06 witness: genuine approved unreleased replacement and existing fourth private PNG; real existing V1 projection and download remain positive in an independent lineage")
         print("Owner attachment: two actual Chromium downloads match the fixed bytes; unselected/cross-project/logged-out/revoked blocked; transactional rollback and no late attachment")
         print("Owner projection: two native synthetic identities and projects, positive text allowlist only, no source/internal response fields, unpublished denial, direct isolation and same-session revocation")
         print(f"Chromium {browser.version}; PostgreSQL 18.7 OID {oid}; actual Django TLS staging, unchanged draft, append-only submit and request changes, default OFF")
