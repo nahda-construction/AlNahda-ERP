@@ -1,6 +1,7 @@
 """PostgreSQL 18 acceptance of procurement evidence, with no financial outputs."""
 
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 from pathlib import Path
 from threading import Barrier
 from uuid import uuid4
@@ -108,6 +109,31 @@ class PurchasingMatchTests(TransactionTestCase):
         self.assertEqual(match_invoice(self.operator, next_invoice.invoice_id), witness)
         self.assertEqual(procurement.MatchAllocation.objects.count(), 3)
         self.assertEqual(self.reason(self.invoice_line(source)), "ORDER_QUANTITY")
+
+    def test_goods_two_partial_receipts_allocate_55_accepted_and_hold_56(self):
+        source = self.purchase(kind="GOODS")
+        first = self.receipt(source, 40, rejected=10, coverage="SYN-GOODS-PART-01")
+        second = self.receipt(source, 15, rejected=5, coverage="SYN-GOODS-PART-02")
+        self.assertEqual(
+            (first.received, first.accepted, first.rejected,
+             second.received, second.accepted, second.rejected),
+            (50, 40, 10, 20, 15, 5),
+        )
+
+        over = self.invoice_line(source, quantity=56)
+        self.assertEqual(self.reason(over), "ACCEPTED_QUANTITY")
+        self.assertFalse(procurement.MatchAllocation.objects.exists())
+
+        exact = self.invoice_line(source, quantity=55)
+        matched = match_invoice(self.operator, exact.invoice_id)
+        self.assertEqual([decision.reason for decision in matched], ["MATCHED"])
+        self.assertEqual(match_invoice(self.operator, exact.invoice_id), matched)
+        self.assertEqual(
+            list(procurement.MatchAllocation.objects.order_by("quantity").values_list(
+                "decision_id", "receipt_line_id", "quantity",
+            )),
+            [(exact.pk, second.pk, Decimal("15.0000")), (exact.pk, first.pk, Decimal("40.0000"))],
+        )
 
     def test_direct_evidence_no_formal_order_or_quotation_with_item_holds(self):
         direct = self.purchase(route="DIRECT")
