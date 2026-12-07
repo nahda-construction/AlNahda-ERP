@@ -32,3 +32,22 @@ class SyntheticDraft(models.Model):
     class Meta:
         constraints = [models.CheckConstraint(condition=Q(status="DRAFT",first_date__lte=F("last_date"))
             & ~Q(title__regex=r"^\s*$") & ~Q(note__regex=r"^\s*$"),name="progress_syn_draft_shape")]
+
+
+class SyntheticReviewer(models.Model):
+    assignment = models.OneToOneField(SyntheticAssignment,on_delete=models.PROTECT)
+    active = models.BooleanField(default=True)
+
+
+class SyntheticReviewEvent(models.Model):
+    draft = models.ForeignKey(SyntheticDraft,on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    kind = models.CharField(max_length=17)
+    reason = models.CharField(max_length=240, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("draft","kind"),name="progress_syn_review_event_unique"),
+            models.CheckConstraint(condition=Q(kind="SUBMITTED",reason="") | (Q(kind="CHANGES_REQUESTED") & ~Q(reason__regex=r"^\s*$")),name="progress_syn_review_event_shape"),
+        ]

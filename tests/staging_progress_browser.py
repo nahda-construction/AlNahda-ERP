@@ -1,4 +1,5 @@
 """Genuine HTTPS staging app / native session browser acceptance on a disposable database."""
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import date
 import http.client
@@ -19,7 +20,7 @@ from uuid import uuid4
 
 import django
 from playwright.sync_api import expect,sync_playwright
-from psycopg import sql
+from psycopg import Error,sql
 
 from tests.invoice_pilot_browser_acceptance import runtime_connection
 
@@ -149,7 +150,8 @@ def provision(db,role,password):
             GRANT SELECT,INSERT,UPDATE,DELETE ON public.django_session TO {};
         """).format(name,name,name))
         for signature in ("progress_choices(integer)","progress_my_drafts(integer,uuid)",
-                          "progress_save_draft(integer,bigint,date,date,text,text)"):
+                          "progress_save_draft(integer,bigint,date,date,text,text)",
+                          "progress_review_read(integer,uuid,boolean)","progress_review_write(integer,uuid,text,text)"):
             c.execute(sql.SQL("GRANT EXECUTE ON FUNCTION public."+signature+" TO {}").format(name))
     with runtime_connection(db,role,password) as connection:
         assert connection.execute("""
@@ -158,8 +160,103 @@ def provision(db,role,password):
                    has_table_privilege(current_user,'contracts_synthetictechnicalhistorymeasurement','SELECT,INSERT,UPDATE,DELETE'),
                    has_table_privilege(current_user,'access_control_projectaccess','SELECT,INSERT,UPDATE,DELETE'),
                    has_table_privilege(current_user,'accounting_ledgerposting','INSERT'),
-                   has_function_privilege(current_user,'public.progress_scope_rows(integer)','EXECUTE')
-        """).fetchone()==(False,)*6
+                   has_function_privilege(current_user,'public.progress_scope_rows(integer)','EXECUTE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticreviewevent','SELECT,INSERT,UPDATE,DELETE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticreviewer','SELECT,INSERT,UPDATE,DELETE'),
+                   has_function_privilege(current_user,'public.progress_can_review(integer,bigint)','EXECUTE')
+        """).fetchone()==(False,)*9
+
+
+def race_progress_review(db,role,password,active_grant,actor,draft_ids):
+    """Verify real PostgreSQL lock waits using only fixture administration and approved functions."""
+    write_sql="SELECT public.progress_review_write(%s,%s,'CHANGES_REQUESTED',%s)"
+    grant_sql="UPDATE public.progress_reports_syntheticreviewer SET active=%s WHERE id=%s"
+    word="سبب متطابق للاختبار"
+    revoke_first,write_first,replay_key=draft_ids
+
+    with (
+        runtime_connection(db,db["USER"],db["PASSWORD"]) as admin,
+        runtime_connection(db,db["USER"],db["PASSWORD"]) as observer,
+        runtime_connection(db,role,password) as first,
+        runtime_connection(db,role,password) as second,
+        ThreadPoolExecutor(max_workers=1) as executor,
+    ):
+        observer.autocommit=True
+        for conn in (admin,first,second):
+            conn.execute("SET statement_timeout='10s'")
+            conn.commit()
+
+        def pid(conn):
+            return conn.info.backend_pid
+
+        def blocked(waiter,holder):
+            ends=monotonic()+5
+            while monotonic()<ends:
+                blockers=observer.execute("SELECT pg_blocking_pids(%s)",(pid(waiter),)).fetchone()[0]
+                if pid(holder) in blockers:
+                    return
+                sleep(.02)
+            raise AssertionError("Expected overlapping database transactions did not block")
+
+        def apply(conn,key,reason=word):
+            try:
+                event_id=conn.execute(write_sql,(actor,key,reason)).fetchone()[0]
+                conn.commit()
+                return event_id
+            except Error as exc:
+                conn.rollback()
+                return exc.sqlstate
+
+        def hold(key):
+            return first.execute(write_sql,(actor,key,word)).fetchone()[0]
+
+        def snapshot(key):
+            return observer.execute("""SELECT id,reason FROM public.progress_reports_syntheticreviewevent
+                 WHERE draft_id=%s AND kind='CHANGES_REQUESTED'""",(key,)).fetchall()
+
+        def set_review(active):
+            admin.execute(grant_sql,(active,active_grant))
+            admin.commit()
+
+        # Revocation owns the row, ordinary authorized request demonstrably waits then fails.
+        admin.execute(grant_sql,(False,active_grant))
+        denied=executor.submit(apply,second,revoke_first)
+        try:
+            blocked(second,admin)
+        finally:
+            admin.commit()
+        assert denied.result(timeout=10)=="42501" and snapshot(revoke_first)==[]
+        set_review(True)
+
+        # Transition owns the row first; revocation waits until the valid event commits.
+        event_id=hold(write_first)
+        revoker=executor.submit(set_review,False)
+        try:
+            blocked(admin,first)
+        finally:
+            first.commit()
+        revoker.result(timeout=10)
+        assert snapshot(write_first)==[(event_id,word)]
+        assert apply(second,write_first)=="42501"
+        try:
+            second.execute("SELECT public.progress_review_read(%s,%s,TRUE)",(actor,write_first))
+        except Error as exc:
+            assert exc.sqlstate=="42501"
+            second.rollback()
+        else:
+            raise AssertionError("Revoked reviewer retained detail access")
+        set_review(True)
+
+        # Replay is in flight (not just two sequential calls) before committing the first event.
+        event_id=hold(replay_key)
+        replay=executor.submit(apply,second,replay_key)
+        try:
+            blocked(second,first)
+        finally:
+            first.commit()
+        assert replay.result(timeout=10)==event_id
+        assert apply(second,replay_key,"سبب مختلف")=="22023"
+        assert snapshot(replay_key)==[(event_id,word)]
 
 
 def run():
@@ -177,7 +274,7 @@ def run():
     from django.utils import timezone
     from apps.access_control.models import ProjectAccess
     from apps.contracts.models import SyntheticTechnicalHistoryMeasurement,SyntheticTechnicalMeasureAssignment
-    from apps.progress_reports.models import SyntheticAssignment,SyntheticDraft
+    from apps.progress_reports.models import SyntheticAssignment,SyntheticDraft,SyntheticReviewEvent,SyntheticReviewer
     from apps.projects.models import Project,WorkNode
     from apps.accounting.models import LedgerPosting
     from apps.inventory.models import StockMovement
@@ -214,12 +311,17 @@ def run():
     engineer=employee("synthetic-progress-engineer")
     peer=employee("synthetic-progress-peer")
     foreign=employee("synthetic-progress-foreign")
+    reviewer=employee("synthetic-progress-reviewer")
     general=employee("synthetic-progress-unassigned")
     inactive=employee("synthetic-progress-inactive",active=False)
     owner_only=employee("synthetic-progress-owner",staff=False)
     assignment=SyntheticAssignment.objects.create(employee=engineer,project=p1,item=active)
     same=SyntheticAssignment.objects.create(employee=peer,project=p1,item=peer_item)
     other=SyntheticAssignment.objects.create(employee=foreign,project=p2,item=outside)
+    reviewer_scope=SyntheticAssignment.objects.create(employee=reviewer,project=p1,item=active)
+    reviewer_grant=SyntheticReviewer.objects.create(assignment=reviewer_scope)
+    for assigned in (assignment,same,other):
+        SyntheticReviewer.objects.create(assignment=assigned)
     closed_scope=SyntheticAssignment.objects.create(employee=engineer,project=p1,item=closed)
     SyntheticAssignment.objects.create(employee=inactive,project=p1,item=active)
     SyntheticAssignment.objects.create(employee=owner_only,project=p1,item=active)
@@ -243,7 +345,16 @@ def run():
     def revoke():
         SyntheticAssignment.objects.filter(pk=assignment.pk).update(active=False)
 
+    @owner_db
+    def revoke_reviewer():
+        SyntheticReviewer.objects.filter(pk=reviewer_grant.pk).update(active=False)
+
+    @owner_db
+    def review_events():
+        return list(SyntheticReviewEvent.objects.order_by("id").values())
+
     initial=state()
+    assert review_events()==[]
     assert initial[0]==[] and len(initial[1])==1
     role,role_pw,secret="erp_progress_"+token_hex(5),token_hex(16),token_hex(48)
     provision(db,role,role_pw)
@@ -318,6 +429,56 @@ def run():
                 expect(peer_browser.locator('[name="assignment"]')).to_have_value(str(allowed.id))
                 assert get(peer_browser,saved_path)==404
                 assert post(peer_browser,origin,CREATE,fields)==404
+            review_index=DRAFTS+"review/"
+            review_detail=review_index+str(row["id"])+"/"
+            changes_path=review_detail+"request-changes/"
+            submit_path=saved_path+"submit/"
+            reason="يرجى إضافة شرح للتقدم <b>نص فقط</b>"
+            review_page=signin(browser,origin,reviewer.username,pw)
+            assert review_page.goto(origin+review_index).status==200
+            expect(review_page.get_by_role("link",name="تقدم اصطناعي")).to_have_count(0)
+            assert get(review_page,review_detail)==404
+            assert post(review_page,origin,changes_path,{"reason":reason})==404
+            assert post(review_page,origin,submit_path,{})==404
+            assert review_events()==[]
+
+            back.get_by_role("button",name="إرسال للمراجعة").click()
+            expect(back.locator("p[role=status]")).to_contain_text("أُرسلت للمراجعة")
+            assert post(back,origin,submit_path,{})==200
+            assert get(back,review_detail)==404
+            assert post(back,origin,changes_path,{"reason":reason})==404
+            for wrong_user in (peer,foreign):
+                wrong=signin(browser,origin,wrong_user.username,pw)
+                assert wrong.goto(origin+review_index).status==200
+                expect(wrong.get_by_role("link",name="تقدم اصطناعي")).to_have_count(0)
+                assert get(wrong,review_detail)==404 and post(wrong,origin,changes_path,{"reason":reason})==404
+            assert len(review_events())==1
+            assert review_page.reload().status==200
+            review_page.get_by_role("link",name="تقدم اصطناعي").click()
+            assert urlsplit(review_page.url).path==review_detail
+            expect(review_page.locator("#note")).to_have_text(NOTE)
+            assert post(review_page,origin,changes_path,{"reason":" "})==400
+            assert post(review_page,origin,changes_path,{"reason":"R"*241})==400
+            review_page.get_by_label("سبب طلب التعديل").fill(reason)
+            review_page.get_by_role("button",name="طلب تعديل").click()
+            expect(review_page.locator("p[role=status]")).to_contain_text("مطلوب تعديل")
+            assert post(review_page,origin,changes_path,{"reason":reason})==200
+            assert post(review_page,origin,changes_path,{"reason":"سبب مختلف"})==400
+            assert back.reload().status==200
+            expect(back.locator("#reason")).to_have_text(reason)
+            expect(back.locator("#reason b")).to_have_count(0)
+            assert post(back,origin,submit_path,{})==400
+            assert owner_view.goto(owner_origin+review_detail).status==404
+            reviewed=review_events()
+            assert [(e["draft_id"],e["actor_id"],e["kind"],e["reason"]) for e in reviewed]==[
+                (row["id"],engineer.id,"SUBMITTED",""),(row["id"],reviewer.id,"CHANGES_REQUESTED",reason)]
+            assert reviewed[1]["created_at"]>=reviewed[0]["created_at"]
+            reviewer_cookie=next(c["value"] for c in review_page.context.cookies() if c["name"]=="sessionid")
+            revoke_reviewer()
+            assert get(review_page,review_index)==404 and get(review_page,review_detail)==404
+            assert post(review_page,origin,changes_path,{"reason":reason})==404
+            assert next(c["value"] for c in review_page.context.cookies() if c["name"]=="sessionid")==reviewer_cookie
+            assert review_events()==reviewed
             source_rename()
             assert back.reload().status==200
             expect(back.locator("#item")).to_contain_text("البند الأصلي للاختبار")
@@ -337,10 +498,38 @@ def run():
             off=signin(browser,origin,peer.username,pw)
             assert get(off,DRAFTS)==404
             assert get(off,saved_path)==404
+            assert get(off,review_index)==404 and get(off,review_detail)==404
+            assert post(off,origin,changes_path,{"reason":reason})==404
+            assert review_events()==reviewed
             assert post(off,origin,CREATE,fields)==404
             assert off.goto(owner_origin+DRAFTS).status==404
             assert state()==persisted
-        print(f"Chromium {browser.version}; PostgreSQL 18.7 OID {oid}; actual Django TLS staging, native session/logout, default OFF")
+        @owner_db
+        def restore_test_assignments():
+            SyntheticAssignment.objects.filter(pk=assignment.pk).update(active=True)
+            SyntheticReviewer.objects.filter(pk=reviewer_grant.pk).update(active=True)
+
+        restore_test_assignments()
+        with staging(env) as (origin,_):
+            race_author=signin(browser,origin,engineer.username,pw)
+            race_keys=[]
+            for case in range(3):
+                race_author.goto(origin+CREATE)
+                for name,value in fields.items():
+                    if name!="assignment":
+                        race_author.locator(f'[name="{name}"]').fill(
+                            f"مسودة التزامن {case}" if name=="title" else value)
+                race_author.get_by_role("button",name="حفظ المسودة الداخلية").click()
+                race_path=urlsplit(race_author.url).path
+                race_author.get_by_role("button",name="إرسال للمراجعة").click()
+                expect(race_author.locator("p[role=status]")).to_contain_text("أُرسلت للمراجعة")
+                race_keys.append(race_path.rstrip("/").split("/")[-1])
+        before_race_drafts=state()
+        race_progress_review(db,role,role_pw,reviewer_grant.pk,reviewer.pk,race_keys)
+        assert state()==before_race_drafts and state()[1]==persisted[1]
+        assert len(review_events())==7  # 2 original, 3 submitted, 2 committed change requests
+        print("Three PostgreSQL lock waits observed: revoke first rejects, transition first persists, same-actor replay reuses ID")
+        print(f"Chromium {browser.version}; PostgreSQL 18.7 OID {oid}; actual Django TLS staging, unchanged draft, append-only submit and request changes, default OFF")
         browser.close()
 
 
