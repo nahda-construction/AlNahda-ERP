@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><meta charset="utf-8"><title>{{ draft.title }}</title>
-<main>{% if reviewer %}<a href="{% url 'progress_reports:review_inbox' %}">صندوق المراجعة</a>
+<main>{% if manager_view %}<a href="{% url 'progress_reports:approval_inbox' %}">صندوق الاعتماد الداخلي</a>
+{% elif reviewer %}<a href="{% url 'progress_reports:review_inbox' %}">صندوق المراجعة</a>
 {% else %}<a href="{% url 'progress_reports:my_drafts' %}">مسوداتي</a>{% endif %}
 <h1>{{ draft.title }}</h1><p role="status">{% if draft.status == 'SUBMITTED' %}أُرسلت للمراجعة · غير منشورة{% elif draft.status == 'CHANGES_REQUESTED' %}مطلوب تعديل · غير منشورة{% else %}مسودة داخلية · غير منشورة{% endif %}</p>
 <dl>
@@ -18,14 +19,26 @@
 <p><time datetime="{{ draft.technical_review_recorded_at }}">{{ draft.technical_review_recorded_at }}</time></p>
 <p>ليس اعتمادًا إداريًا أو ماليًا، ولا إذنًا بالنشر.</p>
 {% endif %}
+{% if draft.internal_approval_recorded %}
+{% if draft.status == 'CHANGES_REQUESTED' %}
+<p id="internal_approval_history">دليل تاريخي: اعتُمدت هذه النسخة داخليًا قبل طلب التعديل، ولا يمثل اعتمادًا حاليًا.</p>
+{% else %}
+<p id="internal_approval_recorded">اعتُمدت هذه النسخة داخليًا فقط · غير منشورة.</p>
+{% endif %}
+<p>لا يمثل هذا إذنًا بالنشر ولا إجراءً ماليًا.</p>
+{% endif %}
 {% if draft.reason %}<p id="reason">{{ draft.reason }}</p>{% endif %}
-{% if not reviewer and draft.status == 'CHANGES_REQUESTED' %}
+{% if not reviewer and not manager_view and draft.status == 'CHANGES_REQUESTED' %}
 {% if replacement %}<a href="{% url 'progress_reports:detail' replacement %}">فتح النسخة البديلة</a>
 {% else %}<a href="{% url 'progress_reports:replacement' draft.id %}">إنشاء نسخة بديلة</a>{% endif %}
 {% endif %}
-{% if not reviewer and draft.status == 'DRAFT' %}
+{% if not reviewer and not manager_view and draft.status == 'DRAFT' %}
 <form method="post" action="{% url 'progress_reports:submit' draft.id %}">
   {% csrf_token %}<button type="submit">إرسال للمراجعة</button>
+</form>
+{% elif manager_view and draft.status == 'SUBMITTED' and not draft.internal_approval_recorded %}
+<form method="post" action="{% url 'progress_reports:record_internal_approval' draft.id %}">
+  {% csrf_token %}<button type="submit">اعتماد داخلي لهذه النسخة</button>
 </form>
 {% elif reviewer and draft.status == 'SUBMITTED' %}
 {% if not draft.technical_review_recorded %}

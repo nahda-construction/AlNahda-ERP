@@ -118,3 +118,27 @@ Disable the profile to preserve evidence; schema downgrade with evidence
 is refused. Actual database sequencing and same-actor replay are checked
 after browser-created submissions using ordinary scoped functions and
 observed PostgreSQL blocking, not by concurrent browser calls.
+
+## Synthetic internal approval of the reviewed version (S5-STAFF-PROGRESS-APPROVE-01)
+
+SRS‑071/088 distinguish the separate technical and manager actions and the
+later publication step. This demonstration uses a named active synthetic
+manager grant scoped to exactly the same project/item as the immutable
+submitted draft, with a person distinct from both preparer and technical
+reviewer, including if either person also has an otherwise matching fixture
+approval grant. The exercised slice requires present technical evidence for
+this version. SUBMITTED alone is not evidence; support for cases without
+technical evidence is outside the fixture, not decided as production policy.
+
+No publishing, publication entitlement, or financial action is provided.
+The existing request-for-changes operation is unchanged: a prior return
+prevents approval; a subsequent return takes precedence in the UI, while
+the existing internal approval remains historical only. A replacement
+inherits neither technical proof nor approval; even following its own
+technical review it is not internally approved without a new manager action.
+The integration checks these outcomes and same-actor replay using observed
+overlapping PostgreSQL transactions after real browser submissions.
+The synthetic manager grants no real role. Commission a new isolated
+runtime with two scoped EXECUTE grants, not broader table rights or an
+in-place existing role update. Turn OFF to preserve history; rollback
+is refused when a recorded approval would be lost.

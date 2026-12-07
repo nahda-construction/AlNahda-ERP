@@ -77,7 +77,7 @@ def my_drafts(request):
 @require_GET
 def detail(request,draft_id):
     actor=_actor(request)
-    row=json.loads(_sql("SELECT public.progress_technical_review_read(%s,%s,FALSE)::text",(actor,draft_id)))
+    row=json.loads(_sql("SELECT public.progress_internal_approval_read(%s,%s,FALSE)::text",(actor,draft_id)))
     replacement=None
     if row["status"]=="CHANGES_REQUESTED":
         replacement=_sql("SELECT public.progress_replacement_for(%s,%s)",(actor,draft_id))
@@ -204,3 +204,42 @@ def complete_technical_review(request,draft_id):
                                           content_type="text/plain; charset=utf-8")
         raise
     return redirect("progress_reports:review_detail",draft_id=draft_id)
+
+
+
+def _manager_read(request,draft_id=None):
+    return json.loads(_sql("SELECT public.progress_internal_approval_read(%s,%s,TRUE)::text",
+                           (_actor(request),draft_id)))
+
+
+@never_cache
+@login_required
+@require_GET
+def approval_inbox(request):
+    return render(request,"progress_reports/approval_inbox.html",{"drafts":_manager_read(request)})
+
+
+@never_cache
+@login_required
+@require_GET
+def approval_detail(request,draft_id):
+    return render(request,"progress_reports/detail.html",{"draft":_manager_read(request,draft_id),"manager_view":True})
+
+
+@never_cache
+@login_required
+@require_POST
+def record_internal_approval(request,draft_id):
+    actor=_actor(request)
+    if (request.FILES or request.content_type!="application/x-www-form-urlencoded"
+        or set(request.POST)-{"csrfmiddlewaretoken"}
+        or any(len(values)!=1 for _,values in request.POST.lists())):
+        raise Http404
+    try:
+        _sql("SELECT public.progress_record_internal_approval(%s,%s)",(actor,draft_id))
+    except DatabaseError as exc:
+        if getattr(exc.__cause__,"sqlstate",None)=="22023":
+            return HttpResponseBadRequest("لا يمكن تسجيل الاعتماد في الحالة الحالية.",
+                                          content_type="text/plain; charset=utf-8")
+        raise
+    return redirect("progress_reports:approval_detail",draft_id=draft_id)

@@ -62,3 +62,14 @@ class SyntheticTechnicalReview(models.Model):
     draft = models.OneToOneField(SyntheticDraft,on_delete=models.PROTECT)
     reviewer = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
     completed_at = models.DateTimeField(default=timezone.now)
+
+
+class SyntheticApprovalEntitlement(models.Model):
+    assignment = models.OneToOneField(SyntheticAssignment,on_delete=models.PROTECT)
+    active = models.BooleanField(default=True)
+
+
+class SyntheticInternalApproval(models.Model):
+    review = models.OneToOneField(SyntheticTechnicalReview,on_delete=models.PROTECT)
+    manager = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    approved_at = models.DateTimeField(default=timezone.now)

@@ -154,7 +154,9 @@ def provision(db,role,password):
                           "progress_review_read(integer,uuid,boolean)","progress_review_write(integer,uuid,text,text)",
                           "progress_replacement_for(integer,uuid)","progress_save_replacement(integer,uuid,text,text)",
                           "progress_technical_review_read(integer,uuid,boolean)",
-                          "progress_complete_technical_review(integer,uuid)"):
+                          "progress_complete_technical_review(integer,uuid)",
+                          "progress_internal_approval_read(integer,uuid,boolean)",
+                          "progress_record_internal_approval(integer,uuid)"):
             c.execute(sql.SQL("GRANT EXECUTE ON FUNCTION public."+signature+" TO {}").format(name))
     with runtime_connection(db,role,password) as connection:
         assert connection.execute("""
@@ -168,8 +170,11 @@ def provision(db,role,password):
                    has_table_privilege(current_user,'progress_reports_syntheticreviewer','SELECT,INSERT,UPDATE,DELETE'),
                    has_function_privilege(current_user,'public.progress_can_review(integer,bigint)','EXECUTE'),
                    has_table_privilege(current_user,'progress_reports_syntheticdraftreplacement','SELECT,INSERT,UPDATE,DELETE'),
-                   has_table_privilege(current_user,'progress_reports_synthetictechnicalreview','SELECT,INSERT,UPDATE,DELETE')
-        """).fetchone()==(False,)*11
+                   has_table_privilege(current_user,'progress_reports_synthetictechnicalreview','SELECT,INSERT,UPDATE,DELETE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticapprovalentitlement','SELECT,INSERT,UPDATE,DELETE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticinternalapproval','SELECT,INSERT,UPDATE,DELETE'),
+                   has_function_privilege(current_user,'public.progress_can_approve(integer,bigint,integer)','EXECUTE')
+        """).fetchone()==(False,)*14
 
 
 def race_progress_review(db,role,password,active_grant,actor,draft_ids):
@@ -361,6 +366,58 @@ def race_technical_review(db,role,password,reviewer,originals):
                 assert proof==[(original_id,)] and result==original_id and returned==[]
 
 
+def race_internal_approval(db,role,password,manager,reviewer,originals):
+    approve="SELECT public.progress_record_internal_approval(%s,%s)"
+    change="SELECT public.progress_review_write(%s,%s,'CHANGES_REQUESTED','طلب تعديل بالتزامن')"
+    with (
+        runtime_connection(db,role,password) as first,
+        runtime_connection(db,role,password) as second,
+        runtime_connection(db,db["USER"],db["PASSWORD"]) as observer,
+        ThreadPoolExecutor(max_workers=1) as executor,
+    ):
+        observer.autocommit=True
+        for conn in (first,second):
+            conn.execute("SET statement_timeout='10s'")
+            conn.commit()
+
+        def apply(query,key):
+            try:
+                result=second.execute(query,(manager if query==approve else reviewer,key)).fetchone()[0]
+                second.commit()
+                return result
+            except Error as exc:
+                second.rollback()
+                return exc.sqlstate
+
+        for key,head,tail in zip(originals,(change,approve,approve),(approve,change,approve),strict=True):
+            first.execute("SELECT public.progress_complete_technical_review(%s,%s)",(reviewer,key))
+            first.commit()
+            original_id=first.execute(head,(manager if head==approve else reviewer,key)).fetchone()[0]
+            pending=executor.submit(apply,tail,key)
+            try:
+                ends=monotonic()+5
+                while monotonic()<ends:
+                    blockers=observer.execute("SELECT pg_blocking_pids(%s)",(second.info.backend_pid,)).fetchone()[0]
+                    if first.info.backend_pid in blockers:
+                        break
+                    sleep(.02)
+                else:
+                    raise AssertionError("Expected concurrent approval action to wait")
+            finally:
+                first.commit()
+            result=pending.result(timeout=10)
+            proof=observer.execute("""SELECT a.id FROM public.progress_reports_syntheticinternalapproval a
+              JOIN public.progress_reports_synthetictechnicalreview t ON t.id=a.review_id WHERE t.draft_id=%s""",(key,)).fetchall()
+            returned=observer.execute("""SELECT id FROM public.progress_reports_syntheticreviewevent
+                WHERE draft_id=%s AND kind='CHANGES_REQUESTED'""",(key,)).fetchall()
+            if head==change:
+                assert result=="22023" and proof==[] and returned==[(original_id,)]
+            elif tail==change:
+                assert proof==[(original_id,)] and isinstance(result,int) and returned==[(result,)]
+            else:
+                assert proof==[(original_id,)] and result==original_id and returned==[]
+
+
 def run():
     name=os.environ.get("POSTGRES_DB","")
     if not __debug__ or not re.fullmatch(r"erp_progress_stage_[a-f0-9]{12}",name) or os.environ.get("POSTGRES_HOST")!="127.0.0.1":
@@ -376,7 +433,7 @@ def run():
     from django.utils import timezone
     from apps.access_control.models import ProjectAccess
     from apps.contracts.models import SyntheticTechnicalHistoryMeasurement,SyntheticTechnicalMeasureAssignment
-    from apps.progress_reports.models import SyntheticAssignment,SyntheticDraft,SyntheticDraftReplacement,SyntheticReviewEvent,SyntheticReviewer,SyntheticTechnicalReview
+    from apps.progress_reports.models import SyntheticAssignment,SyntheticDraft,SyntheticDraftReplacement,SyntheticReviewEvent,SyntheticReviewer,SyntheticTechnicalReview,SyntheticApprovalEntitlement,SyntheticInternalApproval
     from apps.projects.models import Project,WorkNode
     from apps.accounting.models import LedgerPosting
     from apps.inventory.models import StockMovement
@@ -414,6 +471,7 @@ def run():
     peer=employee("synthetic-progress-peer")
     foreign=employee("synthetic-progress-foreign")
     reviewer=employee("synthetic-progress-reviewer")
+    manager=employee("synthetic-progress-manager")
     general=employee("synthetic-progress-unassigned")
     inactive=employee("synthetic-progress-inactive",active=False)
     owner_only=employee("synthetic-progress-owner",staff=False)
@@ -422,6 +480,10 @@ def run():
     other=SyntheticAssignment.objects.create(employee=foreign,project=p2,item=outside)
     reviewer_scope=SyntheticAssignment.objects.create(employee=reviewer,project=p1,item=active)
     reviewer_grant=SyntheticReviewer.objects.create(assignment=reviewer_scope)
+    manager_scope=SyntheticAssignment.objects.create(employee=manager,project=p1,item=active)
+    manager_grant=SyntheticApprovalEntitlement.objects.create(assignment=manager_scope)
+    for approval_scope in (assignment,reviewer_scope,same,other):
+        SyntheticApprovalEntitlement.objects.create(assignment=approval_scope)
     for assigned in (assignment,same,other):
         SyntheticReviewer.objects.create(assignment=assigned)
     closed_scope=SyntheticAssignment.objects.create(employee=engineer,project=p1,item=closed)
@@ -796,6 +858,103 @@ def run():
             assert get(off,tech_detail)==404 and post(off,origin,tech_action,{})==404
         assert len(technical_proof())==3 and state()==frozen
         print("Technical review: immutable once; return-before blocks, return-after keeps historical evidence only; concurrent retry reuses ID; no successor inherits proof")
+        @owner_db
+        def approval_records():
+            return list(SyntheticInternalApproval.objects.order_by("id").values("id","review_id","review__draft_id",
+                                                                               "manager_id","approved_at"))
+
+        @owner_db
+        def set_manager(active):
+            SyntheticApprovalEntitlement.objects.filter(pk=manager_grant.pk).update(active=active)
+
+        approval_index=DRAFTS+"approval/"
+        chosen=technical_races[2]
+        approval_detail=approval_index+chosen+"/"
+        approval_action=approval_detail+"approve/"
+        unproven=approval_index+new_child_id+"/"
+        assert approval_records()==[]
+        before_state=state()
+        before_tech=technical_proof()
+        before_review=review_events()
+        with staging(env) as (origin,owner_origin):
+            mdl=signin(browser,origin,manager.username,pw)
+            assert mdl.goto(origin+approval_index).status==200
+            expect(mdl.get_by_role("link",name="مراجعة فنية متزامنة 2")).to_be_visible()
+            assert get(mdl,unproven)==404 and post(mdl,origin,unproven+"approve/",{})==404
+            for wrong_user in (engineer,reviewer,peer,foreign,general):
+                denied=signin(browser,origin,wrong_user.username,pw)
+                assert get(denied,approval_detail)==404 and post(denied,origin,approval_action,{})==404
+            no_owner=browser.new_context(ignore_https_errors=True).new_page()
+            assert no_owner.goto(owner_origin+approval_detail).status==404
+            assert mdl.goto(origin+approval_detail).status==200
+            assert post(mdl,origin,approval_action,{"publish":"1"})==404
+            assert approval_records()==[]
+            mdl.get_by_role("button",name="اعتماد داخلي لهذه النسخة").click()
+            expect(mdl.locator("#internal_approval_recorded")).to_be_visible()
+            expect(mdl.locator("#internal_approval_history")).to_have_count(0)
+            assert post(mdl,origin,approval_action,{})==200
+            applied=approval_records()
+            assert len(applied)==1 and str(applied[0]["review__draft_id"])==chosen and applied[0]["manager_id"]==manager.pk
+            assert state()==before_state and technical_proof()==before_tech and review_events()==before_review
+            approvals_cookie=next(c["value"] for c in mdl.context.cookies() if c["name"]=="sessionid")
+            set_manager(False)
+            assert get(mdl,approval_index)==404 and get(mdl,approval_detail)==404
+            assert post(mdl,origin,approval_action,{})==404
+            assert next(c["value"] for c in mdl.context.cookies() if c["name"]=="sessionid")==approvals_cookie
+            assert approval_records()==applied
+            set_manager(True)
+            named_reviewer=signin(browser,origin,reviewer.username,pw)
+            assert named_reviewer.goto(origin+review_index+chosen+"/").status==200
+            named_reviewer.get_by_label("سبب طلب التعديل").fill("تعديل بعد الاعتماد الداخلي — تاريخ محفوظ")
+            named_reviewer.get_by_role("button",name="طلب تعديل").click()
+            assert mdl.goto(origin+approval_detail).status==200
+            expect(mdl.locator("p[role=status]")).to_contain_text("مطلوب تعديل")
+            expect(mdl.locator("#internal_approval_history")).to_be_visible()
+            expect(mdl.locator("#internal_approval_recorded")).to_have_count(0)
+            assert post(mdl,origin,approval_action,{})==400 and approval_records()==applied
+
+            author=signin(browser,origin,engineer.username,pw)
+            assert author.goto(origin+DRAFTS+chosen+"/").status==200
+            expect(author.locator("#internal_approval_history")).to_be_visible()
+            author.get_by_role("link",name="إنشاء نسخة بديلة").click()
+            author.get_by_label("عنوان النسخة البديلة").fill("بديل بلا اعتماد موروث")
+            author.get_by_label("نص النسخة البديلة").fill("تفاصيل مستقلة")
+            author.get_by_role("button",name="حفظ النسخة البديلة").click()
+            no_inherited_key=urlsplit(author.url).path.rstrip("/").split("/")[-1]
+            author.get_by_role("button",name="إرسال للمراجعة").click()
+            expect(author.locator("#internal_approval_history, #internal_approval_recorded")).to_have_count(0)
+            assert get(mdl,approval_index+no_inherited_key+"/")==404
+            assert named_reviewer.goto(origin+review_index+no_inherited_key+"/").status==200
+            expect(named_reviewer.locator("#technical_review_history, #technical_review_recorded")).to_have_count(0)
+            named_reviewer.get_by_role("button",name="تسجيل اكتمال المراجعة الفنية").click()
+            assert mdl.goto(origin+approval_index+no_inherited_key+"/").status==200
+            expect(mdl.locator("#internal_approval_history, #internal_approval_recorded")).to_have_count(0)
+            expect(mdl.get_by_role("button",name="اعتماد داخلي لهذه النسخة")).to_be_visible()
+            assert approval_records()==applied
+
+            cases=[]
+            for number in range(3):
+                author.goto(origin+CREATE)
+                for name,value in fields.items():
+                    if name!="assignment":
+                        author.locator(f'[name="{name}"]').fill(
+                            f"اعتماد داخلي متزامن {number}" if name=="title" else value)
+                author.get_by_role("button",name="حفظ المسودة الداخلية").click()
+                cases.append(urlsplit(author.url).path.rstrip("/").split("/")[-1])
+                author.get_by_role("button",name="إرسال للمراجعة").click()
+                expect(author.locator("p[role=status]")).to_contain_text("أُرسلت للمراجعة")
+            frozen=state()
+            race_internal_approval(db,role,role_pw,manager.pk,reviewer.pk,cases)
+            assert frozen==state() and frozen[1]==persisted[1]
+            assert len(approval_records())==3 and approval_records()[0]==applied[0]
+            assert get(mdl,approval_index+cases[0]+"/")==404
+            assert mdl.goto(origin+approval_index+cases[1]+"/").status==200
+            expect(mdl.locator("#internal_approval_history")).to_be_visible()
+        with staging(env|{"ERP_STAGING_PROGRESS_REPORTS":"0"}) as (origin,_):
+            off=signin(browser,origin,manager.username,pw)
+            assert get(off,approval_index)==404 and get(off,approval_detail)==404
+            assert post(off,origin,approval_action,{})==404 and len(approval_records())==3
+        print("Internal approval: distinct named manager; evidence-bound and never inherited; both return orders and exact retry observed; no publishing or finance")
         print(f"Chromium {browser.version}; PostgreSQL 18.7 OID {oid}; actual Django TLS staging, unchanged draft, append-only submit and request changes, default OFF")
         browser.close()
 
