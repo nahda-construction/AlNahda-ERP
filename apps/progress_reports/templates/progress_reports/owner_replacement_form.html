@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><title>نشر بديل اصطناعي للمالك</title>
+<main><a href="{% url 'progress_reports:publication_detail' draft_id %}">العودة إلى السجل الداخلي</a>
+<h1>نشر بديل اصطناعي للمالك</h1>
+<p>عند الحفظ يصبح الإصدار المختار هو الساري بدل سابقه. لا يتغير السجل الداخلي.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">نشر البديل الاصطناعي</button></form>
+</main></html>

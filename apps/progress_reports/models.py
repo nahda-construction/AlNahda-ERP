@@ -106,7 +106,7 @@ class SyntheticOwnerProjectGrant(models.Model):
 class SyntheticOwnerTextProjection(models.Model):
     id = models.UUIDField(primary_key=True,default=uuid4,editable=False)
     publication_record = models.OneToOneField(SyntheticPublicationRecord,on_delete=models.PROTECT)
-    fixture_project = models.OneToOneField("projects.Project",on_delete=models.PROTECT)
+    fixture_project = models.ForeignKey("projects.Project",on_delete=models.PROTECT)
     released_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
     safe_title = models.CharField(max_length=120)
     safe_summary = models.CharField(max_length=800)
@@ -187,3 +187,33 @@ class SyntheticOwnerPublicationVersion(models.Model):
     class Meta:
         db_table = "progress_owner_series_version"
         default_permissions = ()
+
+
+class SyntheticOwnerReplacementImage(models.Model):
+    projection = models.OneToOneField(SyntheticOwnerTextProjection, on_delete=models.PROTECT)
+    image = models.OneToOneField(SyntheticPrivateV2Image, on_delete=models.PROTECT)
+
+    class Meta:
+        default_permissions = ()
+
+
+class SyntheticOwnerWithdrawalEntitlement(models.Model):
+    assignment = models.OneToOneField(SyntheticAssignment, on_delete=models.PROTECT)
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        default_permissions = ()
+
+
+class SyntheticOwnerWithdrawal(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    series = models.OneToOneField(SyntheticOwnerPublicationSeries, on_delete=models.PROTECT)
+    projection = models.OneToOneField(SyntheticOwnerTextProjection, on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    reason = models.CharField(max_length=400)
+    withdrawn_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [models.CheckConstraint(condition=~Q(reason__regex=r"^\s*$"),
+                                              name="progress_syn_owner_withdrawal_reason")]

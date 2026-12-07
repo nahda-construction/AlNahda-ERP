@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><title>عروض المالك السارية للمخول بالسحب</title>
+<main><h1>عروض المالك السارية للمخول بالسحب</h1>
+<ul>{% for entry in entries %}
+<li><a href="{% url 'progress_reports:withdraw_owner_projection' entry.id %}">{{ entry.title }}</a></li>
+{% empty %}<li>لا توجد عروض سارية في نطاق تفويضك.</li>{% endfor %}
+</ul></main></html>

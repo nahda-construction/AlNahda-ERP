@@ -1,4 +1,5 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><meta charset="utf-8"><title>حُفظ النص المختار</title>
 <main><h1>حُفظ النص المختار للعرض الاصطناعي</h1><p id="projection_id">{{ projection_id }}</p>
-<p>هذا معرّف اختبار داخلي، وليس رابط مشاركة.</p></main></html>
+<p>هذا معرّف اختبار داخلي، وليس رابط مشاركة.</p>{% if show_withdrawal %}<p><a href="{% url 'progress_reports:withdraw_owner_projection' projection_id %}">سحب العرض بتفويض مستقل</a></p>{% endif %}
+</main></html>

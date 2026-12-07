@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><title>سحب العرض الاصطناعي</title>
+<main><h1>سحب العرض الاصطناعي</h1>
+{% if receipt %}<p role="status">سُحب العرض دون إرجاع إصدار أقدم.</p><p id="withdrawal_receipt">{{ receipt }}</p>
+{% else %}
+<p>السحب لا يحذف التقرير أو مرفقاته من السجل الداخلي. لن يعود الإصدار السابق للعرض.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">سحب العرض صراحةً</button></form>
+{% endif %}
+</main></html>
