@@ -308,3 +308,60 @@ class SyntheticInvoiceEntry(models.Model):
             models.CheckConstraint(condition=Q(request_digest__regex=r"^[0-9a-f]{64}$"),
                                    name="purch_entry_digest_shape"),
         ]
+
+
+class SyntheticInvoiceWorkflowPolicy(models.Model):
+    """One explicit test-only accounting policy for a single project."""
+
+    project = models.OneToOneField("projects.Project", on_delete=models.PROTECT)
+    company = models.ForeignKey("projects.Party", on_delete=models.PROTECT)
+    expense = models.ForeignKey("accounting.Account", on_delete=models.PROTECT, related_name="+")
+    payable = models.ForeignKey("accounting.Account", on_delete=models.PROTECT, related_name="+")
+    center = models.ForeignKey("accounting.CostCenter", on_delete=models.PROTECT)
+    version = models.CharField(max_length=40, default="SYNTHETIC-INV-POLICY/v1")
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(version="SYNTHETIC-INV-POLICY/v1") & ~Q(expense=F("payable")),
+                                   name="purch_workflow_policy_v1"),
+        ]
+
+
+class SyntheticInvoiceWorkflowDraft(models.Model):
+    """Proof that the draft was entered through a particular workflow policy."""
+
+    invoice = models.OneToOneField(SyntheticInvoiceEntry, on_delete=models.PROTECT, primary_key=True)
+    policy = models.ForeignKey(SyntheticInvoiceWorkflowPolicy, on_delete=models.PROTECT)
+
+
+class SyntheticWorkflowPostIntent(models.Model):
+    """Private SQL intent. Included in Django state for correct isolated DB flush."""
+
+    invoice = models.OneToOneField(SyntheticInvoiceWorkflowDraft, primary_key=True, on_delete=models.PROTECT)
+    company = models.ForeignKey("projects.Party", on_delete=models.PROTECT, db_index=False)
+    journal_id = models.UUIDField(unique=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, db_index=False)
+    request_key = models.UUIDField()
+    fingerprint = models.CharField(max_length=64)
+    transaction_id = models.BigIntegerField()
+    login_role = models.CharField(max_length=63)
+
+    class Meta:
+        db_table = "purchasing_workflow_post_intent"
+        constraints = [models.CheckConstraint(condition=Q(fingerprint__regex=r"^[a-f0-9]{64}$"),
+                                              name="purch_workflow_intent_fingerprint")]
+
+
+class SyntheticWorkflowFirstPayable(models.Model):
+    """An immutable company/invoice identity and the genuine accounting outcome."""
+
+    pk = models.CompositePrimaryKey("company_id", "invoice_id")
+    invoice = models.OneToOneField(SyntheticInvoiceWorkflowDraft, on_delete=models.PROTECT)
+    company = models.ForeignKey("projects.Party", on_delete=models.PROTECT, db_index=False)
+    approval = models.OneToOneField(SupplierInvoiceApproval, on_delete=models.PROTECT)
+    journal = models.OneToOneField("accounting.JournalDraft", on_delete=models.PROTECT)
+    posting = models.OneToOneField("accounting.LedgerPosting", on_delete=models.PROTECT)
+    receipt = models.OneToOneField("accounting.PostingReceipt", on_delete=models.PROTECT)
+
+    class Meta:
+        db_table = "purchasing_workflow_first_payable"

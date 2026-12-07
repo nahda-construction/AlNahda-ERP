@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مسار فاتورة خدمة تجريبي</title>
+<main>
+<h1>مسار فاتورة خدمة تجريبي</h1>
+<p>بيانات اصطناعية فقط، وليست للتشغيل الفعلي.</p>
+{% if form %}
+<form method="post">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button type="submit">حفظ الفاتورة للمراجعة</button>
+</form>
+{% elif not entry %}
+<h2>فواتير المشروع للمراجعة</h2>
+<ul>{% for item in queue %}
+  <li><a href="{% url 'invoice_workflow_detail' item.id %}">{{ item.reference }}</a> · {% if item.ready %}جاهزة للمراجعة{% else %}موقوفة للمراجعة{% endif %}</li>
+{% empty %}<li>لا توجد فواتير في الاختبار بعد.</li>{% endfor %}</ul>
+{% else %}
+<h2>فاتورة {{ entry.reference }}</h2>
+<p role="status">{% if receipt %}حُفظ الاعتماد وقيد الذمة معًا{% elif posting_feedback %}{{ posting_feedback }}{% elif entry.ready %}جاهزة للمراجعة{% else %}محفوظة وموقوفة للمراجعة{% endif %}</p>
+{% if receipt %}<p>إيصال القيد: <output>{{ receipt }}</output></p>{% endif %}
+{% if witness %}
+<form method="post" action="{% url 'invoice_workflow_post' entry.id %}">
+  {% csrf_token %}
+  <input type="hidden" name="witness" value="{{ witness }}">
+  <button type="submit">اعتماد وترحيل</button>
+</form>
+{% endif %}
+<ul>{% for reason in reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+<dl>
+  <dt>مشّغل الإدخال</dt><dd>{{ entry.preparer }}</dd>
+  <dt>مستند الشراء المباشر</dt><dd>{{ entry.purchase }}</dd>
+  <dt>قبول الخدمة</dt><dd>{{ entry.receipt }}</dd>
+  <dt>مرجع مستند الفاتورة</dt><dd>{{ entry.document }}</dd>
+  <dt>الكمية</dt><dd>{{ entry.quantity }}</dd>
+  <dt>سعر الوحدة</dt><dd>{{ entry.price }}</dd>
+  <dt>الصافي</dt><dd>{{ entry.net }} {{ entry.currency }}</dd>
+</dl>
+{% endif %}
+</main>
+</html>
