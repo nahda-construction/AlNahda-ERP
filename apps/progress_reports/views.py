@@ -1,5 +1,6 @@
 """Internal synthetic staging access to the employee's own progress drafts."""
 import json
+from uuid import UUID
 
 from django import forms
 from django.conf import settings
@@ -290,6 +291,12 @@ def register_publication(request,draft_id):
 class OwnerProjectionForm(forms.Form):
     safe_title = forms.CharField(label="عنوان آمن موجّه للمالك",max_length=120)
     safe_summary = forms.CharField(label="ملخص آمن موجّه للمالك",max_length=800,widget=forms.Textarea)
+    images = forms.TypedMultipleChoiceField(label="صور الاختبار المختارة",required=False,coerce=UUID,
+                                            widget=forms.CheckboxSelectMultiple)
+
+    def __init__(self,*args,image_choices,**kwargs):
+        super().__init__(*args,**kwargs)
+        self.fields["images"].choices=[(item["id"],f'صورة اصطناعية {item["code"]}') for item in image_choices]
 
 
 @never_cache
@@ -303,16 +310,19 @@ def release_owner_projection(request,draft_id):
     if not candidate["record_id"] or candidate["returned"]:
         raise Http404
     post=request.method=="POST"
-    form=OwnerProjectionForm(request.POST if post else None)
+    choices=json.loads(_sql("SELECT public.progress_owner_attachment_choices(%s,%s)::text",(actor,draft_id)))
+    form=OwnerProjectionForm(request.POST if post else None,image_choices=choices)
     if post:
+        fields=set(request.POST)-{"csrfmiddlewaretoken"}
         if (request.FILES or request.content_type!="application/x-www-form-urlencoded"
-            or set(request.POST)-{"csrfmiddlewaretoken"}!=set(form.fields)
-            or any(len(values)!=1 for _,values in request.POST.lists())):
+            or fields-{"images"}!={"safe_title","safe_summary"}
+            or any(len(values)!=1 for key,values in request.POST.lists() if key!="images")):
             raise Http404
         if form.is_valid():
             try:
-                projection_id=_sql("SELECT public.progress_release_owner_projection(%s,%s,%s,%s)",
-                    (actor,draft_id,form.cleaned_data["safe_title"],form.cleaned_data["safe_summary"]))
+                projection_id=_sql("SELECT public.progress_release_owner_projection_images(%s,%s,%s,%s,%s::uuid[])",
+                    (actor,draft_id,form.cleaned_data["safe_title"],form.cleaned_data["safe_summary"],
+                     form.cleaned_data["images"]))
             except DatabaseError as exc:
                 if getattr(exc.__cause__,"sqlstate",None)!="22023":
                     raise

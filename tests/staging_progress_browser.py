@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import date
+from hashlib import sha256
 import http.client
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import os
@@ -23,6 +24,7 @@ from playwright.sync_api import expect,sync_playwright
 from psycopg import Error,sql
 
 from tests.invoice_pilot_browser_acceptance import runtime_connection
+from tests.staging_progress_attachment_fixtures import PNG_FIXTURES
 
 STAFF="staff-progress.localhost"
 OWNER="owner-progress.localhost"
@@ -158,7 +160,9 @@ def provision(db,role,password):
                           "progress_internal_approval_read(integer,uuid,boolean)",
                           "progress_record_internal_approval(integer,uuid)",
                           "progress_publication_read(integer,uuid)","progress_register_publication(integer,uuid)",
-                          "progress_owner_read(integer,uuid)","progress_release_owner_projection(integer,uuid,text,text)"):
+                          "progress_owner_read(integer,uuid)","progress_release_owner_projection_images(integer,uuid,text,text,uuid[])",
+                          "progress_owner_attachment_choices(integer,uuid)","progress_owner_attachment_list(integer,uuid)",
+                          "progress_owner_attachment_bytes(integer,uuid,uuid)"):
             c.execute(sql.SQL("GRANT EXECUTE ON FUNCTION public."+signature+" TO {}").format(name))
     with runtime_connection(db,role,password) as connection:
         assert connection.execute("""
@@ -181,8 +185,11 @@ def provision(db,role,password):
                    has_function_privilege(current_user,'public.progress_can_register_publication(integer,bigint)','EXECUTE'),
                    has_table_privilege(current_user,'progress_reports_syntheticownerprojectgrant','SELECT,INSERT,UPDATE,DELETE'),
                    has_table_privilege(current_user,'progress_reports_syntheticownertextprojection','SELECT,INSERT,UPDATE,DELETE'),
-                   has_function_privilege(current_user,'public.progress_owner_allowed(integer,uuid)','EXECUTE')
-        """).fetchone()==(False,)*20
+                   has_function_privilege(current_user,'public.progress_owner_allowed(integer,uuid)','EXECUTE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticfixtureimage','SELECT,INSERT,UPDATE,DELETE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticownerattachment','SELECT,INSERT,UPDATE,DELETE'),
+                   has_function_privilege(current_user,'public.progress_release_owner_projection(integer,uuid,text,text)','EXECUTE')
+        """).fetchone()==(False,)*23
 
 
 def race_progress_review(db,role,password,active_grant,actor,draft_ids):
@@ -495,7 +502,7 @@ def run():
     from django.utils import timezone
     from apps.access_control.models import ProjectAccess
     from apps.contracts.models import SyntheticTechnicalHistoryMeasurement,SyntheticTechnicalMeasureAssignment
-    from apps.progress_reports.models import SyntheticAssignment,SyntheticDraft,SyntheticDraftReplacement,SyntheticReviewEvent,SyntheticReviewer,SyntheticTechnicalReview,SyntheticApprovalEntitlement,SyntheticInternalApproval,SyntheticPublicationEntitlement,SyntheticPublicationRecord,SyntheticOwnerProjectGrant,SyntheticOwnerTextProjection
+    from apps.progress_reports.models import SyntheticAssignment,SyntheticDraft,SyntheticDraftReplacement,SyntheticReviewEvent,SyntheticReviewer,SyntheticTechnicalReview,SyntheticApprovalEntitlement,SyntheticInternalApproval,SyntheticPublicationEntitlement,SyntheticPublicationRecord,SyntheticOwnerProjectGrant,SyntheticOwnerTextProjection,SyntheticFixtureImage,SyntheticOwnerAttachment
     from apps.projects.models import Project,WorkNode
     from apps.accounting.models import LedgerPosting
     from apps.inventory.models import StockMovement
@@ -1125,6 +1132,20 @@ def run():
             assert post(off,origin,pub_action,{})==404 and len(publication_records())==3
         print("Internal publication registration: exact approved non-returned version, independent entitlement, title/note-only immutable snapshot and empty manifest; no owner or real publication")
         @owner_db
+        def commission_fixture_pngs():
+            pics={}
+            for code,(payload,expected) in PNG_FIXTURES.items():
+                assert sha256(payload).hexdigest()==expected
+                pics[code]=SyntheticFixtureImage.objects.create(
+                    project=p1 if code.startswith("A") else p2,fixture_code=code,payload=payload
+                ).pk
+            return pics
+
+        @owner_db
+        def selected_pngs():
+            return set(SyntheticOwnerAttachment.objects.values_list("projection_id","image_id"))
+
+        @owner_db
         def owner_projections():
             return list(SyntheticOwnerTextProjection.objects.order_by("fixture_project_id").values())
 
@@ -1158,11 +1179,12 @@ def run():
             SyntheticPublicationEntitlement.objects.create(assignment=scope_b_publisher)
 
         commission_owner_b_pipeline()
+        images=commission_fixture_pngs()
         path_a=pub_index+concurrent_keys[2]+"/owner-projection/"
         alt_path=pub_index+no_inherited_key+"/owner-projection/"
         safe_a={"safe_title":"تحديث المالك للمشروع ألف","safe_summary":"ملخص إيجابي مختار <b>كنص عادي</b>"}
         safe_b={"safe_title":"تحديث المالك للمشروع باء","safe_summary":"تقدم المشروع الثاني · تحديث مُختار"}
-        assert owner_projections()==[]
+        assert owner_projections()==[] and selected_pngs()==set()
         with staging(env) as (staff_host,owner_host):
             no_owner=browser.new_context(ignore_https_errors=True).new_page()
             assert no_owner.goto(owner_host+"/reports/").status==404
@@ -1203,6 +1225,17 @@ def run():
                 fixture_runtime.execute("SELECT public.progress_register_publication(%s,%s)",(publisher.pk,no_inherited_key))
             path_b=pub_index+b_key+"/owner-projection/"
             assert post(actor_a,staff_host,path_b,safe_b)==404
+            assert post(actor_a,staff_host,path_a,safe_a|{"images":str(images["B-01"])})==400
+            # Direct approved contract invocation tests atomic candidate rollback beyond form filtering.
+            try:
+                with runtime_connection(db,role,role_pw) as fixture_runtime:
+                    fixture_runtime.execute("SELECT public.progress_release_owner_projection_images(%s,%s,%s,%s,%s::uuid[])",
+                        (publisher.pk,concurrent_keys[2],safe_a["safe_title"],safe_a["safe_summary"],[images["B-01"]]))
+            except Error as exc:
+                assert exc.sqlstate=="42501"
+            else:
+                raise AssertionError("Cross-project selection unexpectedly committed")
+            assert owner_projections()==[] and selected_pngs()==set()
             assert get(actor_a,alt_path)==200 and post(actor_a,staff_host,alt_path,safe_a)==404
             assert owner_projections()==[]
             # Exact approval and the prior internal record alone do not cross the display boundary.
@@ -1216,17 +1249,29 @@ def run():
             actor_b=signin(browser,staff_host,publisher_b.username,pw)
             assert post(actor_b,staff_host,path_a,safe_a)==404
             keys=[]
-            for author,path,selected in ((actor_a,path_a,safe_a),(actor_b,path_b,safe_b)):
+            for author,path,selected,fixture in ((actor_a,path_a,safe_a,"A-01"),(actor_b,path_b,safe_b,"B-01")):
                 assert author.goto(staff_host+path).status==200
                 author.get_by_label("عنوان آمن موجّه للمالك").fill(selected["safe_title"])
                 author.get_by_label("ملخص آمن موجّه للمالك").fill(selected["safe_summary"])
+                author.locator(f'input[name="images"][value="{images[fixture]}"]').check()
                 author.get_by_role("button",name="حفظ النص المختار للعرض الاصطناعي").click()
                 keys.append(author.locator("#projection_id").inner_text())
-                assert post(author,staff_host,path,selected)==200
-                assert post(author,staff_host,path,selected|{"safe_summary":"محتوى بديل"})==400
+                request=selected|{"images":str(images[fixture])}
+                assert post(author,staff_host,path,request)==200
+                assert post(author,staff_host,path,request|{"safe_summary":"محتوى بديل"})==400
+                assert post(author,staff_host,path,selected)==400
+            assert post(actor_a,staff_host,path_a,safe_a|{"images":str(images["A-02"])})==400
+            csrf=next(c["value"] for c in actor_a.context.cookies() if c["name"]=="csrftoken")
+            append_status=actor_a.evaluate("""async ([path,fields,pictureIds])=>{
+                const body=new URLSearchParams(fields);for(const id of pictureIds) body.append('images',id);
+                return (await fetch(path,{method:'POST',body})).status;
+            }""",[path_a,safe_a|{"csrfmiddlewaretoken":csrf},[str(images["A-01"]),str(images["A-02"])]])
+            assert append_status==400
             assert keys[0]!=concurrent_keys[2] and keys[1]!=b_key
             rows=owner_projections()
             assert {str(r["id"]) for r in rows}==set(keys)
+            selected_links={(keys[0],str(images["A-01"])),(keys[1],str(images["B-01"]))}
+            assert {(str(k),str(v)) for k,v in selected_pngs()}==selected_links
             assert (state(),review_events(),approval_records(),technical_proof(),publication_records())==frozen_before
             exact_a="/reports/"+keys[0]+"/"
             exact_b="/reports/"+keys[1]+"/"
@@ -1249,12 +1294,52 @@ def run():
                 for forbidden in ("SYN-OLD-EVIDENCE","عنوان داخلي للمشروع الثاني",concurrent_keys[2],b_key,
                                   "publication_record","اعتماد داخلي","المرفقات","/employees/",hidden["safe_title"]):
                     assert forbidden not in raw
+                assert str(images["A-02"]) not in raw and "A-02" not in raw
                 assert NOTE not in raw and "نص اصطناعي ثابت" not in raw
                 assert post(viewer,owner_host,own,{})==405
                 denied_detail=viewer.goto(owner_host+other_key)
                 assert denied_detail.status==404 and "no-store" in denied_detail.headers["cache-control"]
                 assert denied_detail.text()=="هذا المحتوى غير متاح."
                 assert viewer.goto(owner_host+"/employees/progress/").status==404
+            def download_path(report_path,fixture):
+                return report_path+"images/"+str(images[fixture])+"/"
+
+            def matched_denial(page,path):
+                denied=page.goto(owner_host+path)
+                assert denied.status==404 and "no-store" in denied.headers["cache-control"]
+                assert "content-disposition" not in denied.headers
+                assert denied.text()=="هذا المحتوى غير متاح."
+
+            for audience,report_path,fixture in ((owner_a,exact_a,"A-01"),(owner2,exact_b,"B-01")):
+                assert audience.goto(owner_host+report_path).status==200
+                expected_path=download_path(report_path,fixture)
+                link=audience.locator("#report_attachments a")
+                expect(link).to_have_count(1)
+                expect(link).to_have_attribute("href",expected_path)
+                result=audience.evaluate("""async p=>{const r=await fetch(p);return [r.status,
+                    r.headers.get('content-type'),r.headers.get('cache-control'),r.headers.get('content-disposition'),
+                    r.headers.get('x-content-type-options')]}""",expected_path)
+                assert result[0]==200 and result[1]=="image/png" and "no-store" in result[2]
+                assert result[3]=='attachment; filename="synthetic-progress.png"' and result[4]=="nosniff"
+                with audience.expect_download() as event:
+                    link.click()
+                received=event.value.path().read_bytes()
+                assert received==PNG_FIXTURES[fixture][0] and sha256(received).hexdigest()==PNG_FIXTURES[fixture][1]
+
+            matched_denial(owner_a,download_path(exact_a,"A-02"))
+            matched_denial(owner_a,download_path(exact_b,"B-01"))
+            matched_denial(owner_a,download_path(exact_a,"B-01"))
+            matched_denial(owner2,download_path(exact_a,"A-01"))
+            matched_denial(owner2,download_path(exact_b,"A-01"))
+            signed_out=owner_signin(browser,owner_host,owner_only)
+            signed_out.get_by_role("button",name="خروج").click()
+            signed_out.wait_for_url(owner_host+"/reports/login/")
+            assert not any(c["name"]=="sessionid" for c in signed_out.context.cookies())
+            login_result=signed_out.goto(owner_host+download_path(exact_a,"A-01"))
+            assert urlsplit(signed_out.url).path=="/reports/login/"
+            redirect_result=login_result.request.redirected_from.response()
+            assert redirect_result.status==302 and "no-store" in redirect_result.headers["cache-control"]
+            assert "content-disposition" not in redirect_result.headers
             cookie=next(c["value"] for c in owner_a.context.cookies() if c["name"]=="sessionid")
             revoke_owner_a()
             for denied in ("/reports/",exact_a):
@@ -1262,9 +1347,12 @@ def run():
                 assert res.status==404 and "no-store" in res.headers["cache-control"]
                 assert res.text()=="هذا المحتوى غير متاح."
             assert next(c["value"] for c in owner_a.context.cookies() if c["name"]=="sessionid")==cookie
+            matched_denial(owner_a,download_path(exact_a,"A-01"))
             assert owner2.goto(owner_host+exact_b).status==200
+            assert {(str(k),str(v)) for k,v in selected_pngs()}==selected_links
             assert owner_projections()==rows
             assert (state(),review_events(),approval_records(),technical_proof(),publication_records())==frozen_before
+        print("Owner attachment: two actual Chromium downloads match the fixed bytes; unselected/cross-project/logged-out/revoked blocked; transactional rollback and no late attachment")
         print("Owner projection: two native synthetic identities and projects, positive text allowlist only, no source/internal response fields, unpublished denial, direct isolation and same-session revocation")
         print(f"Chromium {browser.version}; PostgreSQL 18.7 OID {oid}; actual Django TLS staging, unchanged draft, append-only submit and request changes, default OFF")
         browser.close()
