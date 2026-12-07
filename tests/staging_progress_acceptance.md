@@ -142,3 +142,25 @@ The synthetic manager grants no real role. Commission a new isolated
 runtime with two scoped EXECUTE grants, not broader table rights or an
 in-place existing role update. Turn OFF to preserve history; rollback
 is refused when a recorded approval would be lost.
+
+## Synthetic text-only internal publication registration
+
+SRS‑071/088 and the owner workflow's publication contract inform this
+internal-only slice. A separate currently active, named publisher grant
+for the exact project/item is required and is never inherited from
+approval. The positive fixture uses separate accounts to demonstrate that
+separation of permission; the system does not require another person.
+A manager receiving both explicit grants can hold both permissions. Only an exact submitted, internally approved, not currently
+returned version is eligible. The append-only snapshot is constructed
+on the server from the explicitly included title and plain-text note;
+the separately stored attachment manifest is exactly empty and enforced
+by the database. There are no attachment selection, download, owner
+paths, external publish commands, visibility/version-policy decisions,
+or financial operations. Identical authorized retries reuse the record.
+If changes are requested later via the existing action, display any
+record as internal history only and preserve it. The fixture tests both
+observed PostgreSQL orderings plus overlapping exact requests, and
+native browser scope and revocation. No old grant or existing role is
+expanded; commission a fresh synthetic runtime with the two explicit
+functions only. Disable the synthetic profile to retain the history;
+destructive downgrade after registration is refused.

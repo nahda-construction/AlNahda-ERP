@@ -243,3 +243,41 @@ def record_internal_approval(request,draft_id):
                                           content_type="text/plain; charset=utf-8")
         raise
     return redirect("progress_reports:approval_detail",draft_id=draft_id)
+
+
+
+def _publication_read(request,draft_id=None):
+    return json.loads(_sql("SELECT public.progress_publication_read(%s,%s)::text",(_actor(request),draft_id)))
+
+
+@never_cache
+@login_required
+@require_GET
+def publication_inbox(request):
+    return render(request,"progress_reports/publication_inbox.html",{"drafts":_publication_read(request)})
+
+
+@never_cache
+@login_required
+@require_GET
+def publication_detail(request,draft_id):
+    return render(request,"progress_reports/publication_detail.html",{"draft":_publication_read(request,draft_id)})
+
+
+@never_cache
+@login_required
+@require_POST
+def register_publication(request,draft_id):
+    actor=_actor(request)
+    if (request.FILES or request.content_type!="application/x-www-form-urlencoded"
+        or set(request.POST)-{"csrfmiddlewaretoken"}
+        or any(len(values)!=1 for _,values in request.POST.lists())):
+        raise Http404
+    try:
+        _sql("SELECT public.progress_register_publication(%s,%s)",(actor,draft_id))
+    except DatabaseError as exc:
+        if getattr(exc.__cause__,"sqlstate",None)=="22023":
+            return HttpResponseBadRequest("لا يمكن تسجيل هذه النسخة في الحالة الحالية.",
+                                          content_type="text/plain; charset=utf-8")
+        raise
+    return redirect("progress_reports:publication_detail",draft_id=draft_id)

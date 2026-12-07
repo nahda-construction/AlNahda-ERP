@@ -73,3 +73,22 @@ class SyntheticInternalApproval(models.Model):
     review = models.OneToOneField(SyntheticTechnicalReview,on_delete=models.PROTECT)
     manager = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
     approved_at = models.DateTimeField(default=timezone.now)
+
+
+class SyntheticPublicationEntitlement(models.Model):
+    assignment = models.OneToOneField(SyntheticAssignment,on_delete=models.PROTECT)
+    active = models.BooleanField(default=True)
+
+
+class SyntheticPublicationRecord(models.Model):
+    approval = models.OneToOneField(SyntheticInternalApproval,on_delete=models.PROTECT)
+    publisher = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    snapshot_title = models.CharField(max_length=120)
+    snapshot_note = models.TextField()
+    attachment_manifest = models.JSONField(default=list)
+    recorded_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [models.CheckConstraint(
+            condition=Q(attachment_manifest=[]),name="progress_syn_publication_no_attachments",
+        )]

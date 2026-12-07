@@ -5,6 +5,7 @@
 <a href="{% url 'progress_reports:create' %}">مسودة تقدم جديدة</a>
 <a href="{% url 'progress_reports:review_inbox' %}">صندوق المراجعة للمكلّفين</a>
 <a href="{% url 'progress_reports:approval_inbox' %}">صندوق الاعتماد الداخلي للمكلّفين</a>
+<a href="{% url 'progress_reports:publication_inbox' %}">سجل تجربة النشر الداخلي للمكلّفين</a>
 <ul>{% for draft in drafts %}
   <li><a href="{% url 'progress_reports:detail' draft.id %}">{{ draft.title }}</a> · {{ draft.project }} · {{ draft.item }}</li>
 {% empty %}<li>لا توجد مسودات.</li>{% endfor %}</ul>
