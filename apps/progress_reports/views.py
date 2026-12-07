@@ -5,7 +5,7 @@ from django import forms
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.db import DatabaseError, connection
-from django.http import Http404
+from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
@@ -68,7 +68,7 @@ def _sql(query,args):
 @login_required
 @require_GET
 def my_drafts(request):
-    rows=json.loads(_sql("SELECT public.progress_my_drafts(%s,NULL::uuid)::text",(_actor(request),)))
+    rows=json.loads(_sql("SELECT public.progress_review_read(%s,NULL::uuid,FALSE)::text",(_actor(request),)))
     return render(request,"progress_reports/my_drafts.html",{"drafts":rows})
 
 
@@ -76,7 +76,7 @@ def my_drafts(request):
 @login_required
 @require_GET
 def detail(request,draft_id):
-    row=json.loads(_sql("SELECT public.progress_my_drafts(%s,%s)::text",(_actor(request),draft_id)))
+    row=json.loads(_sql("SELECT public.progress_review_read(%s,%s,FALSE)::text",(_actor(request),draft_id)))
     return render(request,"progress_reports/detail.html",{"draft":row})
 
 
@@ -101,3 +101,47 @@ def create(request):
             ))
             return redirect("progress_reports:detail",draft_id=saved)
     return render(request,"progress_reports/create.html",{"form":form},status=400 if post else 200)
+
+
+
+def _review_read(request,draft_id=None):
+    return json.loads(_sql("SELECT public.progress_review_read(%s,%s,TRUE)::text",(_actor(request),draft_id)))
+
+
+@never_cache
+@login_required
+@require_GET
+def review_inbox(request):
+    return render(request,"progress_reports/review_inbox.html",{"drafts":_review_read(request)})
+
+
+@never_cache
+@login_required
+@require_GET
+def review_detail(request,draft_id):
+    return render(request,"progress_reports/detail.html",{"draft":_review_read(request,draft_id),"reviewer":True})
+
+
+@never_cache
+@login_required
+@require_http_methods(["POST"])
+def advance(request,draft_id,reviewer=False):
+    actor=_actor(request)
+    fields={"reason"} if reviewer else set()
+    if (request.FILES or request.content_type!="application/x-www-form-urlencoded"
+        or set(request.POST)-{"csrfmiddlewaretoken"}!=fields
+        or any(len(values)!=1 for _,values in request.POST.lists())):
+        raise Http404
+    reason=request.POST.get("reason","").strip()
+    if reviewer and (not reason or len(reason)>240):
+        # Authorize the visible detail before returning a validation response.
+        _review_read(request,draft_id)
+        return HttpResponseBadRequest("يلزم سبب تعديل قصير.",content_type="text/plain; charset=utf-8")
+    action="CHANGES_REQUESTED" if reviewer else "SUBMITTED"
+    try:
+        _sql("SELECT public.progress_review_write(%s,%s,%s,%s)",(actor,draft_id,action,reason))
+    except DatabaseError as exc:
+        if getattr(exc.__cause__,"sqlstate",None)=="22023":
+            return HttpResponseBadRequest("هذا الإجراء غير متاح في الحالة الحالية.",content_type="text/plain; charset=utf-8")
+        raise
+    return redirect("progress_reports:review_detail" if reviewer else "progress_reports:detail",draft_id=draft_id)

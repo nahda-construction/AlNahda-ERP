@@ -42,3 +42,23 @@ route is off; it does not give the normal runtime access or activate any
 route. The safe functional rollback is disabling the staging opt-in, which
 preserves those draft rows. Removing the new schema is refused if recorded
 draft history would be erased. No prior migration or role policy is modified.
+
+## Synthetic submit → request changes extension
+
+The earlier text describes the initial draft-only milestone. The same
+commissioned profile now lets the active author submit that exact immutable
+draft. An independently named reviewer, with a separate active opt-in on a
+live synthetic assignment for that exact project/item, can read it after
+submission and request changes with a short plain-text reason. The two
+actions are append-only; stored draft content is never updated. No
+resubmission, editing, approval, publication or owner access is added.
+The same actor can retry an identical action only while it is still the
+current state and they remain authorized.
+
+Each restricted Staging database runtime needs separately commissioned
+EXECUTE on the two new review functions; the migration does not grant
+runtime access by default. The browser harness provisions that access
+without direct access to draft, event, reviewer or source tables, then
+checks native access, exact scope, self-review, revocation, history, and
+non-effects. Disabling the opt-in is non-destructive; downgrade after
+recorded review history is refused.

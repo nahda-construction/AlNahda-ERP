@@ -149,7 +149,8 @@ def provision(db,role,password):
             GRANT SELECT,INSERT,UPDATE,DELETE ON public.django_session TO {};
         """).format(name,name,name))
         for signature in ("progress_choices(integer)","progress_my_drafts(integer,uuid)",
-                          "progress_save_draft(integer,bigint,date,date,text,text)"):
+                          "progress_save_draft(integer,bigint,date,date,text,text)",
+                          "progress_review_read(integer,uuid,boolean)","progress_review_write(integer,uuid,text,text)"):
             c.execute(sql.SQL("GRANT EXECUTE ON FUNCTION public."+signature+" TO {}").format(name))
     with runtime_connection(db,role,password) as connection:
         assert connection.execute("""
@@ -158,8 +159,11 @@ def provision(db,role,password):
                    has_table_privilege(current_user,'contracts_synthetictechnicalhistorymeasurement','SELECT,INSERT,UPDATE,DELETE'),
                    has_table_privilege(current_user,'access_control_projectaccess','SELECT,INSERT,UPDATE,DELETE'),
                    has_table_privilege(current_user,'accounting_ledgerposting','INSERT'),
-                   has_function_privilege(current_user,'public.progress_scope_rows(integer)','EXECUTE')
-        """).fetchone()==(False,)*6
+                   has_function_privilege(current_user,'public.progress_scope_rows(integer)','EXECUTE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticreviewevent','SELECT,INSERT,UPDATE,DELETE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticreviewer','SELECT,INSERT,UPDATE,DELETE'),
+                   has_function_privilege(current_user,'public.progress_can_review(integer,bigint)','EXECUTE')
+        """).fetchone()==(False,)*9
 
 
 def run():
@@ -177,7 +181,7 @@ def run():
     from django.utils import timezone
     from apps.access_control.models import ProjectAccess
     from apps.contracts.models import SyntheticTechnicalHistoryMeasurement,SyntheticTechnicalMeasureAssignment
-    from apps.progress_reports.models import SyntheticAssignment,SyntheticDraft
+    from apps.progress_reports.models import SyntheticAssignment,SyntheticDraft,SyntheticReviewEvent,SyntheticReviewer
     from apps.projects.models import Project,WorkNode
     from apps.accounting.models import LedgerPosting
     from apps.inventory.models import StockMovement
@@ -214,12 +218,17 @@ def run():
     engineer=employee("synthetic-progress-engineer")
     peer=employee("synthetic-progress-peer")
     foreign=employee("synthetic-progress-foreign")
+    reviewer=employee("synthetic-progress-reviewer")
     general=employee("synthetic-progress-unassigned")
     inactive=employee("synthetic-progress-inactive",active=False)
     owner_only=employee("synthetic-progress-owner",staff=False)
     assignment=SyntheticAssignment.objects.create(employee=engineer,project=p1,item=active)
     same=SyntheticAssignment.objects.create(employee=peer,project=p1,item=peer_item)
     other=SyntheticAssignment.objects.create(employee=foreign,project=p2,item=outside)
+    reviewer_scope=SyntheticAssignment.objects.create(employee=reviewer,project=p1,item=active)
+    reviewer_grant=SyntheticReviewer.objects.create(assignment=reviewer_scope)
+    for assigned in (assignment,same,other):
+        SyntheticReviewer.objects.create(assignment=assigned)
     closed_scope=SyntheticAssignment.objects.create(employee=engineer,project=p1,item=closed)
     SyntheticAssignment.objects.create(employee=inactive,project=p1,item=active)
     SyntheticAssignment.objects.create(employee=owner_only,project=p1,item=active)
@@ -243,7 +252,16 @@ def run():
     def revoke():
         SyntheticAssignment.objects.filter(pk=assignment.pk).update(active=False)
 
+    @owner_db
+    def revoke_reviewer():
+        SyntheticReviewer.objects.filter(pk=reviewer_grant.pk).update(active=False)
+
+    @owner_db
+    def review_events():
+        return list(SyntheticReviewEvent.objects.order_by("id").values())
+
     initial=state()
+    assert review_events()==[]
     assert initial[0]==[] and len(initial[1])==1
     role,role_pw,secret="erp_progress_"+token_hex(5),token_hex(16),token_hex(48)
     provision(db,role,role_pw)
@@ -318,6 +336,56 @@ def run():
                 expect(peer_browser.locator('[name="assignment"]')).to_have_value(str(allowed.id))
                 assert get(peer_browser,saved_path)==404
                 assert post(peer_browser,origin,CREATE,fields)==404
+            review_index=DRAFTS+"review/"
+            review_detail=review_index+str(row["id"])+"/"
+            changes_path=review_detail+"request-changes/"
+            submit_path=saved_path+"submit/"
+            reason="يرجى إضافة شرح للتقدم <b>نص فقط</b>"
+            review_page=signin(browser,origin,reviewer.username,pw)
+            assert review_page.goto(origin+review_index).status==200
+            expect(review_page.get_by_role("link",name="تقدم اصطناعي")).to_have_count(0)
+            assert get(review_page,review_detail)==404
+            assert post(review_page,origin,changes_path,{"reason":reason})==404
+            assert post(review_page,origin,submit_path,{})==404
+            assert review_events()==[]
+
+            back.get_by_role("button",name="إرسال للمراجعة").click()
+            expect(back.locator("p[role=status]")).to_contain_text("أُرسلت للمراجعة")
+            assert post(back,origin,submit_path,{})==200
+            assert get(back,review_detail)==404
+            assert post(back,origin,changes_path,{"reason":reason})==404
+            for wrong_user in (peer,foreign):
+                wrong=signin(browser,origin,wrong_user.username,pw)
+                assert wrong.goto(origin+review_index).status==200
+                expect(wrong.get_by_role("link",name="تقدم اصطناعي")).to_have_count(0)
+                assert get(wrong,review_detail)==404 and post(wrong,origin,changes_path,{"reason":reason})==404
+            assert len(review_events())==1
+            assert review_page.reload().status==200
+            review_page.get_by_role("link",name="تقدم اصطناعي").click()
+            assert urlsplit(review_page.url).path==review_detail
+            expect(review_page.locator("#note")).to_have_text(NOTE)
+            assert post(review_page,origin,changes_path,{"reason":" "})==400
+            assert post(review_page,origin,changes_path,{"reason":"R"*241})==400
+            review_page.get_by_label("سبب طلب التعديل").fill(reason)
+            review_page.get_by_role("button",name="طلب تعديل").click()
+            expect(review_page.locator("p[role=status]")).to_contain_text("مطلوب تعديل")
+            assert post(review_page,origin,changes_path,{"reason":reason})==200
+            assert post(review_page,origin,changes_path,{"reason":"سبب مختلف"})==400
+            assert back.reload().status==200
+            expect(back.locator("#reason")).to_have_text(reason)
+            expect(back.locator("#reason b")).to_have_count(0)
+            assert post(back,origin,submit_path,{})==400
+            assert owner_view.goto(owner_origin+review_detail).status==404
+            reviewed=review_events()
+            assert [(e["draft_id"],e["actor_id"],e["kind"],e["reason"]) for e in reviewed]==[
+                (row["id"],engineer.id,"SUBMITTED",""),(row["id"],reviewer.id,"CHANGES_REQUESTED",reason)]
+            assert reviewed[1]["created_at"]>=reviewed[0]["created_at"]
+            reviewer_cookie=next(c["value"] for c in review_page.context.cookies() if c["name"]=="sessionid")
+            revoke_reviewer()
+            assert get(review_page,review_index)==404 and get(review_page,review_detail)==404
+            assert post(review_page,origin,changes_path,{"reason":reason})==404
+            assert next(c["value"] for c in review_page.context.cookies() if c["name"]=="sessionid")==reviewer_cookie
+            assert review_events()==reviewed
             source_rename()
             assert back.reload().status==200
             expect(back.locator("#item")).to_contain_text("البند الأصلي للاختبار")
@@ -337,10 +405,13 @@ def run():
             off=signin(browser,origin,peer.username,pw)
             assert get(off,DRAFTS)==404
             assert get(off,saved_path)==404
+            assert get(off,review_index)==404 and get(off,review_detail)==404
+            assert post(off,origin,changes_path,{"reason":reason})==404
+            assert review_events()==reviewed
             assert post(off,origin,CREATE,fields)==404
             assert off.goto(owner_origin+DRAFTS).status==404
             assert state()==persisted
-        print(f"Chromium {browser.version}; PostgreSQL 18.7 OID {oid}; actual Django TLS staging, native session/logout, default OFF")
+        print(f"Chromium {browser.version}; PostgreSQL 18.7 OID {oid}; actual Django TLS staging, unchanged draft, append-only submit and request changes, default OFF")
         browser.close()
 
 
