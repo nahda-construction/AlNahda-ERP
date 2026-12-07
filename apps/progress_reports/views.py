@@ -1,0 +1,103 @@
+"""Internal synthetic staging access to the employee's own progress drafts."""
+import json
+
+from django import forms
+from django.conf import settings
+from django.contrib.auth.decorators import login_required
+from django.db import DatabaseError, connection
+from django.http import Http404
+from django.shortcuts import redirect, render
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_http_methods
+
+from apps.access_control.policies import is_internal_employee
+
+
+class DraftForm(forms.Form):
+    assignment = forms.TypedChoiceField(label="المشروع — بند التنفيذ",coerce=int)
+    first_date = forms.DateField(label="بداية الفترة",input_formats=["%Y-%m-%d"],
+                                widget=forms.DateInput(attrs={"type":"date"}))
+    last_date = forms.DateField(label="نهاية الفترة",input_formats=["%Y-%m-%d"],
+                               widget=forms.DateInput(attrs={"type":"date"}))
+    title = forms.CharField(label="عنوان المسودة",max_length=120)
+    note = forms.CharField(label="ملاحظة التقدم كنص عادي",max_length=2000,widget=forms.Textarea)
+
+    def __init__(self,*args,scopes,**kwargs):
+        super().__init__(*args,**kwargs)
+        self.fields["assignment"].choices=[(row["id"],f'{row["project"]} — {row["item"]}') for row in scopes]
+
+    def clean(self):
+        fields=super().clean()
+        first,last=fields.get("first_date"),fields.get("last_date")
+        if first and last and first>last:
+            self.add_error("last_date","نهاية الفترة يجب ألا تسبق بدايتها.")
+        return fields
+
+
+def _actor(request):
+    if (not getattr(settings,"ERP_STAGING_PROGRESS_REPORTS",False)
+        or request.get_host().split(":",1)[0]!="staff-progress.test" or not request.is_secure()
+        or request.META.get("REMOTE_ADDR")!="127.0.0.1"
+        or request.GET or not is_internal_employee(request.user)):
+        raise Http404
+    return request.user.pk
+
+
+def _sql(query,args):
+    try:
+        with connection.cursor() as c:
+            c.execute("""
+                SELECT d.oid,current_database(),session_user,host(inet_server_addr()),inet_server_port(),
+                  current_setting('server_version_num')::int FROM pg_database d WHERE d.datname=current_database()
+            """)
+            oid,name,role,host,port,version=c.fetchone()
+            db=settings.DATABASES["default"]
+            if (oid,name,role,host,port,version//10000)!=(
+                settings.ERP_STAGING_PROGRESS_OID,db["NAME"],db["USER"],"127.0.0.1",int(db["PORT"]),18,
+            ):
+                raise Http404
+            c.execute(query,args)
+            return c.fetchone()[0]
+    except DatabaseError as exc:
+        if getattr(exc.__cause__,"sqlstate",None)=="42501":
+            raise Http404 from exc
+        raise
+
+
+@never_cache
+@login_required
+@require_GET
+def my_drafts(request):
+    rows=json.loads(_sql("SELECT public.progress_my_drafts(%s,NULL::uuid)::text",(_actor(request),)))
+    return render(request,"progress_reports/my_drafts.html",{"drafts":rows})
+
+
+@never_cache
+@login_required
+@require_GET
+def detail(request,draft_id):
+    row=json.loads(_sql("SELECT public.progress_my_drafts(%s,%s)::text",(_actor(request),draft_id)))
+    return render(request,"progress_reports/detail.html",{"draft":row})
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET","POST"])
+def create(request):
+    actor=_actor(request)
+    scopes=json.loads(_sql("SELECT public.progress_choices(%s)::text",(actor,)))
+    post=request.method=="POST"
+    form=DraftForm(request.POST if post else None,scopes=scopes)
+    if post:
+        if (request.FILES or request.content_type!="application/x-www-form-urlencoded"
+            or set(request.POST)-(set(form.fields)|{"csrfmiddlewaretoken"})
+            or any(len(values)!=1 for _,values in request.POST.lists())
+            or request.POST.get("assignment") not in {str(value["id"]) for value in scopes}):
+            raise Http404
+        if form.is_valid():
+            values=form.cleaned_data
+            saved=_sql("SELECT public.progress_save_draft(%s,%s,%s,%s,%s,%s)",(
+                actor,values["assignment"],values["first_date"],values["last_date"],values["title"],values["note"],
+            ))
+            return redirect("progress_reports:detail",draft_id=saved)
+    return render(request,"progress_reports/create.html",{"form":form},status=400 if post else 200)

@@ -1,0 +1,34 @@
+"""Additive storage for the opt-in synthetic internal draft lane."""
+from uuid import uuid4
+
+from django.conf import settings
+from django.db import models
+from django.db.models import F, Q
+from django.utils import timezone
+
+
+class SyntheticAssignment(models.Model):
+    employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    project = models.ForeignKey("projects.Project", on_delete=models.PROTECT)
+    item = models.ForeignKey("projects.WorkNode", on_delete=models.PROTECT)
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("employee","project","item"),name="progress_syn_scope_unique")]
+
+
+class SyntheticDraft(models.Model):
+    id = models.UUIDField(primary_key=True,default=uuid4,editable=False)
+    assignment = models.ForeignKey(SyntheticAssignment,on_delete=models.PROTECT)
+    project_reference = models.CharField(max_length=240)
+    item_reference = models.CharField(max_length=240)
+    first_date = models.DateField()
+    last_date = models.DateField()
+    title = models.CharField(max_length=120)
+    note = models.TextField()
+    created_at = models.DateTimeField(default=timezone.now)
+    status = models.CharField(max_length=5,default="DRAFT",editable=False)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=Q(status="DRAFT",first_date__lte=F("last_date"))
+            & ~Q(title__regex=r"^\s*$") & ~Q(note__regex=r"^\s*$"),name="progress_syn_draft_shape")]
