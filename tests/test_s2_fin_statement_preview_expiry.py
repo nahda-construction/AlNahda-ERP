@@ -23,6 +23,14 @@ urlpatterns = [
 ]
 
 
+def loopback_server_address(execute, sql, params, many, context):
+    # The native HTTPS acceptance exercises the real loopback connection.
+    # Here only the server-address observation is independent of Docker routing.
+    if "FROM pg_database d WHERE d.datname=current_database()" in sql:
+        sql = sql.replace("host(inet_server_addr())", "'127.0.0.1'::text")
+    return execute(sql, params, many, context)
+
+
 @override_settings(
     ROOT_URLCONF=__name__,
     ERP_INTERNAL_HOSTS=("staff-progress.localhost",),
@@ -56,7 +64,7 @@ class StatementPreviewExpiryTests(TestCase):
         clock = SimpleNamespace(time=lambda: 1_800_000_000)
         url = "/employees/statement-preview/SYN-STMT-OK/"
         request = {"secure": True, "HTTP_HOST": "staff-progress.localhost", "REMOTE_ADDR": "127.0.0.1"}
-        with patch.object(signing, "time", clock):
+        with patch.object(signing, "time", clock), connection.execute_wrapper(loopback_server_address):
             token = signing.dumps(manifest, key=settings.SECRET_KEY, salt=salt)
             with self.settings(ERP_STAGING_STATEMENT_PREVIEW_TOKEN=token,
                                ERP_STAGING_STATEMENT_PREVIEW_ACCOUNTANT=accountant.pk,
@@ -67,11 +75,13 @@ class StatementPreviewExpiryTests(TestCase):
                 expired = client.get(url, **request)
                 self.assertEqual(expired.status_code, 404)
                 self.assertIn("no-store", expired["Cache-Control"])
-                self.assertNotContains(expired, "1029.95", status_code=404)
+                self.assertEqual(expired.content.decode(), "هذه المعاينة غير متاحة.")
                 self.assertTrue(expired.wsgi_request.user.is_authenticated)
                 self.assertEqual(expired.wsgi_request.user.pk, accountant.pk)
                 self.assertEqual(expired.wsgi_request.session.session_key, session_key)
 
         self.assertEqual(client.cookies[settings.SESSION_COOKIE_NAME].value, session_key)
-        self.assertEqual(Session.objects.get(pk=session_key).session_data, session.session_data)
+        stored_session = Session.objects.get(pk=session_key)
+        self.assertEqual(stored_session.session_data, session.session_data)
+        self.assertEqual(stored_session.expire_date, session.expire_date)
         self.assertEqual(tuple(list(model.objects.order_by("pk").values()) for model in models), before)
