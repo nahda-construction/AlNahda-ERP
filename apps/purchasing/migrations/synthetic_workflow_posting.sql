@@ -1,14 +1,14 @@
--- The two private relations are SQL-only invariants. They are not granted as
--- writable relations and are not Django input models.
+-- Private relations enforce SQL invariants and receive no writable grants.
+-- The paired Django state includes them so isolated test flush can clean safely.
 CREATE TABLE public.purchasing_workflow_post_intent (
     invoice_id uuid PRIMARY KEY REFERENCES public.purchasing_syntheticinvoiceworkflowdraft(invoice_id),
     company_id uuid NOT NULL REFERENCES public.projects_party(id),
     journal_id uuid UNIQUE NOT NULL,
     actor_id integer NOT NULL REFERENCES public.auth_user(id),
     request_key uuid NOT NULL,
-    fingerprint text NOT NULL CHECK (fingerprint ~ '^[a-f0-9]{64}$'),
+    fingerprint varchar(64) NOT NULL CONSTRAINT purch_workflow_intent_fingerprint CHECK (fingerprint ~ '^[a-f0-9]{64}$'),
     transaction_id bigint NOT NULL,
-    login_role name NOT NULL
+    login_role varchar(63) NOT NULL
 );
 
 CREATE TABLE public.purchasing_workflow_first_payable (
@@ -47,7 +47,7 @@ BEGIN
         SELECT FROM public.purchasing_workflow_post_intent item
         WHERE item.invoice_id=NEW.invoice_id AND item.actor_id=NEW.approver_id
           AND item.fingerprint=NEW.readiness_fingerprint AND item.transaction_id=txid_current()
-          AND item.login_role=session_user
+          AND item.login_role=session_user::text
     ) THEN
         RAISE EXCEPTION 'Workflow invoice cannot be approved outside its atomic payable' USING ERRCODE='23514';
     END IF;
@@ -75,13 +75,47 @@ BEGIN
       -- Supplier invoice reference is unique per supplier. Reassigning its
       -- project cannot make an exact company/supplier/document a second payable.
       WHERE draft.id=NEW.journal_id AND draft.company_id=policy.company_id;
-    IF FOUND AND NOT EXISTS (
-        SELECT FROM public.purchasing_workflow_post_intent item
-        WHERE item.invoice_id=identity_candidate.id AND item.company_id=identity_candidate.company_id
-          AND item.journal_id=NEW.journal_id AND item.actor_id=NEW.posted_by_id
-          AND item.transaction_id=txid_current() AND item.login_role=session_user
-    ) THEN
+    IF FOUND THEN
+        IF EXISTS (
+            SELECT FROM public.purchasing_workflow_post_intent item
+            WHERE item.invoice_id=identity_candidate.id AND item.company_id=identity_candidate.company_id
+              AND item.journal_id=NEW.journal_id AND item.actor_id=NEW.posted_by_id
+              AND item.transaction_id=txid_current() AND item.login_role=session_user::text
+        ) THEN
+            RETURN NEW;
+        END IF;
         RAISE EXCEPTION 'Workflow invoice may have only the policy-controlled first payable' USING ERRCODE='23514';
+    END IF;
+
+    -- A different text reference is not positive evidence of independence.
+    -- Preserve earlier verified compatibility routes and their structured
+    -- identities; exact same-document conflicts were already rejected above.
+    IF EXISTS (
+        SELECT FROM public.purchasing_manualinvoicebinding prior WHERE prior.revision_id=NEW.revision_id
+    ) OR EXISTS (
+        SELECT FROM public.purchasing_atomicinvoiceposting prior WHERE prior.journal_id=NEW.journal_id
+    ) THEN RETURN NEW; END IF;
+    IF EXISTS (
+        SELECT FROM public.accounting_journaldraft draft
+        JOIN public.accounting_journalrevision revision ON revision.id=NEW.revision_id AND revision.journal_id=draft.id
+        JOIN public.purchasing_supplierinvoice invoice ON invoice.supplier_id=revision.supplier_id
+        JOIN public.purchasing_syntheticinvoiceworkflowdraft item ON item.invoice_id=invoice.id
+        JOIN public.purchasing_syntheticinvoiceworkflowpolicy policy ON policy.id=item.policy_id
+            AND policy.company_id=draft.company_id
+        JOIN public.purchasing_invoiceline line ON line.invoice_id=invoice.id AND line.number=1
+        JOIN public.purchasing_purchaseline source ON source.id=line.purchase_line_id AND source.kind='SERVICE'
+        JOIN public.accounting_journalline debit ON debit.revision_id=revision.id AND debit.side='DEBIT'
+            AND debit.work_node_id=source.work_node_id AND debit.cost_element='SERVICE'
+        LEFT JOIN public.purchasing_workflow_first_payable existing ON existing.invoice_id=invoice.id
+        WHERE draft.id=NEW.journal_id AND (draft.project_id=invoice.project_id OR draft.project_id IS NULL)
+          AND debit.amount=coalesce(
+              (SELECT posted_line.amount FROM public.accounting_ledgerline posted_line
+               WHERE posted_line.posting_id=existing.posting_id AND posted_line.position=1 AND posted_line.side='DEBIT'),
+              (SELECT net.documented_net::numeric FROM public.purchasing_invoicenetevidence net
+               WHERE net.invoice_id=invoice.id AND net.shape='LINE_NET_ONLY' ORDER BY net.revision DESC LIMIT 1)
+          )
+    ) THEN
+        RAISE EXCEPTION 'Unidentified payable overlaps synthetic invoice evidence' USING ERRCODE='23514';
     END IF;
     RETURN NEW;
 END
@@ -108,7 +142,7 @@ BEGIN
             AND receipt.actor_id=intent.actor_id AND receipt.key=intent.request_key AND receipt.combined
         WHERE intent.invoice_id=NEW.invoice_id AND intent.company_id=NEW.company_id
           AND intent.journal_id=NEW.journal_id AND intent.transaction_id=txid_current()
-          AND intent.login_role=session_user
+          AND intent.login_role=session_user::text
     ) THEN
         RAISE EXCEPTION 'First payable link cannot prove an approved genuine journal and receipt' USING ERRCODE='23514';
     END IF;
@@ -178,7 +212,7 @@ BEGIN
           AND (movement.payable_reference=proof.supplier_reference OR (
                (movement.project_id=target_project OR movement.project_id IS NULL)
                AND public.purch_posted_invoice_identity(entry.id,entry.journal_id) IS NULL
-               AND NOT EXISTS (SELECT FROM public.purchasing_workflow_first_payable verified WHERE verified.posting_id=entry.id)
+               AND NOT EXISTS (SELECT FROM public.purchasing_workflow_first_payable verified WHERE verified.posting_id IN (entry.id,entry.reversal_of_id))
                AND EXISTS (
                    SELECT FROM public.accounting_journalline source
                    WHERE source.revision_id=entry.revision_id AND source.side='DEBIT'

@@ -94,7 +94,8 @@ def run():
     if not __debug__ or not re.fullmatch(r"erp_invoice_entry_policy_[a-f0-9]{12}", name) or os.environ.get("POSTGRES_HOST") != "127.0.0.1":
         raise SystemExit("Use only a fresh uniquely named PostgreSQL 18 database in a disposable loopback cluster.")
     scenario = os.environ.get("POLICY_SCENARIO", "posting")
-    if scenario not in {"posting", "stale", "closed", "late-failure", "revoked", "historical", "held"}:
+    revocations = {"revoked", "review-revoked", "post-revoked"}
+    if scenario not in {"posting", "stale", "closed", "late-failure", "historical", "held"} | revocations:
         raise SystemExit("Unknown POLICIES scenario.")
     os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings"
     os.environ["GUNICORN_CMD_ARGS"] = "--workers 2"
@@ -254,18 +255,23 @@ def run():
                                    [invoice.pk,fixture.manager.pk,readiness["fingerprint"]])
         else:
             assert purch.SupplierInvoiceApproval.objects.filter(invoice=invoice).count() == 1
-        debit, credit = case.lines()
-        credit["payable_reference"] = "SYN-POLICY-1"
-        with transaction.atomic():
-            existing = case.review(case.submit(case.prepare(
-                voucher_reference="LEGACY:BLOCKED-WORKFLOW",payable_reference="SYN-POLICY-1",
-                lines=[debit,credit],document_date=day,entry_date=day,service_date=day,accepted_on=day,
-            )))
-            with fixture.assertRaisesMessage(DatabaseError, "only the policy-controlled first payable"):
-                with transaction.atomic(), connection.cursor() as cursor:
-                    cursor.execute("SELECT public.acc_post(%s,%s,%s,gen_random_uuid())",
-                        [existing.pk,case.publisher.pk,existing.revision])
-            transaction.set_rollback(True)
+        for reference, message in (
+            ("SYN-POLICY-1", "only the policy-controlled first payable"),
+            ("UNLINKED-DIFFERENT-REF", "Unidentified payable overlaps synthetic invoice evidence"),
+        ):
+            debit, credit = case.lines()
+            credit["payable_reference"] = reference
+            with transaction.atomic():
+                existing = case.review(case.submit(case.prepare(
+                    voucher_reference="LEGACY:BLOCKED:" + reference,payable_reference=reference,
+                    lines=[debit,credit],document_date=day,entry_date=day,service_date=day,accepted_on=day,
+                )))
+                with fixture.assertRaisesMessage(DatabaseError, message):
+                    with transaction.atomic(), connection.cursor() as cursor:
+                        cursor.execute("SELECT public.acc_post(%s,%s,%s,gen_random_uuid())",
+                            [existing.pk,case.publisher.pk,existing.revision])
+                transaction.set_rollback(True)
+
 
     @owner_db
     def unrelated_legacy():
@@ -283,6 +289,9 @@ def run():
             fixture.net(invoice,"1000.00",revision=2)
         elif scenario == "revoked":
             fixture.operator.user_permissions.remove(case.permission("acc_prepare"))
+        elif scenario in {"review-revoked", "post-revoked"}:
+            permission = "acc_review" if scenario == "review-revoked" else "acc_post"
+            fixture.manager.user_permissions.remove(case.permission(permission))
         elif scenario == "late-failure":
             # Roll back after #31 generated the actual receipt: test fixture only.
             with connection.cursor() as cursor:
@@ -380,8 +389,8 @@ def run():
                     perturb()
                     with manager.expect_response(lambda result: result.url==origin+action) as response:
                         button.click()
-                    assert response.value.status==(404 if scenario=="revoked" else 409),response.value.status
-                    if scenario!="revoked":
+                    assert response.value.status==(404 if scenario in revocations else 409),response.value.status
+                    if scenario not in revocations:
                         expect(manager.locator('[role="status"]')).to_contain_text(expected_failure[scenario])
                     assert effects()==before_finance
                     break

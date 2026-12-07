@@ -332,3 +332,36 @@ class SyntheticInvoiceWorkflowDraft(models.Model):
 
     invoice = models.OneToOneField(SyntheticInvoiceEntry, on_delete=models.PROTECT, primary_key=True)
     policy = models.ForeignKey(SyntheticInvoiceWorkflowPolicy, on_delete=models.PROTECT)
+
+
+class SyntheticWorkflowPostIntent(models.Model):
+    """Private SQL intent. Included in Django state for correct isolated DB flush."""
+
+    invoice = models.OneToOneField(SyntheticInvoiceWorkflowDraft, primary_key=True, on_delete=models.PROTECT)
+    company = models.ForeignKey("projects.Party", on_delete=models.PROTECT)
+    journal_id = models.UUIDField(unique=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    request_key = models.UUIDField()
+    fingerprint = models.CharField(max_length=64)
+    transaction_id = models.BigIntegerField()
+    login_role = models.CharField(max_length=63)
+
+    class Meta:
+        db_table = "purchasing_workflow_post_intent"
+        constraints = [models.CheckConstraint(condition=Q(fingerprint__regex=r"^[a-f0-9]{64}$"),
+                                              name="purch_workflow_intent_fingerprint")]
+
+
+class SyntheticWorkflowFirstPayable(models.Model):
+    """An immutable company/invoice identity and the genuine accounting outcome."""
+
+    pk = models.CompositePrimaryKey("company_id", "invoice_id")
+    invoice = models.OneToOneField(SyntheticInvoiceWorkflowDraft, on_delete=models.PROTECT)
+    company = models.ForeignKey("projects.Party", on_delete=models.PROTECT)
+    approval = models.OneToOneField(SupplierInvoiceApproval, on_delete=models.PROTECT)
+    journal = models.OneToOneField("accounting.JournalDraft", on_delete=models.PROTECT)
+    posting = models.OneToOneField("accounting.LedgerPosting", on_delete=models.PROTECT)
+    receipt = models.OneToOneField("accounting.PostingReceipt", on_delete=models.PROTECT)
+
+    class Meta:
+        db_table = "purchasing_workflow_first_payable"
