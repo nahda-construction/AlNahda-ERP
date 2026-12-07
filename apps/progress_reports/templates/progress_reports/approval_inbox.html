@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><title>صندوق الاعتماد الداخلي</title>
+<main><h1>صندوق الاعتماد الداخلي</h1>
+<p>عينة اصطناعية للنسخ ذات دليل مراجعة فنية، مع سجل الاعتماد الداخلي الخاص بها. لا نشر ولا إجراء مالي.</p>
+<ul>{% for draft in drafts %}
+  <li><a href="{% url 'progress_reports:approval_detail' draft.id %}">{{ draft.title }}</a> · {{ draft.project }} · {{ draft.item }}</li>
+{% empty %}<li>لا توجد نسخ في نطاق تكليفك.</li>{% endfor %}</ul>
+</main></html>
