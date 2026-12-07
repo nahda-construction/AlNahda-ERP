@@ -181,7 +181,7 @@ def provision(db,role,password):
                    has_function_privilege(current_user,'public.progress_can_register_publication(integer,bigint)','EXECUTE'),
                    has_table_privilege(current_user,'progress_reports_syntheticownerprojectgrant','SELECT,INSERT,UPDATE,DELETE'),
                    has_table_privilege(current_user,'progress_reports_syntheticownertextprojection','SELECT,INSERT,UPDATE,DELETE'),
-                   has_function_privilege(current_user,'public.progress_owner_allowed(integer,bigint)','EXECUTE')
+                   has_function_privilege(current_user,'public.progress_owner_allowed(integer,uuid)','EXECUTE')
         """).fetchone()==(False,)*20
 
 

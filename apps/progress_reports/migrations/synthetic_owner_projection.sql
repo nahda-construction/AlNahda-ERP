@@ -1,4 +1,4 @@
-CREATE FUNCTION public.progress_owner_allowed(actor integer,project_key bigint)
+CREATE FUNCTION public.progress_owner_allowed(actor integer,project_key uuid)
 RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
  SELECT EXISTS (
   SELECT FROM public.progress_reports_syntheticownerprojectgrant g
@@ -14,7 +14,7 @@ RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalo
 DECLARE result jsonb;
 BEGIN
  PERFORM public.progress_fixture_runtime();
- IF NOT public.progress_owner_allowed(actor,NULL::bigint) THEN
+ IF NOT public.progress_owner_allowed(actor,NULL::uuid) THEN
   RAISE EXCEPTION 'Unavailable synthetic owner account' USING ERRCODE='42501'; END IF;
  WITH positive_fields AS (
   SELECT pub.id,pub.safe_title AS title,
@@ -100,5 +100,5 @@ $$;
 CREATE TRIGGER progress_preserve_owner_grant_scope BEFORE UPDATE ON public.progress_reports_syntheticownerprojectgrant
  FOR EACH ROW EXECUTE FUNCTION public.progress_freeze_owner_grant_scope();
 REVOKE ALL ON TABLE public.progress_reports_syntheticownerprojectgrant,public.progress_reports_syntheticownertextprojection FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.progress_owner_allowed(integer,bigint),public.progress_owner_read(integer,uuid),
+REVOKE ALL ON FUNCTION public.progress_owner_allowed(integer,uuid),public.progress_owner_read(integer,uuid),
  public.progress_release_owner_projection(integer,uuid,text,text),public.progress_freeze_owner_grant_scope() FROM PUBLIC;

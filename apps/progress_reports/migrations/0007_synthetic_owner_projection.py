@@ -27,7 +27,7 @@ def remove(apps,editor):
       DROP TRIGGER progress_preserve_owner_grant_scope ON public.progress_reports_syntheticownerprojectgrant;
       DROP FUNCTION public.progress_release_owner_projection(integer,uuid,text,text);
       DROP FUNCTION public.progress_owner_read(integer,uuid);
-      DROP FUNCTION public.progress_owner_allowed(integer,bigint);
+      DROP FUNCTION public.progress_owner_allowed(integer,uuid);
       DROP FUNCTION public.progress_freeze_owner_grant_scope();
     """)
 
