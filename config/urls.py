@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import DatabaseError, connection
 from django.http import JsonResponse
 from django.urls import include, path
@@ -26,3 +27,7 @@ urlpatterns = [
     path("api/v1/docs/assets/ninja/<str:asset>", docs_asset, name="internal-api-docs-asset"),
     path("api/v1/", api.urls),
 ]
+
+
+if getattr(settings,"ERP_STAGING_PROGRESS_REPORTS",False):
+    urlpatterns += [path("employees/progress/",include("apps.progress_reports.urls"))]

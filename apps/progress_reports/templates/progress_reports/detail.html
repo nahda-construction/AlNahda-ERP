@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><title>{{ draft.title }}</title>
+<main><a href="{% url 'progress_reports:my_drafts' %}">مسوداتي</a>
+<h1>{{ draft.title }}</h1><p role="status">مسودة داخلية · غير منشورة</p>
+<dl>
+  <dt>المشروع</dt><dd id="project">{{ draft.project }}</dd>
+  <dt>بند التنفيذ</dt><dd id="item">{{ draft.item }}</dd>
+  <dt>الفترة</dt><dd>{{ draft.first }} إلى {{ draft.last }}</dd>
+</dl>
+<pre id="note">{{ draft.note }}</pre>
+</main></html>

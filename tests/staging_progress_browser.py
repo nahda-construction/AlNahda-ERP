@@ -1,0 +1,338 @@
+"""Genuine HTTPS staging app / native session browser acceptance on a disposable database."""
+from contextlib import contextmanager
+from datetime import date
+import http.client
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+import os
+from pathlib import Path
+import re
+from secrets import token_hex
+import socket
+import ssl
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from threading import Thread
+from time import monotonic,sleep
+from urllib.parse import urlsplit
+from uuid import uuid4
+
+import django
+from playwright.sync_api import expect,sync_playwright
+from psycopg import sql
+
+from tests.invoice_pilot_browser_acceptance import runtime_connection
+
+STAFF="staff-progress.localhost"
+OWNER="owner-progress.localhost"
+DRAFTS="/employees/progress/"
+CREATE=DRAFTS+"new/"
+LOGIN="/employees/login/"
+LOGOUT="/employees/logout/"
+NOTE="نص اصطناعي ثابت، ولا تنسيق <b>هنا</b>"
+
+
+@contextmanager
+def staging(env):
+    with socket.socket() as socket_listener:
+        socket_listener.bind(("127.0.0.1",0))
+        back=socket_listener.getsockname()[1]
+    with subprocess.Popen([sys.executable,"-m","gunicorn","--no-control-socket","--bind",
+          f"127.0.0.1:{back}","config.wsgi"],env=os.environ|env) as worker, TemporaryDirectory() as folder:
+        try:
+            until=monotonic()+20
+            while True:
+                try:
+                    conn=http.client.HTTPConnection("127.0.0.1",back,timeout=1)
+                    conn.request("GET","/healthz/",headers={"Host":STAFF,"X-Forwarded-Proto":"https"})
+                    answered=conn.getresponse()
+                    assert answered.status==200,answered.status
+                    conn.close()
+                    break
+                except (OSError,http.client.HTTPException):
+                    if worker.poll() is not None or monotonic()>until:
+                        raise
+                    sleep(.1)
+            root=Path(folder)
+            crt,key=root/"crt.pem",root/"key.pem"
+            subprocess.run(["openssl","req","-x509","-nodes","-newkey","rsa:2048","-days","1","-subj",
+                            f"/CN={STAFF}","-keyout",str(key),"-out",str(crt)],
+                           stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True)
+
+            class Proxy(BaseHTTPRequestHandler):
+                def handle_erp(self):
+                    # This fixture TLS front end never trusts client-forwarded headers.
+                    data=self.rfile.read(int(self.headers.get("Content-Length","0")))
+                    headers={k:self.headers[k] for k in ("Host","Cookie","Content-Type","Referer","Origin","X-CSRFToken")
+                             if k in self.headers}
+                    headers["X-Forwarded-Proto"]="https"
+                    conn=http.client.HTTPConnection("127.0.0.1",back,timeout=10)
+                    try:
+                        conn.request(self.command,self.path,body=data,headers=headers)
+                        received=conn.getresponse()
+                        body=received.read()
+                        self.send_response(received.status)
+                        for name,value in received.getheaders():
+                            if name.lower() not in {"connection","content-length","transfer-encoding","server","date"}:
+                                self.send_header(name,value)
+                        self.send_header("Content-Length",str(len(body)))
+                        self.end_headers()
+                        if self.command!="HEAD":
+                            self.wfile.write(body)
+                    finally:
+                        conn.close()
+
+                do_GET=do_POST=do_HEAD=handle_erp
+
+                def log_message(self,*args):
+                    pass
+
+            with ThreadingHTTPServer(("127.0.0.1",0),Proxy) as front:
+                context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                context.load_cert_chain(str(crt),str(key))
+                front.socket=context.wrap_socket(front.socket,server_side=True)
+                running=Thread(target=front.serve_forever,daemon=True)
+                running.start()
+                try:
+                    port=front.server_address[1]
+                    tls=http.client.HTTPSConnection("127.0.0.1",port,context=ssl._create_unverified_context(),timeout=3)
+                    tls.request("GET","/healthz/",headers={"Host":STAFF})
+                    assert tls.getresponse().status==200
+                    tls.close()
+                    yield f"https://{STAFF}:{port}",f"https://{OWNER}:{port}"
+                finally:
+                    front.shutdown()
+                    running.join(timeout=5)
+        finally:
+            worker.terminate()
+            worker.wait(timeout=10)
+
+
+def signin(browser,origin,user,password,*,ok=True):
+    context=browser.new_context(ignore_https_errors=True)
+    page=context.new_page()
+    page.goto(origin+LOGIN+"?next="+DRAFTS)
+    page.locator('[name="username"]').fill(user)
+    page.locator('[name="password"]').fill(password)
+    with page.expect_response(lambda r:r.request.method=="POST" and r.url.startswith(origin+LOGIN)) as response:
+        page.locator('button[type="submit"]').click()
+    assert response.value.status==(302 if ok else 200)
+    if ok:
+        page.wait_for_url(origin+DRAFTS)
+        session=next(c for c in context.cookies() if c["name"]=="sessionid")
+        assert session["secure"]
+    return page
+
+
+def post(page,origin,path,form):
+    csrf=next(c["value"] for c in page.context.cookies() if c["name"]=="csrftoken")
+    return page.evaluate("""async ([path,form])=>{
+        const response=await fetch(path,{method:'POST',body:new URLSearchParams(form)});
+        return response.status;
+    }""",[path,form|{"csrfmiddlewaretoken":csrf}])
+
+
+def get(page,path):
+    return page.evaluate("async path => (await fetch(path)).status",path)
+
+
+def provision(db,role,password):
+    from django.db import connection
+    with connection.cursor() as c:
+        c.execute(sql.SQL("CREATE ROLE {} LOGIN NOINHERIT PASSWORD {}").format(sql.Identifier(role),sql.Literal(password)))
+        name=sql.Identifier(role)
+        c.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(sql.Identifier(db["NAME"]),name))
+        c.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(name))
+        c.execute(sql.SQL("""
+            GRANT SELECT ON public.auth_user,public.auth_group,public.auth_user_groups TO {};
+            GRANT UPDATE(last_login,password) ON public.auth_user TO {};
+            GRANT SELECT,INSERT,UPDATE,DELETE ON public.django_session TO {};
+        """).format(name,name,name))
+        for signature in ("progress_choices(integer)","progress_my_drafts(integer,uuid)",
+                          "progress_save_draft(integer,bigint,date,date,text,text)"):
+            c.execute(sql.SQL("GRANT EXECUTE ON FUNCTION public."+signature+" TO {}").format(name))
+    with runtime_connection(db,role,password) as connection:
+        assert connection.execute("""
+            SELECT has_table_privilege(current_user,'progress_reports_syntheticassignment','SELECT,INSERT,UPDATE,DELETE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticdraft','SELECT,INSERT,UPDATE,DELETE'),
+                   has_table_privilege(current_user,'contracts_synthetictechnicalhistorymeasurement','SELECT,INSERT,UPDATE,DELETE'),
+                   has_table_privilege(current_user,'access_control_projectaccess','SELECT,INSERT,UPDATE,DELETE'),
+                   has_table_privilege(current_user,'accounting_ledgerposting','INSERT'),
+                   has_function_privilege(current_user,'public.progress_scope_rows(integer)','EXECUTE')
+        """).fetchone()==(False,)*6
+
+
+def run():
+    name=os.environ.get("POSTGRES_DB","")
+    if not __debug__ or not re.fullmatch(r"erp_progress_stage_[a-f0-9]{12}",name) or os.environ.get("POSTGRES_HOST")!="127.0.0.1":
+        raise SystemExit("Use only an empty migrated disposable PostgreSQL 18 staging database on loopback.")
+    os.environ["DJANGO_SETTINGS_MODULE"]="config.settings"
+    django.setup()
+    from django.conf import settings
+    from django.contrib.auth import get_user_model
+    from django.contrib.auth.models import Group
+    from django.core import signing
+    from django.core.management import call_command
+    from django.db import connection
+    from django.utils import timezone
+    from apps.access_control.models import ProjectAccess
+    from apps.contracts.models import SyntheticTechnicalHistoryMeasurement,SyntheticTechnicalMeasureAssignment
+    from apps.progress_reports.models import SyntheticAssignment,SyntheticDraft
+    from apps.projects.models import Project,WorkNode
+    from apps.accounting.models import LedgerPosting
+    from apps.inventory.models import StockMovement
+    from tests.invoice_pilot_browser_acceptance import owner_db
+
+    db=settings.DATABASES["default"]
+    with connection.cursor() as c:
+        c.execute("""SELECT d.oid,host(inet_server_addr()),inet_server_port(),r.rolname
+          FROM pg_database d JOIN pg_roles r ON r.oid=d.datdba WHERE datname=current_database()""")
+        oid,host,port,owner=c.fetchone()
+    assert (host,port,owner)==("127.0.0.1",5432,db["USER"]) and connection.pg_version//10000==18
+    assert not Project.objects.exists()
+    call_command("loaddata","s1_03_demo",verbosity=0)
+    p1,p2=Project.objects.get(code="DEMO-A"),Project.objects.get(code="DEMO-B")
+
+    def item(project,code,label,is_closed=False):
+        parent=WorkNode.objects.create(project=project,node_type="SCOPE",code=code+"-P",name="Synthetic scope")
+        return WorkNode.objects.create(project=project,node_type="ITEM",parent_type="SCOPE",parent=parent,
+            code=code,name=label,status="ARCHIVED" if is_closed else "ACTIVE")
+
+    active=item(p1,"SYN-DRAFT-A","البند الأصلي للاختبار")
+    peer_item=item(p1,"SYN-DRAFT-PEER","بند منفصل")
+    outside=item(p2,"SYN-DRAFT-OUT","بند بمشروع آخر")
+    closed=item(p1,"SYN-DRAFT-CLOSED","بند مغلق",True)
+    pw=token_hex(16)
+    employees=Group.objects.get_or_create(name="ERP_EMPLOYEE")[0]
+
+    def employee(name,*,active=True,staff=True):
+        user=get_user_model().objects.create_user(username=name,password=pw,is_active=active)
+        if staff:
+            user.groups.add(employees)
+        return user
+
+    engineer=employee("synthetic-progress-engineer")
+    peer=employee("synthetic-progress-peer")
+    foreign=employee("synthetic-progress-foreign")
+    general=employee("synthetic-progress-unassigned")
+    inactive=employee("synthetic-progress-inactive",active=False)
+    owner_only=employee("synthetic-progress-owner",staff=False)
+    assignment=SyntheticAssignment.objects.create(employee=engineer,project=p1,item=active)
+    same=SyntheticAssignment.objects.create(employee=peer,project=p1,item=peer_item)
+    other=SyntheticAssignment.objects.create(employee=foreign,project=p2,item=outside)
+    closed_scope=SyntheticAssignment.objects.create(employee=engineer,project=p1,item=closed)
+    SyntheticAssignment.objects.create(employee=inactive,project=p1,item=active)
+    SyntheticAssignment.objects.create(employee=owner_only,project=p1,item=active)
+    ProjectAccess.objects.create(user=general,project=p1,role="OPERATOR",granted_by=engineer,granted_at=timezone.now())
+    old_scope=SyntheticTechnicalMeasureAssignment.objects.create(project=p1,execution_item=active,
+        recorder=engineer,engineer=peer,assignment_reference="SYN-DRAFT-OLD-SCOPE")
+    SyntheticTechnicalHistoryMeasurement.objects.create(assignment=old_scope,ordinal=1,source="SYN-OLD-EVIDENCE",
+        current=20,recorded_by=engineer,recorded_at=timezone.now(),replay_key=uuid4())
+
+    @owner_db
+    def state():
+        assert not LedgerPosting.objects.exists() and not StockMovement.objects.exists()
+        return (list(SyntheticDraft.objects.order_by("pk").values()),
+                list(SyntheticTechnicalHistoryMeasurement.objects.order_by("pk").values()))
+
+    @owner_db
+    def source_rename():
+        WorkNode.objects.filter(pk=active.pk).update(name="SYN-RENAMED-STAGING-ITEM")
+
+    @owner_db
+    def revoke():
+        SyntheticAssignment.objects.filter(pk=assignment.pk).update(active=False)
+
+    initial=state()
+    assert initial[0]==[] and len(initial[1])==1
+    role,role_pw,secret="erp_progress_"+token_hex(5),token_hex(16),token_hex(48)
+    provision(db,role,role_pw)
+    manifest=signing.dumps({"name":name,"role":role,"oid":oid},key=secret,salt="erp.progress-drafts.synthetic")
+    env={"DJANGO_SETTINGS_MODULE":"config.staging_settings","DJANGO_SECRET_KEY":secret,
+         "ERP_STAGING_INTERNAL_HOST":STAFF,"ERP_STAGING_OWNER_HOST":OWNER,"ERP_STAGING_PROGRESS_REPORTS":"1",
+         "ERP_STAGING_PROGRESS_SCOPE":manifest,"POSTGRES_USER":role,"POSTGRES_PASSWORD":role_pw}
+    executable=os.environ.get("FLOW_CHROMIUM")
+    with sync_playwright() as pw_controller:
+        options={"args":[f"--host-resolver-rules=MAP {STAFF} 127.0.0.1, MAP {OWNER} 127.0.0.1","--no-proxy-server"]}
+        if executable:
+            options["executable_path"]=executable
+        browser=pw_controller.chromium.launch(**options)
+        with staging(env) as (origin,owner_origin):
+            anonymous=browser.new_context(ignore_https_errors=True).new_page()
+            anonymous.goto(origin+DRAFTS)
+            assert urlsplit(anonymous.url).path==LOGIN
+            assert anonymous.goto(owner_origin+DRAFTS).status==404
+            assert anonymous.goto(owner_origin+CREATE).status==404
+            for user in (inactive,owner_only):
+                refused=signin(browser,origin,user.username,pw,ok=False)
+                refused.goto(origin+DRAFTS)
+                assert urlsplit(refused.url).path==LOGIN
+            general_page=signin(browser,origin,general.username,pw)
+            assert get(general_page,DRAFTS)==404
+            author=signin(browser,origin,engineer.username,pw)
+            expect(author.get_by_role("heading",name="مسوداتي")).to_be_visible()
+            author.get_by_role("link",name="مسودة تقدم جديدة").click()
+            expect(author.locator("html")).to_have_attribute("dir","rtl")
+            expect(author.locator('[name="assignment"] option')).to_have_count(1)
+            for key,value in {"first_date":"2026-01-10","last_date":"2026-01-15","title":"تقدم اصطناعي","note":NOTE}.items():
+                author.locator(f'[name="{key}"]').fill(value)
+            fields={name:author.locator(f'[name="{name}"]').input_value()
+                    for name in ("assignment","first_date","last_date","title","note")}
+            assert fields["assignment"]==str(assignment.id)
+            for bad in ({"first_date":"2026-02-01"},{"title":"T"*121},{"note":"N"*2001}):
+                assert post(author,origin,CREATE,fields|bad)==400
+            for rejected in (same,other,closed_scope):
+                assert post(author,origin,CREATE,fields|{"assignment":str(rejected.id)})==404
+            assert post(author,origin,CREATE,fields|{"work_node":str(peer_item.id)})==404
+            assert state()==initial
+            author.get_by_role("button",name="حفظ المسودة الداخلية").click()
+            saved_path=urlsplit(author.url).path
+            expect(author.locator("p[role=status]")).to_have_text("مسودة داخلية · غير منشورة")
+            expect(author.locator("#note")).to_have_text(NOTE)
+            expect(author.locator("#note b")).to_have_count(0)
+            persisted=state()
+            assert len(persisted[0])==1 and persisted[1]==initial[1]
+            row=persisted[0][0]
+            assert str(row["id"])==saved_path.rstrip("/").split("/")[-1] and row["assignment_id"]==assignment.id
+            assert (row["first_date"],row["last_date"],row["status"])==(date(2026,1,10),date(2026,1,15),"DRAFT")
+            assert post(author,origin,LOGOUT,{})==200
+            author.goto(origin+saved_path)
+            assert urlsplit(author.url).path==LOGIN
+            back=signin(browser,origin,engineer.username,pw)
+            back.get_by_role("link",name="تقدم اصطناعي").click()
+            assert urlsplit(back.url).path==saved_path
+            expect(back.locator("#note")).to_have_text(NOTE)
+            for user,allowed in ((peer,same),(foreign,other)):
+                peer_browser=signin(browser,origin,user.username,pw)
+                assert peer_browser.goto(origin+CREATE).status==200
+                expect(peer_browser.locator('[name="assignment"]')).to_have_value(str(allowed.id))
+                assert get(peer_browser,saved_path)==404
+                assert post(peer_browser,origin,CREATE,fields)==404
+            source_rename()
+            assert back.reload().status==200
+            expect(back.locator("#item")).to_contain_text("البند الأصلي للاختبار")
+            assert "SYN-OLD-EVIDENCE" not in back.content()
+            assert state()==persisted
+            back.goto(origin+CREATE)
+            cookies=back.context.cookies()
+            still=next(c["value"] for c in cookies if c["name"]=="sessionid")
+            revoke()
+            assert get(back,DRAFTS)==404
+            assert get(back,saved_path)==404
+            assert post(back,origin,CREATE,fields)==404
+            assert next(c["value"] for c in back.context.cookies() if c["name"]=="sessionid")==still
+            assert state()==persisted
+
+        with staging(env|{"ERP_STAGING_PROGRESS_REPORTS":"0"}) as (origin,owner_origin):
+            off=signin(browser,origin,peer.username,pw)
+            assert get(off,DRAFTS)==404
+            assert get(off,saved_path)==404
+            assert post(off,origin,CREATE,fields)==404
+            assert off.goto(owner_origin+DRAFTS).status==404
+            assert state()==persisted
+        print(f"Chromium {browser.version}; PostgreSQL 18.7 OID {oid}; actual Django TLS staging, native session/logout, default OFF")
+        browser.close()
+
+
+if __name__=="__main__":
+    run()
