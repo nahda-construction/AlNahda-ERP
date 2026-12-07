@@ -162,3 +162,28 @@ class SyntheticOwnerNoteReceipt(models.Model):
             models.CheckConstraint(condition=~Q(note__regex=r"^\s*$"),
                                    name="progress_syn_owner_note_text"),
         ]
+
+
+class SyntheticOwnerPublicationSeries(models.Model):
+    """Migration catalog mapping only; composite foreign keys are installed by SQL."""
+
+    id = models.UUIDField(primary_key=True, editable=False)
+    project_id = models.UUIDField(editable=False)
+    current_projection_id = models.UUIDField(null=True, editable=False)
+
+    class Meta:
+        db_table = "progress_owner_series"
+        default_permissions = ()
+
+
+class SyntheticOwnerPublicationVersion(models.Model):
+    """Migration catalog mapping only; membership writes use protected SQL."""
+
+    projection_id = models.UUIDField(primary_key=True, editable=False)
+    series_id = models.UUIDField(editable=False)
+    project_id = models.UUIDField(editable=False)
+    parent_projection_id = models.UUIDField(null=True, editable=False)
+
+    class Meta:
+        db_table = "progress_owner_series_version"
+        default_permissions = ()
