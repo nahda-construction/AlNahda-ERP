@@ -863,9 +863,11 @@ def run():
             return list(SyntheticInternalApproval.objects.order_by("id").values("id","review_id","review__draft_id",
                                                                                "manager_id","approved_at"))
 
-        @owner_db
         def set_manager(active):
-            SyntheticApprovalEntitlement.objects.filter(pk=manager_grant.pk).update(active=active)
+            @owner_db
+            def update_grant():
+                SyntheticApprovalEntitlement.objects.filter(pk=manager_grant.pk).update(active=active)
+            update_grant()
 
         approval_index=DRAFTS+"approval/"
         chosen=technical_races[2]
@@ -887,6 +889,10 @@ def run():
             no_owner=browser.new_context(ignore_https_errors=True).new_page()
             assert no_owner.goto(owner_origin+approval_detail).status==404
             assert mdl.goto(origin+approval_detail).status==200
+            standard_review=review_index+chosen+"/"
+            assert post(mdl,origin,standard_review+"request-changes/",{"reason":"مدير بلا إذن مراجعة"})==404
+            assert post(mdl,origin,standard_review+technical_slug,{})==404
+            assert technical_proof()==before_tech and review_events()==before_review
             assert post(mdl,origin,approval_action,{"publish":"1"})==404
             assert approval_records()==[]
             mdl.get_by_role("button",name="اعتماد داخلي لهذه النسخة").click()
