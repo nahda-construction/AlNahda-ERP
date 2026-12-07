@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>حصر فني تجريبي</title>
+<main>
+  <h1>حصر أعمال المصنعية</h1>
+  <p>اختبار اصطناعي للقياس الفني فقط. لا يمثل مستخلصًا أو اعتمادًا ماليًا أو إذن دفع.</p>
+  <dl>
+    <dt>مرجع الإسناد التجريبي</dt><dd>{{ state.assignment }}</dd>
+    <dt>بند التنفيذ</dt><dd>{{ state.item }}</dd>
+    <dt>الحد الفني</dt><dd>{{ state.maximum }} {{ state.unit }}</dd>
+    <dt>كمية سابقة مثبتة فنيًا</dt><dd>{{ state.previous }} {{ state.unit }}</dd>
+    {% if state.snapshot %}
+      <dt>مرجع المستند</dt><dd>{{ state.source }}</dd>
+      <dt>كمية هذا الحصر</dt><dd>{{ state.current }} {{ state.unit }}</dd>
+      <dt>مسجل الحصر</dt><dd>{{ state.recorder }} · {{ state.recorded_at }}</dd>
+    {% endif %}
+    {% if state.checked_at %}
+      <dt>التراكمي المتحقق فنيًا</dt><dd><output>{{ state.verified_total }} {{ state.unit }}</output></dd>
+      <dt>المهندس المتحقق</dt><dd>{{ state.engineer }} · {{ state.checked_at }}</dd>
+    {% endif %}
+  </dl>
+  {% if state.checked_at %}<p role="status">تم التحقق الفني من نسخة الحصر.</p>
+  {% elif state.snapshot %}<p role="status">الحصر محفوظ ولم يتحقق منه المهندس بعد.</p>{% endif %}
+  {% if form.is_bound or state.can_record and not state.snapshot or state.can_check and state.snapshot and not state.checked_at %}
+    <form method="post">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <input type="hidden" name="action" value="{{ action }}">
+      {% if state.can_record and not state.snapshot %}
+        <button type="submit">حفظ الحصر الفني</button>
+      {% elif state.can_check and state.snapshot and not state.checked_at %}
+        <button type="submit">تحقق فنيًا من نسخة الحصر</button>
+      {% endif %}
+    </form>
+  {% endif %}
+</main>
+</html>
