@@ -51,3 +51,8 @@ class SyntheticReviewEvent(models.Model):
             models.UniqueConstraint(fields=("draft","kind"),name="progress_syn_review_event_unique"),
             models.CheckConstraint(condition=Q(kind="SUBMITTED",reason="") | (Q(kind="CHANGES_REQUESTED") & ~Q(reason__regex=r"^\s*$")),name="progress_syn_review_event_shape"),
         ]
+
+
+class SyntheticDraftReplacement(models.Model):
+    requested_change = models.OneToOneField(SyntheticReviewEvent,on_delete=models.PROTECT)
+    replacement = models.OneToOneField(SyntheticDraft,on_delete=models.PROTECT)

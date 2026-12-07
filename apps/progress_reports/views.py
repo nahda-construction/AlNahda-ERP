@@ -76,8 +76,12 @@ def my_drafts(request):
 @login_required
 @require_GET
 def detail(request,draft_id):
-    row=json.loads(_sql("SELECT public.progress_review_read(%s,%s,FALSE)::text",(_actor(request),draft_id)))
-    return render(request,"progress_reports/detail.html",{"draft":row})
+    actor=_actor(request)
+    row=json.loads(_sql("SELECT public.progress_review_read(%s,%s,FALSE)::text",(actor,draft_id)))
+    replacement=None
+    if row["status"]=="CHANGES_REQUESTED":
+        replacement=_sql("SELECT public.progress_replacement_for(%s,%s)",(actor,draft_id))
+    return render(request,"progress_reports/detail.html",{"draft":row,"replacement":replacement})
 
 
 @never_cache
@@ -145,3 +149,37 @@ def advance(request,draft_id,reviewer=False):
             return HttpResponseBadRequest("هذا الإجراء غير متاح في الحالة الحالية.",content_type="text/plain; charset=utf-8")
         raise
     return redirect("progress_reports:review_detail" if reviewer else "progress_reports:detail",draft_id=draft_id)
+
+
+
+class ReplacementForm(forms.Form):
+    title = forms.CharField(label="عنوان النسخة البديلة",max_length=120)
+    note = forms.CharField(label="نص النسخة البديلة",max_length=2000,widget=forms.Textarea)
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET","POST"])
+def replacement(request,draft_id):
+    actor=_actor(request)
+    current=_sql("SELECT public.progress_replacement_for(%s,%s)",(actor,draft_id))
+    if request.method=="GET" and current:
+        return redirect("progress_reports:detail",draft_id=current)
+    form=ReplacementForm(request.POST if request.method=="POST" else None)
+    if request.method=="POST":
+        if (request.FILES or request.content_type!="application/x-www-form-urlencoded"
+            or set(request.POST)-{"csrfmiddlewaretoken"}!=set(form.fields)
+            or any(len(values)!=1 for _,values in request.POST.lists())):
+            raise Http404
+        if form.is_valid():
+            try:
+                child=_sql("SELECT public.progress_save_replacement(%s,%s,%s,%s)",
+                           (actor,draft_id,form.cleaned_data["title"],form.cleaned_data["note"]))
+            except DatabaseError as exc:
+                if getattr(exc.__cause__,"sqlstate",None)=="22023":
+                    return HttpResponseBadRequest("توجد نسخة بديلة مختلفة بالفعل.",content_type="text/plain; charset=utf-8")
+                raise
+            return redirect("progress_reports:detail",draft_id=child)
+    original=json.loads(_sql("SELECT public.progress_review_read(%s,%s,FALSE)::text",(actor,draft_id)))
+    return render(request,"progress_reports/replacement.html",{"form":form,"original":original},
+                  status=400 if request.method=="POST" else 200)

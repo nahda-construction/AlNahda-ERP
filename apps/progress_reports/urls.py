@@ -10,6 +10,7 @@ urlpatterns = [
     path("review/",views.review_inbox,name="review_inbox"),
     path("review/<uuid:draft_id>/",views.review_detail,name="review_detail"),
     path("review/<uuid:draft_id>/request-changes/",views.advance,{"reviewer":True},name="request_changes"),
+    path("<uuid:draft_id>/replacement/",views.replacement,name="replacement"),
     path("<uuid:draft_id>/submit/",views.advance,name="submit"),
     path("<uuid:draft_id>/",views.detail,name="detail"),
 ]

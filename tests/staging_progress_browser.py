@@ -151,7 +151,8 @@ def provision(db,role,password):
         """).format(name,name,name))
         for signature in ("progress_choices(integer)","progress_my_drafts(integer,uuid)",
                           "progress_save_draft(integer,bigint,date,date,text,text)",
-                          "progress_review_read(integer,uuid,boolean)","progress_review_write(integer,uuid,text,text)"):
+                          "progress_review_read(integer,uuid,boolean)","progress_review_write(integer,uuid,text,text)",
+                          "progress_replacement_for(integer,uuid)","progress_save_replacement(integer,uuid,text,text)"):
             c.execute(sql.SQL("GRANT EXECUTE ON FUNCTION public."+signature+" TO {}").format(name))
     with runtime_connection(db,role,password) as connection:
         assert connection.execute("""
@@ -163,8 +164,9 @@ def provision(db,role,password):
                    has_function_privilege(current_user,'public.progress_scope_rows(integer)','EXECUTE'),
                    has_table_privilege(current_user,'progress_reports_syntheticreviewevent','SELECT,INSERT,UPDATE,DELETE'),
                    has_table_privilege(current_user,'progress_reports_syntheticreviewer','SELECT,INSERT,UPDATE,DELETE'),
-                   has_function_privilege(current_user,'public.progress_can_review(integer,bigint)','EXECUTE')
-        """).fetchone()==(False,)*9
+                   has_function_privilege(current_user,'public.progress_can_review(integer,bigint)','EXECUTE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticdraftreplacement','SELECT,INSERT,UPDATE,DELETE')
+        """).fetchone()==(False,)*10
 
 
 def race_progress_review(db,role,password,active_grant,actor,draft_ids):
@@ -259,6 +261,53 @@ def race_progress_review(db,role,password,active_grant,actor,draft_ids):
         assert snapshot(replay_key)==[(event_id,word)]
 
 
+def race_replacements(db,role,password,actor,originals):
+    command="SELECT public.progress_save_replacement(%s,%s,%s,%s)"
+    with (
+        runtime_connection(db,role,password) as first,
+        runtime_connection(db,role,password) as second,
+        runtime_connection(db,db["USER"],db["PASSWORD"]) as observer,
+        ThreadPoolExecutor(max_workers=1) as executor,
+    ):
+        observer.autocommit=True
+        for conn in (first,second):
+            conn.execute("SET statement_timeout='10s'")
+            conn.commit()
+
+        def apply(params):
+            try:
+                saved=second.execute(command,params).fetchone()[0]
+                second.commit()
+                return saved
+            except Error as exc:
+                second.rollback()
+                return exc.sqlstate
+
+        for key,other_note in zip(originals,("نص مطابق","نص مختلف"),strict=True):
+            before={r[0] for r in observer.execute("SELECT id FROM public.progress_reports_syntheticdraft")}
+            args=(actor,key,"نسخة سباق اصطناعية","نص مطابق")
+            child=first.execute(command,args).fetchone()[0]
+            pending=executor.submit(apply,args[:3]+(other_note,))
+            try:
+                ends=monotonic()+5
+                while monotonic()<ends:
+                    blockers=observer.execute("SELECT pg_blocking_pids(%s)",(second.info.backend_pid,)).fetchone()[0]
+                    if first.info.backend_pid in blockers:
+                        break
+                    sleep(.02)
+                else:
+                    raise AssertionError("Expected an overlapping replacement request")
+            finally:
+                first.commit()
+            assert pending.result(timeout=10)==(child if other_note==args[3] else "22023")
+            rows=observer.execute("""SELECT r.replacement_id FROM public.progress_reports_syntheticdraftreplacement r
+                JOIN public.progress_reports_syntheticreviewevent e ON e.id=r.requested_change_id
+                WHERE e.draft_id=%s AND e.kind='CHANGES_REQUESTED'""",(key,)).fetchall()
+            assert rows==[(child,)]
+            after={r[0] for r in observer.execute("SELECT id FROM public.progress_reports_syntheticdraft")}
+            assert after==before|{child}
+
+
 def run():
     name=os.environ.get("POSTGRES_DB","")
     if not __debug__ or not re.fullmatch(r"erp_progress_stage_[a-f0-9]{12}",name) or os.environ.get("POSTGRES_HOST")!="127.0.0.1":
@@ -274,7 +323,7 @@ def run():
     from django.utils import timezone
     from apps.access_control.models import ProjectAccess
     from apps.contracts.models import SyntheticTechnicalHistoryMeasurement,SyntheticTechnicalMeasureAssignment
-    from apps.progress_reports.models import SyntheticAssignment,SyntheticDraft,SyntheticReviewEvent,SyntheticReviewer
+    from apps.progress_reports.models import SyntheticAssignment,SyntheticDraft,SyntheticDraftReplacement,SyntheticReviewEvent,SyntheticReviewer
     from apps.projects.models import Project,WorkNode
     from apps.accounting.models import LedgerPosting
     from apps.inventory.models import StockMovement
@@ -529,6 +578,82 @@ def run():
         assert state()==before_race_drafts and state()[1]==persisted[1]
         assert len(review_events())==7  # 2 original, 3 submitted, 2 committed change requests
         print("Three PostgreSQL lock waits observed: revoke first rejects, transition first persists, same-actor replay reuses ID")
+        @owner_db
+        def lineage():
+            return list(SyntheticDraftReplacement.objects.order_by("id").values())
+
+        replacement_url=saved_path+"replacement/"
+        assert lineage()==[]
+        before_replacement_events=review_events()
+        with staging(env) as (origin,owner_origin):
+            author=signin(browser,origin,engineer.username,pw)
+            spec={"title":"نسخة بديلة اصطناعية","note":"مراجعة لاحقة <b>نص بدون تنسيق</b>"}
+            for no_change in (race_keys[0],):
+                url=DRAFTS+no_change+"/replacement/"
+                assert get(author,url)==404 and post(author,origin,url,spec)==404
+            for wrong_user in (peer,foreign,reviewer):
+                wrong=signin(browser,origin,wrong_user.username,pw)
+                assert get(wrong,replacement_url)==404 and post(wrong,origin,replacement_url,spec)==404
+            blocked=browser.new_context(ignore_https_errors=True).new_page()
+            assert blocked.goto(owner_origin+replacement_url).status==404
+            assert author.goto(origin+saved_path).status==200
+            expect(author.locator("#reason")).to_have_text(reason)
+            author.get_by_role("link",name="إنشاء نسخة بديلة").click()
+            assert urlsplit(author.url).path==replacement_url
+            assert post(author,origin,replacement_url,spec|{"assignment":str(assignment.id)})==404
+            assert post(author,origin,replacement_url,spec|{"note":""})==400 and lineage()==[]
+            author.get_by_label("عنوان النسخة البديلة").fill(spec["title"])
+            author.get_by_label("نص النسخة البديلة").fill(spec["note"])
+            author.get_by_role("button",name="حفظ النسخة البديلة").click()
+            child=urlsplit(author.url).path
+            assert child!=saved_path and child!=replacement_url
+            expect(author.locator("p[role=status]")).to_have_text("مسودة داخلية · غير منشورة")
+            expect(author.locator("#note")).to_have_text(spec["note"])
+            expect(author.locator("#note b")).to_have_count(0)
+            expect(author.locator("#item")).to_contain_text("البند الأصلي للاختبار")
+            assert post(author,origin,replacement_url,spec)==200
+            assert post(author,origin,replacement_url,spec|{"note":"نص مختلف"})==400
+            assert post(author,origin,LOGOUT,{})==200
+            fresh=signin(browser,origin,engineer.username,pw)
+            fresh.get_by_role("link",name=spec["title"]).click()
+            assert urlsplit(fresh.url).path==child
+            expect(fresh.locator("#note")).to_have_text(spec["note"])
+            assert fresh.goto(origin+saved_path).status==200
+            expect(fresh.locator("#reason")).to_have_text(reason)
+            fresh.get_by_role("link",name="فتح النسخة البديلة").click()
+            assert urlsplit(fresh.url).path==child
+            exact_child=child.rstrip("/").split("/")[-1]
+            newrows=state()[0]
+            new=next(d for d in newrows if str(d["id"])==exact_child)
+            assert all(new[k]==row[k] for k in ("assignment_id","first_date","last_date","project_reference","item_reference"))
+            assert row in newrows and review_events()==before_replacement_events
+            links=lineage()
+            assert len(links)==1 and str(links[0]["replacement_id"])==exact_child
+            assert links[0]["requested_change_id"]==reviewed[1]["id"]
+            named_reviewer=signin(browser,origin,reviewer.username,pw)
+            assert named_reviewer.goto(origin+review_index).status==200
+            expect(named_reviewer.get_by_role("link",name=spec["title"])).to_have_count(0)
+            assert get(named_reviewer,review_index+exact_child+"/")==404
+            assert blocked.goto(owner_origin+child).status==404
+            # The existing explicit submission action retains its original semantics.
+            fresh.get_by_role("button",name="إرسال للمراجعة").click()
+            assert named_reviewer.reload().status==200
+            named_reviewer.get_by_role("link",name=spec["title"]).click()
+            assert urlsplit(named_reviewer.url).path==review_index+exact_child+"/"
+            assert len(review_events())==len(before_replacement_events)+1
+            cookie=next(c["value"] for c in fresh.context.cookies() if c["name"]=="sessionid")
+            revoke()
+            assert get(fresh,child)==404 and post(fresh,origin,replacement_url,spec)==404
+            assert next(c["value"] for c in fresh.context.cookies() if c["name"]=="sessionid")==cookie
+            assert lineage()==links
+        with staging(env|{"ERP_STAGING_PROGRESS_REPORTS":"0"}) as (origin,_):
+            off=signin(browser,origin,engineer.username,pw)
+            assert get(off,replacement_url)==404 and post(off,origin,replacement_url,spec)==404
+            assert lineage()==links
+        restore_test_assignments()
+        race_replacements(db,role,role_pw,engineer.pk,race_keys[1:])
+        assert len(lineage())==3 and state()[1]==persisted[1]
+        print("Replacement: same original scope/period and reason, new UUID; explicit review visibility; exact concurrent replay and conflicting concurrent request")
         print(f"Chromium {browser.version}; PostgreSQL 18.7 OID {oid}; actual Django TLS staging, unchanged draft, append-only submit and request changes, default OFF")
         browser.close()
 

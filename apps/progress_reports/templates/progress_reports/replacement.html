@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><title>إنشاء نسخة بديلة</title>
+<main>
+<a href="{% url 'progress_reports:detail' original.id %}">العودة إلى المسودة الأصلية</a>
+<h1>إنشاء نسخة بديلة</h1>
+<p>سبب تعديل المسودة الأصلية: {{ original.reason }}</p>
+<p>{{ original.project }} · {{ original.item }} · {{ original.first }} إلى {{ original.last }}</p>
+<p>هذه مسودة جديدة غير مرسلة. الأصل وسبب التعديل لا يتغيران.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">حفظ النسخة البديلة</button></form>
+</main></html>

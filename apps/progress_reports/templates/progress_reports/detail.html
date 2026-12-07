@@ -10,6 +10,10 @@
 </dl>
 <pre id="note">{{ draft.note }}</pre>
 {% if draft.reason %}<p id="reason">{{ draft.reason }}</p>{% endif %}
+{% if not reviewer and draft.status == 'CHANGES_REQUESTED' %}
+{% if replacement %}<a href="{% url 'progress_reports:detail' replacement %}">فتح النسخة البديلة</a>
+{% else %}<a href="{% url 'progress_reports:replacement' draft.id %}">إنشاء نسخة بديلة</a>{% endif %}
+{% endif %}
 {% if not reviewer and draft.status == 'DRAFT' %}
 <form method="post" action="{% url 'progress_reports:submit' draft.id %}">
   {% csrf_token %}<button type="submit">إرسال للمراجعة</button>
