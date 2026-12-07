@@ -136,3 +136,34 @@ class SyntheticTechnicalMeasureCheck(models.Model):
     checked_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     checked_at = models.DateTimeField()
     replay_key = models.UUIDField()
+
+
+class SyntheticTechnicalHistoryMeasurement(models.Model):
+    """One immutable stage on a distinct opt-in two-measurement test lane."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    assignment = models.ForeignKey(SyntheticTechnicalMeasureAssignment, on_delete=models.PROTECT)
+    ordinal = models.PositiveSmallIntegerField()
+    predecessor = models.OneToOneField("self", on_delete=models.PROTECT, null=True)
+    source = models.CharField(max_length=160)
+    current = models.DecimalField(max_digits=20, decimal_places=4)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    recorded_at = models.DateTimeField()
+    replay_key = models.UUIDField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("assignment","ordinal"),name="contracts_syn_hist_stage"),
+            models.UniqueConstraint(fields=("assignment","source"),name="contracts_syn_hist_source"),
+            models.UniqueConstraint(fields=("assignment","replay_key"),name="contracts_syn_hist_replay"),
+            models.CheckConstraint(condition=(
+                (Q(ordinal=1,predecessor__isnull=True) | Q(ordinal=2,predecessor__isnull=False))
+                & Q(current__gt=0,current__lte=100) & ~Q(source__regex=r"^\s*$")
+            ),name="contracts_syn_hist_bounds"),
+        ]
+
+
+class SyntheticTechnicalHistoryCheck(models.Model):
+    measurement = models.OneToOneField(SyntheticTechnicalHistoryMeasurement, on_delete=models.PROTECT)
+    checked_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    checked_at = models.DateTimeField()
+    replay_key = models.UUIDField()

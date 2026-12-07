@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تسلسل الحصر الفني التجريبي</title>
+<main>
+  <h1>تسلسل حصر أعمال المصنعية</h1>
+  <p>قياس فني ببيانات اصطناعية فقط، وليس مستخلصًا أو اعتمادًا ماليًا أو إذن دفع.</p>
+  <p>مرجع الإسناد التجريبي: {{ state.assignment }}</p>
+  <p>الحد الفني: {{ state.maximum }} {{ state.unit }}</p>
+  <p>الكمية المتحقق منها فنيًا: <output id="reviewed">{{ state.reviewed }} {{ state.unit }}</output></p>
+  <ol>
+  {% for snapshot in state.history %}
+    <li data-snapshot="{{ snapshot.id }}">
+      <span>{{ snapshot.source }}</span>، <span>{{ snapshot.current }} {{ state.unit }}</span>،
+      {% if snapshot.checked_at %}تم التحقق الفني{% else %}في انتظار التحقق الفني{% endif %}
+    </li>
+  {% endfor %}
+  </ol>
+  {% if saved %}<p role="status" data-saved="{{ saved.id }}">تم حفظ الطلب على نسخة الحصر المحددة.</p>{% endif %}
+  {% if form.is_bound or state.can_record or state.can_check %}
+    <form method="post" action="{% url 'synthetic_technical_history' %}">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <input type="hidden" name="action" value="{{ action }}">
+      {% if state.can_record %}<button type="submit">حفظ الحصر الفني</button>{% endif %}
+      {% if state.can_check %}<button type="submit">تحقق فنيًا من النسخة الحالية</button>{% endif %}
+    </form>
+  {% endif %}
+</main>
+</html>
