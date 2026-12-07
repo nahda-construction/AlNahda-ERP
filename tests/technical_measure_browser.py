@@ -95,7 +95,9 @@ def run():
     if not __debug__ or not re.fullmatch(r"erp_technical_measure_[a-f0-9]{12}", db_name) or os.environ.get("POSTGRES_HOST") != "127.0.0.1":
         raise SystemExit("Use only a uniquely named disposable PostgreSQL 18 loopback database.")
     scenario = os.environ.get("TECH_MEASURE_CASE","save")
-    assert scenario in {"save","concurrent"}
+    assert scenario in {"save","concurrent","fraction"}
+    quantity = "15.0001" if scenario == "fraction" else "15"
+    total = Decimal("20") + Decimal(quantity)
     os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings"
     os.environ["GUNICORN_CMD_ARGS"] = "--workers 2"
     django.setup()
@@ -154,7 +156,7 @@ def run():
     def proof():
         row=contracts.SyntheticTechnicalMeasurement.objects.get()
         assert (row.assignment_id,row.source,row.current,row.recorded_by_id)==(
-            gate.id,"SYN-MEASURE-REFERENCE",Decimal(15),fixture.operator.id)
+            gate.id,"SYN-MEASURE-REFERENCE",Decimal(quantity),fixture.operator.id)
         assert started<=row.recorded_at<=timezone.now()+timedelta(seconds=1)
         check_id=None
         if contracts.SyntheticTechnicalMeasureCheck.objects.exists():
@@ -191,7 +193,7 @@ def run():
             expect(recorder.locator('[name="quantity"]')).to_have_value("")
             expect(reviewer.get_by_role("button",name="تحقق فنيًا من نسخة الحصر")).to_have_count(0)
             recorder.locator('[name="source"]').fill("SYN-MEASURE-REFERENCE")
-            recorder.locator('[name="quantity"]').fill("15")
+            recorder.locator('[name="quantity"]').fill(quantity)
             data=payload_for(recorder,INPUTS)
             assert recorder.request.post(origin+PAGE,form={k:v for k,v in data.items() if k!="csrfmiddlewaretoken"}).status==403
             for invalid in ({"quantity":"0"},{"quantity":"80.0001"},{"quantity":"1.00001"},{"source":"  "},{"unit":"m"}):
@@ -208,7 +210,7 @@ def run():
             assert state()==(1,0)
             snap,entered,not_checked=proof()
             assert not_checked is None
-            assert recorder.request.post(origin+PAGE,form=data|{"quantity":"15.0000"}).status==200
+            assert recorder.request.post(origin+PAGE,form=data|{"quantity":format(Decimal(quantity),".4f")}).status==200
             assert recorder.request.post(origin+PAGE,form=data|{"quantity":"16"}).status==409
             assert recorder.request.post(origin+PAGE,form=data|{"request_key":str(uuid4())}).status==409
             reviewer.reload()
@@ -230,7 +232,10 @@ def run():
                 reviewer.get_by_role("button",name="تحقق فنيًا من نسخة الحصر").click()
             expect(reviewer.locator('p[role="status"]')).to_have_text("تم التحقق الفني من نسخة الحصر.")
             expect(reviewer.get_by_text("التراكمي الفني على أساس سابق مفترض",exact=True)).to_have_count(1)
-            expect(reviewer.locator("output")).to_contain_text(re.compile(r"35(?:[.,]0+)?\s*m²"))
+            rendered_total = r"35[.,]0001\s*m²" if scenario == "fraction" else r"35(?:[.,]0+)?\s*m²"
+            expect(reviewer.locator("output")).to_have_text(re.compile(rendered_total))
+            if scenario == "fraction":
+                expect(reviewer.get_by_text(re.compile(r"^15[.,]0001 m²$"))).to_have_count(1)
             assert reviewer.request.post(origin+PAGE,form=check).status==200
             assert reviewer.request.post(origin+PAGE,form=check|{"request_key":str(uuid4())}).status==409
             recorder.reload()
@@ -238,7 +243,7 @@ def run():
             assert state()==(1,1)
             actual=proof()
             assert actual[:2]==(snap,entered) and actual[2]
-            print(f"{scenario}: Chromium {browser.version}; 20 + 15 = 35 m² technically verified; immutable snapshot and named checker; no finance/stock")
+            print(f"{scenario}: Chromium {browser.version}; 20 + {quantity} = {total} m² technically verified; immutable snapshot and named checker; no finance/stock")
             browser.close()
 
 

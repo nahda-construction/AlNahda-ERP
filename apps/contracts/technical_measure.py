@@ -1,4 +1,5 @@
 """Narrow synthetic technical measurement entry and exact-snapshot checking."""
+from decimal import Decimal
 import json
 from uuid import uuid4
 
@@ -61,7 +62,10 @@ def _sql(query, params):
 @require_http_methods(["GET", "POST"])
 def entry(request):
     scope = _scope(request)
-    state = json.loads(_sql("SELECT public.contracts_technical_read(%s,%s,%s)::text", scope))
+    state = json.loads(
+        _sql("SELECT public.contracts_technical_read(%s,%s,%s)::text", scope),
+        parse_float=Decimal, parse_int=Decimal,
+    )
     posted = request.method == "POST"
     action = request.POST.get("action") if posted else None
     if posted and not ((action == "record" and state["can_record"]) or (action == "check" and state["can_check"])):
