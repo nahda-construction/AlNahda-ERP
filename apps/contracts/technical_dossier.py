@@ -4,7 +4,7 @@ import json
 
 from django.conf import settings
 from django.db import DatabaseError, connection
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
@@ -41,4 +41,6 @@ def entry(request):
         if getattr(exc.__cause__, "sqlstate", None)=="42501":
             raise Http404 from exc
         raise
+    if request.method == "HEAD":
+        return HttpResponse(content_type="text/html; charset=utf-8")
     return render(request,"contracts/technical_dossier.html",{"state":state})
