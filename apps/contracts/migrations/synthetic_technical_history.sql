@@ -40,7 +40,7 @@ END
 $$;
 
 CREATE FUNCTION public.contracts_history_read(assignment_key bigint,target_project uuid,actor integer)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE
     scope public.contracts_synthetictechnicalmeasureassignment%ROWTYPE;
     latest record;
