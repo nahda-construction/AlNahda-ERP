@@ -109,3 +109,32 @@ if ERP_STAGING_EXPENSE_EVIDENCE:
             raise ValueError
     except (KeyError, TypeError, ValueError, signing.BadSignature) as exc:
         raise ImproperlyConfigured("Use only the signed synthetic expense evidence fixture.") from exc
+
+
+ERP_STAGING_STATEMENT_PREVIEW = os.environ.get("ERP_STAGING_STATEMENT_PREVIEW") == "1"
+if ERP_STAGING_STATEMENT_PREVIEW:
+    import re
+    from uuid import UUID
+    from django.core import signing
+    from apps.statement_preview.fixtures import PROJECT
+
+    _stmt_db = DATABASES["default"]
+    try:
+        ERP_STAGING_STATEMENT_PREVIEW_TOKEN = os.environ["ERP_STAGING_STATEMENT_PREVIEW_SCOPE"]
+        _stmt_scope = signing.loads(ERP_STAGING_STATEMENT_PREVIEW_TOKEN, key=SECRET_KEY,
+            salt="erp.statement-preview.synthetic", max_age=3600, fallback_keys=[])
+        ERP_STAGING_STATEMENT_PREVIEW_OID = int(_stmt_scope["oid"])
+        ERP_STAGING_STATEMENT_PREVIEW_ACCOUNTANT = int(_stmt_scope["accountant_id"])
+        ERP_STAGING_STATEMENT_PREVIEW_PROJECT = UUID(_stmt_scope["project_id"])
+        if not (
+            ERP_INTERNAL_HOSTS == ("staff-progress.localhost",)
+            and _stmt_db["HOST"] == "127.0.0.1"
+            and re.fullmatch(r"erp_stmt_stage_[a-f0-9]{12}", _stmt_db["NAME"])
+            and re.fullmatch(r"erp_stmt_[a-f0-9]{10}", _stmt_db["USER"])
+            and ERP_STAGING_STATEMENT_PREVIEW_OID > 0 and ERP_STAGING_STATEMENT_PREVIEW_ACCOUNTANT > 0
+            and ERP_STAGING_STATEMENT_PREVIEW_PROJECT == PROJECT
+            and (_stmt_scope["name"], _stmt_scope["role"]) == (_stmt_db["NAME"], _stmt_db["USER"])
+        ):
+            raise ValueError
+    except (AttributeError, KeyError, TypeError, ValueError, signing.BadSignature) as exc:
+        raise ImproperlyConfigured("Use only the signed synthetic statement preview fixture.") from exc

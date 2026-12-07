@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><title>معاينة كشوف اصطناعية</title>
+<main><h1>معاينة كشوف اصطناعية</h1>
+<p>عرض اختبار للقراءة فقط. لا استيراد ولا تعديل لرصيد أو حساب بنكي.</p>
+<ul>{% for id in sample_ids %}
+<li><a href="{% url 'statement_preview:detail' id %}"><bdi>{{ id }}</bdi></a></li>
+{% endfor %}</ul>
+</main></html>

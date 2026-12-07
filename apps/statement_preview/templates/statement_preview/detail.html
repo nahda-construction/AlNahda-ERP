@@ -1,0 +1,19 @@
+{% load l10n %}<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><title>معاينة كشف اصطناعي</title>
+<main><a href="{% url 'statement_preview:index' %}">العودة إلى العينات</a>
+<h1>معاينة كشف اصطناعي</h1>
+<p>فحص اتساق حسابي داخل الملف التجريبي فقط، لا استيراد لرصيد أو مطابقة لحساب بنكي.</p>
+{% if held %}<p role="status">موقوف: بيانات العينة غير صالحة للمعاينة.</p>
+{% else %}
+<p role="status">{% if statement.matches %}قيم العينة متسقة حسابيًا{% else %}فرق حسابي داخل العينة{% endif %}</p>
+<p><bdi>{{ statement.statement_id }}</bdi> · EGP · <bdi>{{ statement.first }}</bdi> إلى <bdi>{{ statement.last }}</bdi></p>
+<dl><dt>الافتتاحي كما ورد في بيانات العينة</dt><dd id="csv-opening"><bdi>{{ statement.opening|unlocalize }}</bdi></dd>
+<dt>الختامي المعلن في العينة</dt><dd id="csv-declared"><bdi>{{ statement.declared|unlocalize }}</bdi></dd>
+<dt>الختامي المحسوب من سطور العينة</dt><dd id="csv-computed"><bdi>{{ statement.computed|unlocalize }}</bdi></dd></dl>
+<table><caption>سطور المصدر بترتيبها الأصلي</caption>
+<thead><tr><th scope="col">التاريخ</th><th scope="col">المعرّف</th><th scope="col">الاتجاه</th><th scope="col">القيمة بإشارتها (EGP)</th></tr></thead>
+<tbody>{% for row in statement.rows %}
+<tr><td><bdi>{{ row.day }}</bdi></td><td><bdi>{{ row.row_id }}</bdi></td><td>{{ row.direction }}</td><td><bdi>{{ row.signed|unlocalize }}</bdi></td></tr>
+{% endfor %}</tbody></table>
+{% endif %}
+</main></html>
