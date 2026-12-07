@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ملف فني تجريبي للعرض فقط</title>
+<main>
+  <h1>ملف فني تجريبي للعرض فقط</h1>
+  <p>مصدران مستقلان للمشروع نفسه. هذا العرض لا يعتمد مستخلصًا ولا ينشر بيانات.</p>
+  <section aria-labelledby="quantity-section">
+    <h2 id="quantity-section">الحصر الفني للكميات</h2>
+    <p>مرجع الحصر: {{ state.quantity.assignment }}</p>
+    <p>الكمية المتحقق منها فنيًا: <output id="technical-total">{{ state.quantity.reviewed }} {{ state.quantity.unit }}</output></p>
+    <ol>
+    {% for measurement in state.quantity.history %}
+      <li data-measurement="{{ measurement.id }}">
+        {{ measurement.source }} · {{ measurement.current }} {{ state.quantity.unit }} ·
+        {% if measurement.checked_at %}تم التحقق الفني{% else %}في انتظار التحقق الفني{% endif %}
+      </li>
+    {% empty %}<li>لا يوجد حصر مسجل.</li>{% endfor %}
+    </ol>
+  </section>
+  <section aria-labelledby="milestone-section">
+    <h2 id="milestone-section">مرجع مستقل لدليل المرحلة</h2>
+    <dl>
+      <dt>رمز المرحلة</dt><dd>{{ state.milestone.code }}</dd>
+      <dt>نسخة الدليل</dt><dd>{{ state.milestone.version }}</dd>
+      {% if state.milestone.reference %}
+      <dt>مرجع المستند</dt><dd data-reference="{{ state.milestone.reference.id }}">{{ state.milestone.reference.source }}</dd>
+      {% endif %}
+    </dl>
+    {% if state.milestone.reference.reviewed_at %}
+      <p>تمت مراجعة مرجع دليل المرحلة فنيًا</p>
+    {% elif state.milestone.reference %}
+      <p>المرجع محفوظ وينتظر المراجعة الفنية</p>
+    {% else %}
+      <p>لا يوجد مرجع مسجل.</p>
+    {% endif %}
+    <p>مراجعة المرجع لا تثبت صحة المستند أو إنجاز المرحلة.</p>
+  </section>
+</main>
+</html>
