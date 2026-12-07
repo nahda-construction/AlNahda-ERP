@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مرجع دليل المرحلة</title>
+<main>
+  <h1>مرجع دليل المرحلة التجريبية</h1>
+  <p>اختبار لمراجعة مرجع مستند موجود فقط. لا يثبت صحة المستند أو إنجاز المرحلة أو استحقاق أي دفعة.</p>
+  <dl>
+    <dt>المرحلة المحددة مسبقًا</dt><dd>{{ state.code }}</dd>
+    <dt>نسخة الدليل</dt><dd>{{ state.version }}</dd>
+    {% if state.snapshot %}
+      <dt>المرجع المسجل</dt><dd>{{ state.source }}</dd>
+      <dt>مسجل المرجع</dt><dd>{{ state.recorder }} · {{ state.recorded_at }}</dd>
+    {% endif %}
+    {% if state.reviewed_at %}
+      <dt>المهندس المراجع</dt><dd>{{ state.reviewer }} · {{ state.reviewed_at }}</dd>
+    {% endif %}
+  </dl>
+  {% if state.reviewed_at %}
+    <p role="status" data-snapshot="{{ state.snapshot }}">تمت مراجعة مرجع دليل المرحلة فنيًا</p>
+  {% elif state.snapshot %}
+    <p role="status" data-snapshot="{{ state.snapshot }}">المرجع محفوظ وينتظر المراجعة الفنية</p>
+  {% endif %}
+  {% if form.is_bound or state.for_recorder and not state.snapshot or not state.for_recorder and state.snapshot and not state.reviewed_at %}
+    <form method="post" action="{% url 'synthetic_milestone_reference' %}">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <input type="hidden" name="action" value="{{ action }}">
+      {% if state.for_recorder and not state.snapshot %}<button type="submit">حفظ مرجع الدليل</button>{% endif %}
+      {% if not state.for_recorder and state.snapshot and not state.reviewed_at %}
+        <button type="submit">راجع المرجع فنيًا</button>
+      {% endif %}
+    </form>
+  {% endif %}
+</main>
+</html>

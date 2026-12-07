@@ -167,3 +167,39 @@ class SyntheticTechnicalHistoryCheck(models.Model):
     checked_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     checked_at = models.DateTimeField()
     replay_key = models.UUIDField()
+
+
+class SyntheticMilestoneAssignment(models.Model):
+    """One predefined test-stage for a synthetic lump-sum subcontract, without valuation."""
+    project = models.OneToOneField(Project, on_delete=models.PROTECT)
+    execution_item = models.ForeignKey("projects.WorkNode", on_delete=models.PROTECT)
+    recorder = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    engineer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    milestone_code = models.CharField(max_length=80)
+    evidence_version = models.CharField(max_length=40)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=(
+            ~Q(recorder=models.F("engineer")) & Q(milestone_code__regex=r"^SYN-[A-Z0-9-]+$")
+            & Q(evidence_version__regex=r"^V[1-9][0-9]*$")
+        ),name="contracts_syn_milestone_scope")]
+
+
+class SyntheticMilestoneReference(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    assignment = models.OneToOneField(SyntheticMilestoneAssignment, on_delete=models.PROTECT)
+    source = models.CharField(max_length=160)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    recorded_at = models.DateTimeField()
+    replay_key = models.UUIDField()
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=~Q(source__regex=r"^\s*$"),
+                                             name="contracts_syn_milestone_source")]
+
+
+class SyntheticMilestoneReview(models.Model):
+    reference = models.OneToOneField(SyntheticMilestoneReference, on_delete=models.PROTECT)
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    reviewed_at = models.DateTimeField()
+    replay_key = models.UUIDField()
