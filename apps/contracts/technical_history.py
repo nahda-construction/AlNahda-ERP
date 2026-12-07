@@ -21,6 +21,10 @@ class RecordForm(forms.Form):
     predecessor = forms.UUIDField(required=False,widget=forms.HiddenInput)
     source = forms.CharField(label="مرجع مستند القياس الفني", max_length=160, strip=False)
     quantity = forms.RegexField(r"^[0-9]{1,16}(\.[0-9]{1,4})?$", label="الكمية الحالية (م²)", strip=False)
+    execution_document_date = forms.DateField(
+        label="تاريخ التنفيذ الوارد في المستند (اختياري)", required=False,
+        input_formats=["%Y-%m-%d"], widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+    )
     request_key = forms.UUIDField(widget=forms.HiddenInput)
 
 
@@ -87,8 +91,12 @@ def entry(request):
             fields = form.cleaned_data
             try:
                 if action == "record":
+                    documentary_date = fields["execution_document_date"]
+                    quantity_abi = fields["quantity"]
+                    if documentary_date is not None:
+                        quantity_abi = f"{documentary_date.isoformat()}|{quantity_abi}"
                     snapshot = _sql("SELECT public.contracts_history_record(%s,%s,%s,%s,%s::smallint,%s,%s,%s)",
-                        (*scope,fields["request_key"],fields["ordinal"],fields["predecessor"],fields["source"],fields["quantity"]))
+                        (*scope,fields["request_key"],fields["ordinal"],fields["predecessor"],fields["source"],quantity_abi))
                 else:
                     _sql("SELECT public.contracts_history_check(%s,%s,%s,%s,%s)",
                          (*scope,fields["snapshot"],fields["request_key"]))
