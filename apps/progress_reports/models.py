@@ -92,3 +92,28 @@ class SyntheticPublicationRecord(models.Model):
         constraints = [models.CheckConstraint(
             condition=Q(attachment_manifest=[]),name="progress_syn_publication_no_attachments",
         )]
+
+
+class SyntheticOwnerProjectGrant(models.Model):
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    project = models.ForeignKey("projects.Project",on_delete=models.PROTECT)
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("owner","project"),name="progress_syn_owner_project_unique")]
+
+
+class SyntheticOwnerTextProjection(models.Model):
+    id = models.UUIDField(primary_key=True,default=uuid4,editable=False)
+    publication_record = models.OneToOneField(SyntheticPublicationRecord,on_delete=models.PROTECT)
+    fixture_project = models.OneToOneField("projects.Project",on_delete=models.PROTECT)
+    released_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    safe_title = models.CharField(max_length=120)
+    safe_summary = models.CharField(max_length=800)
+    released_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [models.CheckConstraint(
+            condition=~Q(safe_title__regex=r"^\s*$") & ~Q(safe_summary__regex=r"^\s*$"),
+            name="progress_syn_owner_text_shape",
+        )]

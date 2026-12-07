@@ -56,3 +56,10 @@ if ERP_STAGING_PROGRESS_REPORTS:
             raise ValueError
     except (KeyError,TypeError,ValueError,signing.BadSignature) as exc:
         raise ImproperlyConfigured("Use only the signed synthetic internal progress staging fixture.") from exc
+
+
+ERP_STAGING_PROGRESS_OWNER_PROJECTION = os.environ.get("ERP_STAGING_PROGRESS_OWNER_PROJECTION") == "1"
+if ERP_STAGING_PROGRESS_OWNER_PROJECTION and (
+    not ERP_STAGING_PROGRESS_REPORTS or ERP_OWNER_HOSTS != ("owner-progress.localhost",)
+):
+    raise ImproperlyConfigured("Use only the signed synthetic loopback progress owner fixture.")

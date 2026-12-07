@@ -164,3 +164,27 @@ native browser scope and revocation. No old grant or existing role is
 expanded; commission a fresh synthetic runtime with the two explicit
 functions only. Disable the synthetic profile to retain the history;
 destructive downgrade after registration is refused.
+
+## Synthetic owner-safe first-version text projection
+
+OP-01 and OP-04, and text-only portions of OP-02/OP-06: an already
+internally approved and internally recorded draft remains invisible
+until the authorized synthetic publisher explicitly selects the two
+owner text fields on a blank Staff form. The safe summary cannot be
+the exact internal note and is never copied automatically; selecting safe
+text is a staff responsibility, not a redaction classifier. The two
+owner-only native Django accounts can read only their own allowed
+project's safe title/summary, with a separate projection UUID. The
+restricted SQL contract sends only positive fields; no outside data,
+financial or workflow fields, attachment links, share or download.
+
+Requires the existing signed isolated PostgreSQL/Staging profile and a
+second opt-in on the exact loopback synthetic owner host; ordinary owner
+routes remain empty. Create a fresh restricted fixture role, not an
+operational grant. One first original projection per synthetic project
+only. The fixture covers an unexposed replacement but does not cover
+published alternatives, prior versions after V2, or automatic owner
+withdrawal after return. Unsupported returned/multiple or replacement
+cases fail closed in this fixture only; that is not a lifecycle policy
+nor full OP-07/SEC acceptance. Turning off the flag preserves records;
+schema removal with recorded projections is refused.

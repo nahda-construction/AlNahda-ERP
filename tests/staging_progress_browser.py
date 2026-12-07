@@ -157,7 +157,8 @@ def provision(db,role,password):
                           "progress_complete_technical_review(integer,uuid)",
                           "progress_internal_approval_read(integer,uuid,boolean)",
                           "progress_record_internal_approval(integer,uuid)",
-                          "progress_publication_read(integer,uuid)","progress_register_publication(integer,uuid)"):
+                          "progress_publication_read(integer,uuid)","progress_register_publication(integer,uuid)",
+                          "progress_owner_read(integer,uuid)","progress_release_owner_projection(integer,uuid,text,text)"):
             c.execute(sql.SQL("GRANT EXECUTE ON FUNCTION public."+signature+" TO {}").format(name))
     with runtime_connection(db,role,password) as connection:
         assert connection.execute("""
@@ -177,8 +178,11 @@ def provision(db,role,password):
                    has_function_privilege(current_user,'public.progress_can_approve(integer,bigint,integer)','EXECUTE'),
                    has_table_privilege(current_user,'progress_reports_syntheticpublicationentitlement','SELECT,INSERT,UPDATE,DELETE'),
                    has_table_privilege(current_user,'progress_reports_syntheticpublicationrecord','SELECT,INSERT,UPDATE,DELETE'),
-                   has_function_privilege(current_user,'public.progress_can_register_publication(integer,bigint)','EXECUTE')
-        """).fetchone()==(False,)*17
+                   has_function_privilege(current_user,'public.progress_can_register_publication(integer,bigint)','EXECUTE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticownerprojectgrant','SELECT,INSERT,UPDATE,DELETE'),
+                   has_table_privilege(current_user,'progress_reports_syntheticownertextprojection','SELECT,INSERT,UPDATE,DELETE'),
+                   has_function_privilege(current_user,'public.progress_owner_allowed(integer,bigint)','EXECUTE')
+        """).fetchone()==(False,)*20
 
 
 def race_progress_review(db,role,password,active_grant,actor,draft_ids):
@@ -491,7 +495,7 @@ def run():
     from django.utils import timezone
     from apps.access_control.models import ProjectAccess
     from apps.contracts.models import SyntheticTechnicalHistoryMeasurement,SyntheticTechnicalMeasureAssignment
-    from apps.progress_reports.models import SyntheticAssignment,SyntheticDraft,SyntheticDraftReplacement,SyntheticReviewEvent,SyntheticReviewer,SyntheticTechnicalReview,SyntheticApprovalEntitlement,SyntheticInternalApproval,SyntheticPublicationEntitlement,SyntheticPublicationRecord
+    from apps.progress_reports.models import SyntheticAssignment,SyntheticDraft,SyntheticDraftReplacement,SyntheticReviewEvent,SyntheticReviewer,SyntheticTechnicalReview,SyntheticApprovalEntitlement,SyntheticInternalApproval,SyntheticPublicationEntitlement,SyntheticPublicationRecord,SyntheticOwnerProjectGrant,SyntheticOwnerTextProjection
     from apps.projects.models import Project,WorkNode
     from apps.accounting.models import LedgerPosting
     from apps.inventory.models import StockMovement
@@ -534,6 +538,10 @@ def run():
     general=employee("synthetic-progress-unassigned")
     inactive=employee("synthetic-progress-inactive",active=False)
     owner_only=employee("synthetic-progress-owner",staff=False)
+    owner_b=employee("synthetic-progress-owner-b",staff=False)
+    publisher_b=employee("synthetic-progress-publisher-b")
+    grants_a=SyntheticOwnerProjectGrant.objects.create(owner=owner_only,project=p1)
+    SyntheticOwnerProjectGrant.objects.create(owner=owner_b,project=p2)
     assignment=SyntheticAssignment.objects.create(employee=engineer,project=p1,item=active)
     same=SyntheticAssignment.objects.create(employee=peer,project=p1,item=peer_item)
     other=SyntheticAssignment.objects.create(employee=foreign,project=p2,item=outside)
@@ -1116,6 +1124,140 @@ def run():
             assert get(off,pub_index)==404 and get(off,pub_detail)==404
             assert post(off,origin,pub_action,{})==404 and len(publication_records())==3
         print("Internal publication registration: exact approved non-returned version, independent entitlement, title/note-only immutable snapshot and empty manifest; no owner or real publication")
+        @owner_db
+        def owner_projections():
+            return list(SyntheticOwnerTextProjection.objects.order_by("fixture_project_id").values())
+
+        @owner_db
+        def revoke_owner_a():
+            SyntheticOwnerProjectGrant.objects.filter(pk=grants_a.pk).update(active=False)
+
+        def owner_signin(browser,origin,person,*,ok=True):
+            page=browser.new_context(ignore_https_errors=True).new_page()
+            page.goto(origin+"/reports/login/")
+            page.locator('[name="username"]').fill(person.username)
+            page.locator('[name="password"]').fill(pw)
+            with page.expect_response(lambda r:r.request.method=="POST") as result:
+                page.get_by_role("button",name="دخول").click()
+            assert result.value.status==(302 if ok else 200)
+            if ok:
+                page.wait_for_url(origin+"/reports/")
+                cookie=next(c for c in page.context.cookies() if c["name"]=="sessionid")
+                assert cookie["secure"] and cookie["domain"]==OWNER
+            else:
+                assert not any(c["name"]=="sessionid" for c in page.context.cookies())
+            return page
+
+        @owner_db
+        def commission_owner_b_pipeline():
+            scope_b_review=SyntheticAssignment.objects.create(employee=reviewer,project=p2,item=outside)
+            scope_b_manager=SyntheticAssignment.objects.create(employee=manager,project=p2,item=outside)
+            scope_b_publisher=SyntheticAssignment.objects.create(employee=publisher_b,project=p2,item=outside)
+            SyntheticReviewer.objects.create(assignment=scope_b_review)
+            SyntheticApprovalEntitlement.objects.create(assignment=scope_b_manager)
+            SyntheticPublicationEntitlement.objects.create(assignment=scope_b_publisher)
+
+        commission_owner_b_pipeline()
+        path_a=pub_index+concurrent_keys[2]+"/owner-projection/"
+        alt_path=pub_index+no_inherited_key+"/owner-projection/"
+        safe_a={"safe_title":"تحديث المالك للمشروع ألف","safe_summary":"ملخص إيجابي مختار <b>كنص عادي</b>"}
+        safe_b={"safe_title":"تحديث المالك للمشروع باء","safe_summary":"تقدم المشروع الثاني · تحديث مُختار"}
+        assert owner_projections()==[]
+        with staging(env) as (staff_host,owner_host):
+            no_owner=browser.new_context(ignore_https_errors=True).new_page()
+            assert no_owner.goto(owner_host+"/reports/").status==404
+            staff_off=signin(browser,staff_host,publisher.username,pw)
+            assert get(staff_off,path_a)==404 and post(staff_off,staff_host,path_a,safe_a)==404
+        with staging(env|{"ERP_STAGING_PROGRESS_OWNER_PROJECTION":"1"}) as (staff_host,owner_host):
+            actor_a=signin(browser,staff_host,publisher.username,pw)
+            owner_signin(browser,owner_host,publisher,ok=False)
+            owner_a=owner_signin(browser,owner_host,owner_only)
+            owner2=owner_signin(browser,owner_host,owner_b)
+            expect(owner_a.get_by_text("لا توجد تقارير للعرض.")).to_be_visible()
+            expect(owner2.get_by_text("لا توجد تقارير للعرض.")).to_be_visible()
+            assert get(owner_a,"/reports/"+concurrent_keys[2]+"/")==404
+            assert actor_a.goto(staff_host+path_a).status==200
+            expect(actor_a.get_by_label("عنوان آمن موجّه للمالك")).to_have_value("")
+            expect(actor_a.get_by_label("ملخص آمن موجّه للمالك")).to_have_value("")
+            assert NOTE not in actor_a.content()
+            assert post(actor_a,staff_host,path_a,safe_a|{"safe_summary":NOTE})==400
+            assert post(actor_a,staff_host,path_a,safe_a|{"attachment_manifest":"[]","amount":"1"})==404
+            assert owner_projections()==[]
+
+            b_author=signin(browser,staff_host,foreign.username,pw)
+            b_author.goto(staff_host+CREATE)
+            for name,value in fields.items():
+                if name!="assignment":
+                    b_author.locator(f'[name="{name}"]').fill(
+                        "عنوان داخلي للمشروع الثاني" if name=="title" else value)
+            b_author.get_by_role("button",name="حفظ المسودة الداخلية").click()
+            b_key=urlsplit(b_author.url).path.rstrip("/").split("/")[-1]
+            b_author.get_by_role("button",name="إرسال للمراجعة").click()
+            expect(b_author.locator("p[role=status]")).to_contain_text("أُرسلت للمراجعة")
+            with runtime_connection(db,role,role_pw) as fixture_runtime:
+                fixture_runtime.execute("SELECT public.progress_complete_technical_review(%s,%s)",(reviewer.pk,b_key))
+                fixture_runtime.execute("SELECT public.progress_record_internal_approval(%s,%s)",(manager.pk,b_key))
+                fixture_runtime.execute("SELECT public.progress_register_publication(%s,%s)",(publisher_b.pk,b_key))
+                fixture_runtime.execute("SELECT public.progress_record_internal_approval(%s,%s)",(manager.pk,no_inherited_key))
+                fixture_runtime.execute("SELECT public.progress_register_publication(%s,%s)",(publisher.pk,no_inherited_key))
+            path_b=pub_index+b_key+"/owner-projection/"
+            assert post(actor_a,staff_host,path_b,safe_b)==404
+            assert get(actor_a,alt_path)==200 and post(actor_a,staff_host,alt_path,safe_a)==404
+            assert owner_projections()==[]
+            # Exact approval and the prior internal record alone do not cross the display boundary.
+            owner_a.reload()
+            owner2.reload()
+            expect(owner_a.get_by_text("لا توجد تقارير للعرض.")).to_be_visible()
+            expect(owner2.get_by_text("لا توجد تقارير للعرض.")).to_be_visible()
+            assert get(owner_a,"/reports/"+no_inherited_key+"/")==404
+
+            frozen_before=(state(),review_events(),approval_records(),technical_proof(),publication_records())
+            actor_b=signin(browser,staff_host,publisher_b.username,pw)
+            assert post(actor_b,staff_host,path_a,safe_a)==404
+            keys=[]
+            for author,path,selected in ((actor_a,path_a,safe_a),(actor_b,path_b,safe_b)):
+                assert author.goto(staff_host+path).status==200
+                author.get_by_label("عنوان آمن موجّه للمالك").fill(selected["safe_title"])
+                author.get_by_label("ملخص آمن موجّه للمالك").fill(selected["safe_summary"])
+                author.get_by_role("button",name="حفظ النص المختار للعرض الاصطناعي").click()
+                keys.append(author.locator("#projection_id").inner_text())
+                assert post(author,staff_host,path,selected)==200
+                assert post(author,staff_host,path,selected|{"safe_summary":"محتوى بديل"})==400
+            assert keys[0]!=concurrent_keys[2] and keys[1]!=b_key
+            rows=owner_projections()
+            assert {str(r["id"]) for r in rows}==set(keys)
+            assert (state(),review_events(),approval_records(),technical_proof(),publication_records())==frozen_before
+            exact_a="/reports/"+keys[0]+"/"
+            exact_b="/reports/"+keys[1]+"/"
+            anon=browser.new_context(ignore_https_errors=True).new_page()
+            anon.goto(owner_host+exact_a)
+            assert urlsplit(anon.url).path=="/reports/login/" and safe_a["safe_title"] not in anon.content()
+            for viewer,own,other_key,shown,hidden in (
+                (owner_a,exact_a,exact_b,safe_a,safe_b),(owner2,exact_b,exact_a,safe_b,safe_a),
+            ):
+                assert viewer.goto(owner_host+"/reports/").status==200
+                expect(viewer.get_by_role("link",name=shown["safe_title"])).to_be_visible()
+                assert hidden["safe_title"] not in viewer.content() and other_key not in viewer.content()
+                viewer.get_by_role("link",name=shown["safe_title"]).click()
+                assert urlsplit(viewer.url).path==own
+                expect(viewer.locator("#summary")).to_have_text(shown["safe_summary"])
+                expect(viewer.locator("#summary b")).to_have_count(0)
+                raw=viewer.content()
+                for forbidden in ("SYN-OLD-EVIDENCE","عنوان داخلي للمشروع الثاني",concurrent_keys[2],b_key,
+                                  "publication_record","اعتماد داخلي","المرفقات","/employees/",hidden["safe_title"]):
+                    assert forbidden not in raw
+                assert NOTE not in raw and viewer.goto(owner_host+other_key).status==404
+                assert viewer.evaluate("async ()=>(await fetch(location.href,{method:'POST'})).status") in (403,405)
+                assert viewer.goto(owner_host+"/employees/progress/").status==404
+            cookie=next(c["value"] for c in owner_a.context.cookies() if c["name"]=="sessionid")
+            revoke_owner_a()
+            assert owner_a.goto(owner_host+"/reports/").status==404
+            assert owner_a.goto(owner_host+exact_a).status==404
+            assert next(c["value"] for c in owner_a.context.cookies() if c["name"]=="sessionid")==cookie
+            assert owner2.goto(owner_host+exact_b).status==200
+            assert owner_projections()==rows
+            assert (state(),review_events(),approval_records(),technical_proof(),publication_records())==frozen_before
+        print("Owner projection: two native synthetic identities and projects, positive text allowlist only, no source/internal response fields, unpublished denial, direct isolation and same-session revocation")
         print(f"Chromium {browser.version}; PostgreSQL 18.7 OID {oid}; actual Django TLS staging, unchanged draft, append-only submit and request changes, default OFF")
         browser.close()
 

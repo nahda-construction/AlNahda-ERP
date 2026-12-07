@@ -14,6 +14,9 @@
 <p id="publication_attachments">قائمة المرفقات: فارغة.</p>
 <p>لا نشر للمالك ولا مشاركة أو إجراء مالي.</p>
 {% if draft.record_id %}<p>معرّف السجل الداخلي: <span id="publication_record">{{ draft.record_id }}</span></p>{% endif %}
+{% if owner_projection_enabled and not draft.returned and draft.record_id %}
+<p><a href="{% url 'progress_reports:release_owner_projection' draft.id %}">اختيار نص عرض المالك الاصطناعي</a></p>
+{% endif %}
 {% if not draft.returned and not draft.record_id %}
 <form method="post" action="{% url 'progress_reports:register_publication' draft.id %}">
   {% csrf_token %}<button type="submit">تسجيل لقطة نشر داخلية فقط</button>
