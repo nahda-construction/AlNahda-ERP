@@ -111,7 +111,8 @@ If the existing request-for-changes operation commits first, no completion
 may be recorded. If completion commits first, the unchanged
 request-for-changes operation may later return the draft; the prior proof
 is then historical and the current visible status is still «مطلوب تعديل».
-No proof is inherited by a replacement. The new scoped functions require
+No proof is inherited by a replacement, including after its own explicit
+submission and before a reviewer records separate completion. The new scoped functions require
 explicit EXECUTE on a newly commissioned isolated synthetic runtime only.
 Disable the profile to preserve evidence; schema downgrade with evidence
 is refused. Actual database sequencing and same-actor replay are checked

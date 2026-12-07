@@ -755,7 +755,13 @@ def run():
             new_child=urlsplit(new_author.url).path
             new_child_id=new_child.strip("/").split("/")[-1]
             expect(new_author.locator("#technical_review_recorded, #technical_review_history")).to_have_count(0)
-            assert post(new_reviewer,origin,review_index+new_child_id+"/"+technical_slug,{})==404
+            successor_review=review_index+new_child_id+"/"
+            assert post(new_reviewer,origin,successor_review+technical_slug,{})==404
+            new_author.get_by_role("button",name="إرسال للمراجعة").click()
+            assert new_reviewer.goto(origin+successor_review).status==200
+            expect(new_reviewer.locator("p[role=status]")).to_contain_text("أُرسلت للمراجعة")
+            expect(new_reviewer.locator("#technical_review_recorded, #technical_review_history")).to_have_count(0)
+            expect(new_reviewer.get_by_role("button",name="تسجيل اكتمال المراجعة الفنية")).to_be_visible()
             assert technical_proof()==proof
             cookie=next(c["value"] for c in new_reviewer.context.cookies() if c["name"]=="sessionid")
             revoke_reviewer()
