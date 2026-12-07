@@ -1,7 +1,11 @@
 """Native Chromium/Django loopback preview on isolated signed PostgreSQL 18."""
+from contextlib import contextmanager
 import os
 import re
+import subprocess
+import sys
 from secrets import token_hex
+from unittest.mock import patch
 from urllib.parse import urlsplit
 
 import django
@@ -26,6 +30,22 @@ def login(browser,origin,user,pw):
     expect(page).to_have_url(origin+HOME)
     assert next(c for c in page.context.cookies() if c["name"]=="sessionid")["secure"]
     return page
+
+
+
+@contextmanager
+def staging_with_held_fixture(env):
+    """Change only the temporary Gunicorn child's WSGI entry point."""
+    spawn = subprocess.Popen
+
+    def start(command, *args, **kwargs):
+        if (isinstance(command,list) and command[:3]==[sys.executable,"-m","gunicorn"]
+                and command[-1]=="config.wsgi"):
+            command=[*command[:-1],"tests.staging_statement_held_wsgi:application"]
+        return spawn(command,*args,**kwargs)
+
+    with patch.object(subprocess,"Popen",side_effect=start), staging(env) as hosts:
+        yield hosts
 
 
 def run():
@@ -104,6 +124,22 @@ def run():
         if os.environ.get("FLOW_CHROMIUM"):
             options["executable_path"]=os.environ["FLOW_CHROMIUM"]
         browser=driver.chromium.launch(**options)
+        # OFF is a flag test: the exact signed accountant is still active and
+        # has not yet had their employee membership removed.
+        with staging(env|{"ERP_STAGING_STATEMENT_PREVIEW":"0"}) as (origin,owner_origin):
+            named=login(browser,origin,accountant.username,pw)
+            assert named.reload().status==404
+            assert named.goto(origin+GOOD).status==404 and named.goto(owner_origin+GOOD).status==404
+        with staging_with_held_fixture(env) as (origin,_):
+            named=login(browser,origin,accountant.username,pw)
+            held=named.goto(origin+GOOD)
+            assert held.status==422 and "no-store" in held.headers["cache-control"]
+            expect(named.get_by_role("status")).to_have_text("موقوف: بيانات العينة غير صالحة للمعاينة.")
+            assert named.locator("table,#csv-opening,#csv-declared,#csv-computed").count()==0
+            assert all(value not in held.text() for value in ("SYN-ROW-02","1000.20","1029.95","40.00","10.25"))
+            # The same real admission can still serve the unaffected fixed fixture.
+            assert named.goto(origin+WRONG).status==200
+            expect(named.get_by_role("status")).to_have_text("فرق حسابي داخل العينة")
         with staging(env) as (origin,owner_origin):
             anon=browser.new_context(ignore_https_errors=True).new_page()
             assert anon.goto(origin+GOOD).status==404 and "SYN-STMT" not in anon.content()
@@ -139,12 +175,9 @@ def run():
             assert revoked.status==404 and "no-store" in revoked.headers["cache-control"]
             assert "1029.95" not in staff.content()
             assert next(c["value"] for c in staff.context.cookies() if c["name"]=="sessionid")==cookie
-        with staging(env|{"ERP_STAGING_STATEMENT_PREVIEW":"0"}) as (origin,owner_origin):
-            page=login(browser,origin,peer.username,pw)
-            assert page.goto(origin+GOOD).status==404 and page.goto(owner_origin+GOOD).status==404
         assert balances()==baseline
         print(f"Chromium {browser.version}; PostgreSQL 18.7 OID {oid}; native HTTPS Django staging.")
-        print("Fixed statement: exact values and original order, distinct mismatch, no uploads/writes, named admission only, same-session employee revocation and OFF/owner denial. GL/AP/cost/stock unchanged.")
+        print("Fixed statement: exact values and original order, distinct mismatch, no uploads/writes, named admission only, same-session employee revocation, independent named OFF, and held 422 without partial output. GL/AP/cost/stock unchanged.")
         browser.close()
 
 

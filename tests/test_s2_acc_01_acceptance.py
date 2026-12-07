@@ -2,7 +2,7 @@
 
 import json
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 from queue import Queue
@@ -1346,6 +1346,30 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
         again = report_at_cutoff(self.preparer, before)
         self.assertEqual((again.posting_count, again.trial_balance, again.reconciliation),
                          (first.posting_count, first.trial_balance, first.reconciliation))
+
+    def test_ver06_cutoff_excludes_already_committed_next_window_posting(self):
+        from apps.accounting.reporting import report_at_cutoff
+
+        self.preparer.user_permissions.add(self.permission("acc_company"))
+        current = self.post(self.review(self.submit(self.prepare(lines=self.lines("100.00")))))
+        next_day = self.window.ends_on
+        models.AnalysisWindow.objects.create(
+            company=self.company, starts_on=next_day, ends_on=next_day + timedelta(days=1),
+        )
+        next_posted = self.post(self.review(self.submit(self.prepare(
+            entry_date=next_day, document_date=next_day, service_date=next_day,
+            accepted_on=next_day, lines=self.lines("25.00"),
+        ))))
+        self.assertTrue(models.LedgerPosting.objects.filter(pk=next_posted.posting_id, entry_date=next_day).exists())
+        self.assertCountEqual(
+            models.LedgerLine.objects.filter(posting_id=next_posted.posting_id).values_list("side", "amount", "currency"),
+            [("DEBIT", Decimal("25.00"), "EGP"), ("CREDIT", Decimal("25.00"), "EGP")],
+        )
+        cutoff = models.AnalysisCutoff.objects.get(pk=self.setup_function("acc_create_cutoff", self.window.pk))
+        self.assertEqual(list(cutoff.posting_memberships.values_list("posting_id", flat=True)), [current.posting_id])
+        report = report_at_cutoff(self.preparer, cutoff.pk)
+        self.assertEqual((report.total_debit, report.total_credit), (Decimal("100.00"), Decimal("100.00")))
+        self.assertTrue(report.matches)
 
     def test_ver02_cutoff_detects_independent_cent_and_supplier_reference_errors_even_at_equal_total(self):
         from apps.accounting.reporting import report_at_cutoff
