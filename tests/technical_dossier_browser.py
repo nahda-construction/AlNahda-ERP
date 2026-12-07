@@ -22,7 +22,8 @@ PROFILES = {
     "stage": ("erp_milestone_ref_", "erp_milestone_", "milestone_reference", STAGE_PAGE, provision_stage),
     "dossier": ("erp_technical_dossier_", "erp_dossier_", "technical_dossier", DOSSIER, None),
 }
-TRANSITIONS = {("quantity", "stage"), ("stage", "dossier"), ("dossier", "quantity"), ("quantity", "dossier")}
+TRANSITIONS = {("quantity", "stage"), ("stage", "dossier"), ("dossier", "quantity"),
+               ("quantity", "dossier"), ("dossier", "stage")}
 
 
 def provision_reader(connection, db, role, password):
@@ -88,6 +89,8 @@ def run():
     start=re.fullmatch(r"erp_technical_history_([a-f0-9]{12})",name)
     if not __debug__ or not start or os.environ.get("POSTGRES_HOST")!="127.0.0.1":
         raise SystemExit("Use only a fresh dedicated PostgreSQL 18 cluster on loopback.")
+    scenario=os.environ.get("DOSSIER_CASE","both")
+    assert scenario in {"both","single"}
     os.environ["DJANGO_SETTINGS_MODULE"]="config.settings"
     django.setup()
     from django.conf import settings
@@ -122,7 +125,9 @@ def run():
     fixture=AtomicInvoicePayableTests()
     fixture.setUp()
     case=fixture.case
-    common=fixture.employee("synthetic-dossier-both",case.project,role="VIEWER")
+    common=fixture.employee("synthetic-dossier-quantity",case.project,role="VIEWER")
+    stage_engineer=(fixture.employee("synthetic-dossier-stage-only",case.project,role="VIEWER")
+                    if scenario=="single" else common)
     other_named=fixture.employee("synthetic-dossier-other",fixture.other_project,role="VIEWER")
     same_project_unnamed=fixture.employee("synthetic-dossier-no-pair",case.project,role="VIEWER")
     stage_leaf=WorkNode.objects.create(project=case.project,parent=case.node.parent,parent_type="SCOPE",node_type="ITEM",
@@ -135,13 +140,13 @@ def run():
         project=case.project,execution_item=case.node,recorder=fixture.operator,engineer=common,
         assignment_reference="SYN-INDEPENDENT-QUANTITIES")
     milestone=contracts.SyntheticMilestoneAssignment.objects.create(project=case.project,execution_item=stage_leaf,
-        recorder=fixture.operator,engineer=common,milestone_code="SYN-INDEPENDENT-STAGE",evidence_version="V1")
+        recorder=fixture.operator,engineer=stage_engineer,milestone_code="SYN-INDEPENDENT-STAGE",evidence_version="V1")
     other_stage=contracts.SyntheticMilestoneAssignment.objects.create(project=fixture.other_project,execution_item=foreign_leaf,
         recorder=fixture.other,engineer=other_named,milestone_code="SYN-FOREIGN-STAGE",evidence_version="V9")
     # A synthetic external/owner-side account, deliberately outside ERP_EMPLOYEE membership.
     from django.contrib.auth import get_user_model
     owner_user=get_user_model().objects.create_user(username="synthetic-dossier-owner")
-    actors=(common,other_named,same_project_unnamed,fixture.operator,fixture.other,owner_user)
+    actors=(common,stage_engineer,other_named,same_project_unnamed,fixture.operator,fixture.other,owner_user)
     password=token_hex(16)
     for user in actors:
         user.set_password(password)
@@ -211,25 +216,83 @@ def run():
         engineer.get_by_role("button",name="تحقق فنيًا من النسخة الحالية").click()
         expect(engineer.locator("[data-saved]")).to_have_attribute("data-saved",snapshot)
 
+    def assert_denied(response):
+        assert response.status==404, response.status
+        assert not {"x-dossier-count","x-source-count"} & response.headers.keys()
+        body=response.text()
+        assert all(marker not in body for marker in ("SYN-DOSSIER","SYN-EXTERNAL-STAGE","SYN-INDEPENDENT","SYN-FOREIGN"))
+
+    def stage_status(view,state,snapshot=None):
+        section=view.locator('section[aria-labelledby="milestone-section"]')
+        expect(section.get_by_text("SYN-INDEPENDENT-STAGE",exact=True)).to_have_count(1)
+        expect(section.get_by_text("V1",exact=True)).to_have_count(1)
+        for kind,label in {
+            "absent":"لا يوجد مرجع مسجل.",
+            "pending":"المرجع محفوظ وينتظر المراجعة الفنية",
+            "reviewed":"تمت مراجعة مرجع دليل المرحلة فنيًا",
+        }.items():
+            expect(section.get_by_text(label,exact=True)).to_have_count(1 if kind==state else 0)
+        expect(section.get_by_text("مراجعة المرجع لا تثبت صحة المستند أو إنجاز المرحلة.",exact=True)).to_have_count(1)
+        expect(section.get_by_text(re.compile(r"^المرحلة مكتملة|^تم إنجاز المرحلة|^مستحق|^تم اعتماد المرحلة"))).to_have_count(0)
+        if state=="absent":
+            expect(section.locator("[data-reference]")).to_have_count(0)
+        else:
+            expect(section.locator(f'[data-reference="{snapshot}"]')).to_have_text("SYN-EXTERNAL-STAGE-REFERENCE")
+
     with app("quantity") as (browser,origin,page):
         first=record_quantity(browser,origin,page,"SYN-DOSSIER-FROM-20","20")
         check_quantity(browser,origin,page,first)
         second=record_quantity(browser,origin,page,"SYN-DOSSIER-FROM-15","15")
+        if scenario=="single":
+            missing=login(browser,origin,stage_engineer,password,page)
+            assert_denied(missing.request.get(origin+page))
     baseline=source_rows()
     assert [str(row["id"]) for row in baseline[0]]==sorted([first,second])
     assert len(baseline[1])==1 and str(baseline[1][0]["measurement_id"])==first
+    if scenario=="both":
+        advance("dossier")
+        with app("dossier") as (browser,origin,page):
+            view=login(browser,origin,common,password,page,use_next=False)
+            stage_status(view,"absent")
+            view.reload()
+            stage_status(view,"absent")
+        assert source_rows()==baseline
     advance("stage")
     assert source_rows()==baseline
-    with app("stage") as (browser,origin,page):
+
+    def record_stage(browser,origin,page):
         recorder=login(browser,origin,fixture.operator,password,page,use_next=False)
         expect(recorder.locator('[name="source"]')).to_have_value("")
         recorder.locator('[name="source"]').fill("SYN-EXTERNAL-STAGE-REFERENCE")
         recorder.get_by_role("button",name="حفظ مرجع الدليل").click()
-        stage_id=recorder.locator("[data-snapshot]").get_attribute("data-snapshot")
-        engineer=login(browser,origin,common,password,page,use_next=False)
-        expect(engineer.locator('[name="snapshot"]')).to_have_value(stage_id)
+        return recorder.locator("[data-snapshot]").get_attribute("data-snapshot")
+
+    def review_stage(browser,origin,page,snapshot):
+        engineer=login(browser,origin,stage_engineer,password,page,use_next=False)
+        expect(engineer.locator('[name="snapshot"]')).to_have_value(snapshot)
         engineer.get_by_role("button",name="راجع المرجع فنيًا").click()
         expect(engineer.locator("p[role=status]")).to_have_text("تمت مراجعة مرجع دليل المرحلة فنيًا")
+
+    with app("stage") as (browser,origin,page):
+        stage_id=record_stage(browser,origin,page)
+        if scenario=="single":
+            review_stage(browser,origin,page,stage_id)
+            missing=login(browser,origin,common,password,page)
+            assert_denied(missing.request.get(origin+page))
+    if scenario=="both":
+        unreviewed=source_rows()
+        assert unreviewed[:2]==baseline[:2] and len(unreviewed[2])==1 and not unreviewed[3]
+        advance("dossier")
+        with app("dossier") as (browser,origin,page):
+            view=login(browser,origin,common,password,page,use_next=False)
+            stage_status(view,"pending",stage_id)
+            view.reload()
+            stage_status(view,"pending",stage_id)
+        assert source_rows()==unreviewed
+        advance("stage")
+        with app("stage") as (browser,origin,page):
+            review_stage(browser,origin,page,stage_id)
+        assert source_rows()[:3]==unreviewed[:3]
     pending=source_rows()
     assert pending[:2]==baseline[:2] and len(pending[2])==len(pending[3])==1
     assert str(pending[2][0]["id"])==str(pending[3][0]["reference_id"])==stage_id
@@ -243,19 +306,23 @@ def run():
             re.compile(r"SYN-DOSSIER-FROM-20.*20(?:[.,]0+)?.*تم التحقق الفني",re.S))
         expect(view.locator(f'[data-measurement="{second}"]')).to_contain_text(status)
         expect(view.locator(f'[data-measurement="{second}"]')).to_contain_text(re.compile(r"15(?:[.,]0+)?\s*m²"))
-        expect(view.locator(f'[data-reference="{stage_id}"]')).to_have_text("SYN-EXTERNAL-STAGE-REFERENCE")
-        expect(view.get_by_text("تمت مراجعة مرجع دليل المرحلة فنيًا",exact=True)).to_have_count(1)
-        expect(view.get_by_text("مراجعة المرجع لا تثبت صحة المستند أو إنجاز المرحلة.",exact=True)).to_have_count(1)
-        expect(view.get_by_text("SYN-INDEPENDENT-STAGE",exact=True)).to_have_count(1)
-        expect(view.get_by_text("V1",exact=True)).to_have_count(1)
+        stage_status(view,"reviewed",stage_id)
         expect(view.locator("form,button")).to_have_count(0)
         assert "SYN-FOREIGN-STAGE" not in view.content()
 
-    def assert_denied(response):
-        assert response.status==404, response.status
-        assert not {"x-dossier-count","x-source-count"} & response.headers.keys()
-        body=response.text()
-        assert all(marker not in body for marker in ("SYN-DOSSIER","SYN-EXTERNAL-STAGE","SYN-INDEPENDENT","SYN-FOREIGN"))
+    if scenario=="single":
+        # Both manifests select the correct employee, project and exact fixture pair.
+        # Each employee successfully used their own normal source above. Neither
+        # independently commissioned source entitlement is sufficient for this view.
+        for actor in (common,stage_engineer):
+            with app("dossier",employee=actor.id) as (browser,origin,page):
+                signed_login=login(browser,origin,actor,password,page)
+                assert "sessionid" in {cookie["name"] for cookie in signed_login.context.cookies()}
+                assert_denied(signed_login.request.get(origin+page))
+        assert source_rows()==pending
+        no_effects()
+        print(f"single: same-project exactly-one-source engineers denied (both directions), same DB OID {oid}; unchanged evidence")
+        return
 
     with app("dossier") as (browser,origin,page):
         view=login(browser,origin,common,password,page,use_next=False)
@@ -301,7 +368,8 @@ def run():
     assert source_rows()==reviewed
     no_effects()
     print(f"Chromium {browser_version}; PostgreSQL {version}; same DB OID {oid}; "
-          f"two distinct assignment leaves, original {first}/{second}/{stage_id}; 20 pending → 35; zero writes from reader")
+          f"two distinct assignment leaves, original {first}/{second}/{stage_id}; "
+          "stage absent → unreviewed → reviewed; 20 pending → 35; zero writes from reader")
 
 
 if __name__=="__main__":
