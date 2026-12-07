@@ -97,3 +97,42 @@ class ContractComponent(models.Model):
                 name="contract_component_pricing_valid",
             ),
         ]
+
+
+class SyntheticTechnicalMeasureAssignment(models.Model):
+    """Commissioned labor-only unit-price fixture: no price or commercial action."""
+    project = models.OneToOneField(Project, on_delete=models.PROTECT)
+    execution_item = models.ForeignKey("projects.WorkNode", on_delete=models.PROTECT)
+    recorder = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    engineer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    assignment_reference = models.CharField(max_length=80)
+    version = models.CharField(max_length=40, default="SYN-LABOR-UP/v1")
+    maximum = models.DecimalField(max_digits=20, decimal_places=4, default=100)
+    previous = models.DecimalField(max_digits=20, decimal_places=4, default=20)
+    unit = models.CharField(max_length=10, default="m²")
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=Q(version="SYN-LABOR-UP/v1",maximum=100,previous=20,
+            unit="m²") & ~Q(recorder=models.F("engineer")) & ~Q(assignment_reference__regex=r"^\s*$"),
+            name="contracts_synthetic_meas_assignment")]
+
+
+class SyntheticTechnicalMeasurement(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    assignment = models.OneToOneField(SyntheticTechnicalMeasureAssignment, on_delete=models.PROTECT)
+    source = models.CharField(max_length=160)
+    current = models.DecimalField(max_digits=20, decimal_places=4)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    recorded_at = models.DateTimeField()
+    replay_key = models.UUIDField()
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=Q(current__gt=0,current__lte=80) & ~Q(source__regex=r"^\s*$"),
+            name="contracts_synthetic_meas_current")]
+
+
+class SyntheticTechnicalMeasureCheck(models.Model):
+    measurement = models.OneToOneField(SyntheticTechnicalMeasurement, on_delete=models.PROTECT)
+    checked_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    checked_at = models.DateTimeField()
+    replay_key = models.UUIDField()
