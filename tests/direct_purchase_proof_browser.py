@@ -94,7 +94,7 @@ def run():
     if not __debug__ or not re.fullmatch(r"erp_direct_purchase_[a-f0-9]{12}", db_name) or os.environ.get("POSTGRES_HOST") != "127.0.0.1":
         raise SystemExit("Use a fresh disposable loopback PostgreSQL 18 database.")
     scenario = os.environ.get("DIRECT_PROOF_CASE", "save")
-    assert scenario in {"save", "concurrent", "prior"}
+    assert scenario in {"save", "concurrent", "prior", "nonleaf"}
     os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings"
     os.environ["GUNICORN_CMD_ARGS"] = "--workers 2"
     django.setup()
@@ -107,7 +107,7 @@ def run():
     from apps.accounting import models as acc
     from apps.costing.models import CostEffect
     from apps.inventory.models import StockMovement
-    from apps.projects.models import Project
+    from apps.projects.models import Project, WorkNode
     from apps.purchasing import models as purch
     from tests.test_s2_purch_atomic_payable import AtomicInvoicePayableTests
 
@@ -158,6 +158,11 @@ def run():
         ))
 
     @owner_db
+    def archive_child_fixture():
+        WorkNode.objects.create(project=case.project,parent=case.node,parent_type="ITEM",node_type="ACTIVITY_1",
+            code="SYN-ARCHIVED-CHILD",name="Synthetic archived child",status="ARCHIVED")
+
+    @owner_db
     def proof():
         from hashlib import sha256
         row = purch.SyntheticDirectPurchaseRecord.objects.select_related("purchase_line__purchase").get()
@@ -201,7 +206,12 @@ def run():
                         {"price":"1.00001"},{"currency":"USD"},{"supplier":str(fixture.other_project.id)}):
                 assert operator.request.post(origin+PAGE,form=payload|bad).status==400, bad
             assert state()==baseline
-            if prior:
+            if scenario=="nonleaf":
+                archive_child_fixture()
+                assert operator.request.post(origin+PAGE,form=payload).status==404
+                assert operator.goto(origin+PAGE).status==404
+                assert state()==baseline
+            elif prior:
                 assert operator.request.post(origin+PAGE,form=payload).status==409
                 assert state()==baseline
             else:

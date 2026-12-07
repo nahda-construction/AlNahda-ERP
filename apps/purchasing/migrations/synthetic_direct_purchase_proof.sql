@@ -22,7 +22,7 @@ BEGIN
       AND e.version='SYN-DIRECT-PROOF/v1' AND project.status='ACTIVE'
       AND company.active AND company.identity_kind='COMPANY' AND vendor.active AND vendor.identity_kind='EXTERNAL'
       AND node.node_type='ITEM' AND node.status='ACTIVE'
-      AND NOT EXISTS (SELECT FROM public.projects_worknode child WHERE child.parent_id=node.id AND child.status='ACTIVE')
+      AND NOT EXISTS (SELECT FROM public.projects_worknode child WHERE child.parent_id=node.id)
       AND btrim(e.item_code) <> '' AND btrim(e.unit) <> ''
       AND employee.is_active AND staff.name='ERP_EMPLOYEE' AND access.active AND access.role='OPERATOR';
     IF NOT FOUND THEN RAISE EXCEPTION 'Unavailable project purchase proof' USING ERRCODE='42501'; END IF;
