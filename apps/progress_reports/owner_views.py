@@ -1,14 +1,19 @@
 """Synthetic loopback Staging only; the SQL read contract returns positive fields."""
 from functools import wraps
 import json
+import os
+import re
 
 from django.conf import settings
 from django.contrib.auth import login,logout
 from django.contrib.auth.forms import AuthenticationForm
 from django.http import Http404,HttpResponse,HttpResponseNotFound
 from django.shortcuts import redirect,render
+from django.template.loader import render_to_string
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET,require_POST,require_safe,require_http_methods
+
+from apps.printing import client as print_client
 
 from .views import _sql
 
@@ -103,3 +108,36 @@ def owner_logout(request):
             raise Http404
     logout(request)
     return redirect("synthetic_owner_reports:login")
+
+
+@never_cache
+@_owner_not_found
+@require_GET
+def report_pdf(request,projection_id):
+    _gate(request)
+    if not request.user.is_authenticated:
+        return redirect("synthetic_owner_reports:login")
+    data=_read(request,projection_id)
+    try:
+        # The ordinary app's printer (or any external service) cannot be used
+        # by this localhost-only fixture, even if accidentally configured.
+        if not re.fullmatch(r"http://127\.0\.0\.1:[1-9][0-9]{0,4}/render",os.environ.get("ERP_PRINT_URL","")):
+            raise print_client.PdfUnavailable
+        markup=render_to_string("progress_reports/owner_report_pdf.html",{
+            "title":data["title"],"summary":data["summary"],
+        })
+        pdf=print_client.render_pdf(markup)
+    except print_client.PdfBusy:
+        return HttpResponse("الطباعة مشغولة. أعد المحاولة بعد 5 ثوانٍ.",status=429,
+                            content_type="text/plain; charset=utf-8",headers={"Retry-After":"5"})
+    except print_client.PdfUnavailable:
+        return HttpResponse("تعذّرت الطباعة مؤقتًا. أعد المحاولة لاحقًا.",status=503,
+                            content_type="text/plain; charset=utf-8")
+    # A grant can change while Chromium renders. Recheck under fresh DB reads,
+    # reusing the exact UUID and positive projection, not the underlying draft.
+    if _read(request,projection_id)!=data:
+        raise Http404
+    return HttpResponse(pdf,content_type="application/pdf",headers={
+        "Content-Disposition":'attachment; filename="progress-report.pdf"',
+        "X-Content-Type-Options":"nosniff",
+    })

@@ -24,6 +24,7 @@ from playwright.sync_api import expect,sync_playwright
 from psycopg import Error,sql
 
 from tests.invoice_pilot_browser_acceptance import runtime_connection
+from tests.staging_progress_owner_pdf import browser_pdf_controls,probe_pdf_printer
 from tests.staging_progress_attachment_fixtures import PNG_FIXTURES,PRIVATE_V2_PNG,PRIVATE_V2_SHA
 
 STAFF="staff-progress.localhost"
@@ -1238,7 +1239,9 @@ def run():
             assert no_owner.goto(owner_host+"/reports/").status==404
             staff_off=signin(browser,staff_host,publisher.username,pw)
             assert get(staff_off,path_a)==404 and post(staff_off,staff_host,path_a,safe_a)==404
-        with staging(env|{"ERP_STAGING_PROGRESS_OWNER_PROJECTION":"1"}) as (staff_host,owner_host):
+        with probe_pdf_printer() as printer, staging(env|{
+            "ERP_STAGING_PROGRESS_OWNER_PROJECTION":"1","ERP_PRINT_URL":printer["url"],
+        }) as (staff_host,owner_host):
             actor_a=signin(browser,staff_host,publisher.username,pw)
             owner_signin(browser,owner_host,publisher,ok=False)
             owner_a=owner_signin(browser,owner_host,owner_only)
@@ -1418,6 +1421,10 @@ def run():
             redirect_result=login_result.request.redirected_from.response()
             assert redirect_result.status==302 and "no-store" in redirect_result.headers["cache-control"]
             assert "content-disposition" not in redirect_result.headers
+            browser_pdf_controls(printer,browser,owner_a,owner2,owner_host,exact_a,exact_b,
+                                 "/reports/"+no_inherited_key+"/",revoke_owner_a,owner_signin,owner_only,
+                                 ("SYN-OLD-EVIDENCE","عنوان داخلي للمشروع الثاني","نص اصطناعي ثابت",
+                                  concurrent_keys[2],b_key,"assets.erp.invalid","/employees/","المرفقات"))
             cookie=next(c["value"] for c in owner_a.context.cookies() if c["name"]=="sessionid")
             revoke_owner_a()
             for denied in ("/reports/",exact_a):
@@ -1431,6 +1438,7 @@ def run():
             assert owner_projections()==rows
             assert (state(),review_events(),approval_records(),technical_proof(),publication_records())==frozen_before
             assert prove_private_lineage()==v2_title
+        print("Owner PDF: real private Arabic report, positive text only, no images or source metadata; overload/timeout and in-flight revocation verified")
         print("Private OP-06 witness: genuine approved unreleased replacement and existing fourth private PNG; real existing V1 projection and download remain positive in an independent lineage")
         print("Owner attachment: two actual Chromium downloads match the fixed bytes; unselected/cross-project/logged-out/revoked blocked; transactional rollback and no late attachment")
         print("Owner projection: two native synthetic identities and projects, positive text allowlist only, no source/internal response fields, unpublished denial, direct isolation and same-session revocation")
