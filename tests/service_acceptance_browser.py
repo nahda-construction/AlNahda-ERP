@@ -1,9 +1,12 @@
 """Reproduce the isolated browser recording of an external partial service acceptance."""
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
 import os
 import re
 from secrets import token_hex
+from threading import Event
+from time import monotonic, sleep
 from uuid import uuid4
 
 import django
@@ -50,6 +53,41 @@ def provision(connection, db, role, password):
         """).fetchone() == (False,) * 8
 
 
+def concurrent_record(page, db, role, project_id, payload):
+    """Test-only barrier: see both real HTTP workers contest one PostgreSQL row."""
+    locked = Event()
+
+    def release():
+        with runtime_connection(db, db["USER"], db["PASSWORD"]) as gate:
+            gate.execute("SELECT id FROM public.projects_project WHERE id=%s FOR UPDATE", [project_id])
+            locked.set()
+            with runtime_connection(db, db["USER"], db["PASSWORD"]) as monitor:
+                monitor.autocommit = True
+                timeout = monotonic() + 10
+                while monotonic() < timeout:
+                    if monitor.execute("""
+                        SELECT count(*) FROM pg_stat_activity
+                        WHERE datname=current_database() AND usename=%s AND state='active'
+                          AND wait_event_type='Lock' AND query LIKE 'SELECT public.purch_service_acceptance_record(%%'
+                    """, [role]).fetchone()[0] == 2:
+                        return
+                    sleep(0.05)
+                raise AssertionError("Both browser requests were not observed waiting on the project row.")
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        waiting = pool.submit(release)
+        assert locked.wait(timeout=4)
+        result = page.evaluate(
+            """payload => Promise.all([0,1].map(async () => {
+                const response = await fetch(location.href, {method: "POST", body: new URLSearchParams(payload)});
+                const rendered = new DOMParser().parseFromString(await response.text(), "text/html");
+                return [response.status,response.redirected,rendered.querySelector("[role=status]")?.textContent];
+            }))""", payload,
+        )
+        waiting.result()
+    assert result == [[200,True,"سُجّل الدليل."]]*2, result
+
+
 def run():
     name = os.environ.get("POSTGRES_DB", "")
     if not __debug__ or not re.fullmatch(r"erp_service_receipt_[a-f0-9]{12}", name) or os.environ.get("POSTGRES_HOST") != "127.0.0.1":
@@ -58,6 +96,7 @@ def run():
     if scenario not in {"partial", "pending", "duplicate-reference", "older-evidence"}:
         raise SystemExit("Unsupported acceptance evidence scenario.")
     os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings"
+    os.environ["GUNICORN_CMD_ARGS"] = "--workers 2"
     django.setup()
     from django.conf import settings
     from django.core import signing
@@ -156,13 +195,16 @@ def run():
             browser=playwright.chromium.launch(**({"executable_path":executable} if executable else {}))
             assert browser.new_page().goto(origin+PAGE).status==404
             operator=login(browser,origin,fixture.operator,password,PAGE,use_next=False)
+            entries={"reference":reference,"received":"50","accepted":"30" if scenario=="pending" else "40",
+                     "rejected":"10","reason":"رفض 10 وحدات وفق المحضر الاصطناعي"}
             for user in (fixture.other,colleague):
                 denied=login(browser,origin,user,password,PAGE)
                 assert denied.goto(origin+PAGE).status==404
+                csrf=next(cookie["value"] for cookie in denied.context.cookies() if cookie["name"]=="csrftoken")
+                assert denied.request.post(origin+PAGE,form=entries|{
+                    "replay_key":str(uuid4()),"csrfmiddlewaretoken":csrf,
+                }).status==404
             assert state()==baseline
-
-            entries={"reference":reference,"received":"50","accepted":"30" if scenario=="pending" else "40",
-                     "rejected":"10","reason":"رفض 10 وحدات وفق المحضر الاصطناعي"}
             if scenario=="older-evidence":
                 expect(operator.locator('[role="status"]')).to_contain_text("يوجد إثبات سابق")
                 expect(operator.locator("form")).to_have_count(0)
@@ -188,7 +230,12 @@ def run():
                         operator.get_by_role("button",name="حفظ دليل القبول الجزئي").click()
                     assert clash.value.status==409 and state()==baseline
                 else:
-                    operator.get_by_role("button",name="حفظ دليل القبول الجزئي").click()
+                    if scenario=="pending":
+                        concurrent_record(operator,db,role,fixture.project.id,payload)
+                        operator.reload()
+                        print("PASS two Chrome requests overlapped at the PostgreSQL project lock and returned the same evidence.")
+                    else:
+                        operator.get_by_role("button",name="حفظ دليل القبول الجزئي").click()
                     expect(operator.locator('[role="status"]')).to_have_text("سُجّل الدليل.")
                     expect(operator.locator("#proof-received")).to_have_text("50")
                     expect(operator.locator("#proof-accepted")).to_have_text(entries["accepted"])
