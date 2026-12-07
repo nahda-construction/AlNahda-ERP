@@ -35,3 +35,7 @@ if getattr(settings,"ERP_STAGING_PROGRESS_REPORTS",False):
 
 if getattr(settings, "ERP_STAGING_CLAIM_EVIDENCE", False):
     urlpatterns += [path("employees/claim-evidence/", include("apps.claim_evidence.urls"))]
+
+
+if getattr(settings, "ERP_STAGING_EXPENSE_EVIDENCE", False):
+    urlpatterns += [path("employees/expense-evidence/", include("apps.expense_evidence.urls"))]
