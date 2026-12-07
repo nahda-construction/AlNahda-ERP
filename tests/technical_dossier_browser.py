@@ -1,4 +1,5 @@
 """Real #51 + #53 browser records and an isolated GET-only dossier."""
+from datetime import date
 from contextlib import contextmanager
 from decimal import Decimal
 import os
@@ -202,11 +203,13 @@ def run():
         live.profile=profile
         live.role=None
 
-    def record_quantity(browser,origin,page,source,amount):
+    def record_quantity(browser,origin,page,source,amount,execution_document_date=None):
         recorder=login(browser,origin,fixture.operator,password,page,use_next=False)
         expect(recorder.locator('[name="source"]')).to_have_value("")
         for field,val in {"source":source,"quantity":amount}.items():
             recorder.locator(f'[name="{field}"]').fill(val)
+        if execution_document_date is not None:
+            recorder.locator('[name="execution_document_date"]').fill(execution_document_date)
         recorder.get_by_role("button",name="حفظ الحصر الفني").click()
         return recorder.locator("[data-saved]").get_attribute("data-saved")
 
@@ -220,7 +223,7 @@ def run():
         assert response.status==404, response.status
         assert not {"x-dossier-count","x-source-count"} & response.headers.keys()
         body=response.text()
-        assert all(marker not in body for marker in ("SYN-DOSSIER","SYN-EXTERNAL-STAGE","SYN-INDEPENDENT","SYN-FOREIGN"))
+        assert all(marker not in body for marker in ("SYN-DOSSIER","SYN-EXTERNAL-STAGE","SYN-INDEPENDENT","SYN-FOREIGN","2024-02-29"))
 
     def stage_status(view,state,snapshot=None):
         section=view.locator('section[aria-labelledby="milestone-section"]')
@@ -240,7 +243,7 @@ def run():
             expect(section.locator(f'[data-reference="{snapshot}"]')).to_have_text("SYN-EXTERNAL-STAGE-REFERENCE")
 
     with app("quantity") as (browser,origin,page):
-        first=record_quantity(browser,origin,page,"SYN-DOSSIER-FROM-20","20")
+        first=record_quantity(browser,origin,page,"SYN-DOSSIER-FROM-20","20","2024-02-29")
         check_quantity(browser,origin,page,first)
         second=record_quantity(browser,origin,page,"SYN-DOSSIER-FROM-15","15")
         if scenario=="single":
@@ -248,6 +251,8 @@ def run():
             assert_denied(missing.request.get(origin+page))
     baseline=source_rows()
     assert [str(row["id"]) for row in baseline[0]]==sorted([first,second])
+    dates={str(row["id"]):row["execution_document_date"] for row in baseline[0]}
+    assert dates=={first:date(2024,2,29),second:None}
     assert len(baseline[1])==1 and str(baseline[1][0]["measurement_id"])==first
     if scenario=="both":
         advance("dossier")
@@ -306,6 +311,13 @@ def run():
             re.compile(r"SYN-DOSSIER-FROM-20.*20(?:[.,]0+)?.*تم التحقق الفني",re.S))
         expect(view.locator(f'[data-measurement="{second}"]')).to_contain_text(status)
         expect(view.locator(f'[data-measurement="{second}"]')).to_contain_text(re.compile(r"15(?:[.,]0+)?\s*m²"))
+        dated=view.locator(f'[data-measurement="{first}"]')
+        expect(dated).to_contain_text("تاريخ التنفيذ الوارد في الدليل")
+        expect(dated.locator("time")).to_have_attribute("datetime","2024-02-29")
+        expect(dated.locator("time")).to_have_text("2024-02-29")
+        undated=view.locator(f'[data-measurement="{second}"]')
+        expect(undated).to_contain_text("تاريخ التنفيذ غير مثبت")
+        expect(undated.locator("time")).to_have_count(0)
         stage_status(view,"reviewed",stage_id)
         expect(view.locator("form,button")).to_have_count(0)
         assert "SYN-FOREIGN-STAGE" not in view.content()
@@ -369,7 +381,7 @@ def run():
     no_effects()
     print(f"Chromium {browser_version}; PostgreSQL {version}; same DB OID {oid}; "
           f"two distinct assignment leaves, original {first}/{second}/{stage_id}; "
-          "stage absent → unreviewed → reviewed; 20 pending → 35; zero writes from reader")
+          "stage absent → unreviewed → reviewed; dated and undated source rows; 20 pending → 35; zero writes from reader")
 
 
 if __name__=="__main__":

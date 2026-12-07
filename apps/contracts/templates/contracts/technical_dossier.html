@@ -15,6 +15,13 @@
       <li data-measurement="{{ measurement.id }}">
         {{ measurement.source }} · {{ measurement.current }} {{ state.quantity.unit }} ·
         {% if measurement.checked_at %}تم التحقق الفني{% else %}في انتظار التحقق الفني{% endif %}
+        {% if measurement.execution_document_date %}
+          · <span>تاريخ التنفيذ الوارد في الدليل:
+            <time datetime="{{ measurement.execution_document_date }}">{{ measurement.execution_document_date }}</time>
+          </span>
+        {% else %}
+          · <span>تاريخ التنفيذ غير مثبت</span>
+        {% endif %}
       </li>
     {% empty %}<li>لا يوجد حصر مسجل.</li>{% endfor %}
     </ol>
