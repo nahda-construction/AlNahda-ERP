@@ -1,9 +1,10 @@
-"""Follow a browser-created synthetic purchase, receipt and invoice to readiness only."""
+"""Follow a browser-created synthetic purchase, receipt and invoice through the selected acceptance scenario."""
 from datetime import timedelta
 from decimal import Decimal
 import os
 import re
 from secrets import token_hex
+from uuid import UUID
 
 import django
 from playwright.sync_api import expect, sync_playwright
@@ -13,7 +14,7 @@ from tests.direct_purchase_proof_browser import PAGE as PURCHASE_PAGE, provision
 from tests.invoice_browser_flow_acceptance import serve
 from tests.invoice_entry_browser_acceptance import login
 from tests.invoice_pilot_browser_acceptance import owner_db, runtime_connection
-from tests.invoice_policy_browser_acceptance import PAGE, QUEUE
+from tests.invoice_policy_browser_acceptance import PAGE, QUEUE, provision as provision_posting
 from tests.service_acceptance_browser import PAGE as RECEIPT_PAGE, provision as provision_recorder
 
 
@@ -88,7 +89,8 @@ def run():
     if not __debug__ or not match or os.environ.get("POSTGRES_HOST") != "127.0.0.1":
         raise SystemExit("Use a fresh unique PostgreSQL 18 database on a disposable loopback cluster.")
     scenario = os.environ.get("PURCHASE_TO_INVOICE_CASE", "cap")
-    accepted, billed = {"cap": (40, 40), "over": (40, 41)}[scenario]
+    accepted, billed = {"cap": (40, 40), "over": (40, 41), "post": (40, 40)}[scenario]
+    posting = scenario == "post"
     ready = billed == accepted
     os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings"
     django.setup()
@@ -127,6 +129,9 @@ def run():
         acc.AnalysisWindow.objects.create(company=case.company, starts_on=day, ends_on=day + timedelta(days=1))
     fixture.operator.user_permissions.add(case.permission("acc_view"), case.permission("acc_prepare"))
     fixture.manager.user_permissions.add(case.permission("acc_view"), case.permission("acc_review"))
+    if posting:
+        # Reuse the exact #44 synthetic manager profile.
+        fixture.manager.user_permissions.add(case.permission("acc_post"))
     password = token_hex(16)
     for actor in (fixture.operator, fixture.manager):
         actor.set_password(password)
@@ -155,6 +160,19 @@ def run():
         assert (line.receipt.document_reference,row.recorded_by_id,row.entitlement_id) == (
             "SYN-RECEIPT-READINESS",fixture.operator.id,grant.id)
         return (line.receipt_id, line.id, row.pk, row.recorded_at, row.request_key, row.request_digest)
+
+    @owner_db
+    def invoice_proof():
+        invoice = purch.SupplierInvoice.objects.get()
+        line = purch.InvoiceLine.objects.get(invoice=invoice)
+        net = purch.InvoiceNetEvidence.objects.get(invoice=invoice)
+        source = purch.SyntheticInvoiceEntry.objects.get(invoice=invoice)
+        assert (invoice.project_id, invoice.supplier_id, invoice.currency) == (case.project.pk, case.vendor.pk, "EGP")
+        assert (line.purchase_line_id, line.quantity, line.unit_price, source.receipt_line_id) == (
+            item.pk, Decimal("40"), Decimal("12.5000"), witness[1],
+        )
+        assert Decimal(net.documented_net) == Decimal("500.00")
+        return invoice.pk, line.pk, net.pk, source.request_digest
 
     def empty_invoice():
         assert not any(model.objects.exists() for model in (
@@ -250,7 +268,8 @@ def run():
     policy = purch.SyntheticInvoiceWorkflowPolicy.objects.create(project=case.project, company=case.company,
         expense=case.direct, payable=case.control, center=case.center)
     runtime, new_password, secret = "erp_entry_" + token_hex(5), token_hex(16), token_hex(48)
-    provision_readiness(connection, db, runtime, new_password)
+    provision = provision_posting if posting else provision_readiness
+    provision(connection, db, runtime, new_password)
     connection.close()
     identity |= {"database": replacement, "role": runtime}
     entry = signing.dumps(identity, key=secret, salt="erp.synthetic-invoice-entry")
@@ -274,8 +293,19 @@ def run():
             record = manager.get_by_role("link", name="SYN-CAP-INVOICE")
             expect(record.locator("..")).to_contain_text("جاهزة للمراجعة" if ready else "موقوفة للمراجعة")
             record.click()
-            expect(manager.get_by_role("button", name="اعتماد وترحيل")).to_have_count(0)
             expect(manager.get_by_text("SYN-RECEIPT-READINESS", exact=True)).to_have_count(1)
+            button = manager.get_by_role("button", name="اعتماد وترحيل")
+            if posting:
+                expect(button).to_be_visible()
+                effects()
+                original_invoice = invoice_proof()
+                assert evidence() == witness and purchase_proof() == original_purchase
+                print(f"DIR-CHAIN-POST-01 before approval: DB OID {oid}; zero approval, AP/GL or stock", flush=True)
+                button.click()
+                expect(manager.locator('p[role="status"]')).to_have_text("حُفظ الاعتماد وقيد الذمة معًا")
+                posted_receipt = UUID(manager.locator("output").text_content())
+            else:
+                expect(button).to_have_count(0)
         version = chromium.version
         chromium.close()
     assert evidence() == witness and purchase_proof()==original_purchase
@@ -289,6 +319,43 @@ def run():
     assert decision.reason == ("MATCHED" if ready else "ACCEPTED_QUANTITY")
     allocations = list(decision.allocations.values_list("receipt_line_id", "quantity"))
     assert allocations == ([(witness[1], Decimal(billed))] if ready else [])
+    if posting:
+        assert invoice_proof() == original_invoice
+        approval = purch.SupplierInvoiceApproval.objects.get(invoice=invoice)
+        receipt = acc.PostingReceipt.objects.select_related("posting__journal").get(pk=posted_receipt)
+        journal = receipt.posting.journal
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT invoice_id, approval_id, journal_id, posting_id, receipt_id
+                FROM public.purchasing_workflow_first_payable
+            """)
+            assert cursor.fetchall() == [(invoice.pk, approval.pk, journal.pk, receipt.posting_id, receipt.pk)]
+            cursor.execute("SELECT count(*) FROM public.purchasing_workflow_post_intent")
+            assert cursor.fetchone() == (0,)
+        assert purch.SupplierInvoiceApproval.objects.count() == acc.JournalDraft.objects.count() == 1
+        assert acc.PostingReceipt.objects.count() == acc.LedgerPosting.objects.count() == 1
+        assert journal.created_by_id == fixture.operator.pk and approval.approver_id == fixture.manager.pk
+        assert acc.JournalAudit.objects.filter(journal=journal, actor=fixture.manager,
+                                               event="APPROVED", approval_witnessed=True).exists()
+        amount = Decimal("500.00")
+        assert list(acc.LedgerLine.objects.order_by("position").values_list(
+            "posting_id", "side", "amount", "account_id",
+        )) == [
+            (receipt.posting_id, "DEBIT", amount, case.direct.pk),
+            (receipt.posting_id, "CREDIT", amount, case.control.pk),
+        ]
+        movement = acc.SupplierMovement.objects.get()
+        assert (movement.ledger_line.posting_id, movement.supplier_id, movement.signed_amount,
+                movement.currency, movement.payable_reference) == (
+            receipt.posting_id, case.vendor.pk, amount, "EGP", invoice.supplier_reference,
+        )
+        assert not any(model.objects.exists() for model in (
+            StockMovement, CostEffect, acc.ServiceAccrualClaim, purch.AtomicInvoicePosting,
+        ))
+        print(f"PASS DIR-CHAIN-POST-01: Chromium {version}, PostgreSQL {connection.pg_version}; "
+              f"DB OID {oid}; purchase line {item.pk}; source receipt line {witness[1]}; "
+              f"invoice {invoice.pk}; allocation 40; accounting receipt {receipt.pk}; one EGP 500.00 payable")
+        return
     effects()
     print(f"{scenario}: Chromium {version}, DB OID {oid}; same receipt={witness[0]} "
           f"line={witness[1]} and witness={witness[2]}; accepted={accepted} billed={billed}; "
