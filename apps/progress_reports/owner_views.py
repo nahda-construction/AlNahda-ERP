@@ -15,6 +15,7 @@ from django.views.decorators.http import require_GET,require_POST,require_safe,r
 
 from apps.printing import client as print_client
 
+from .owner_excel import CONTENT_TYPE as XLSX_CONTENT_TYPE, OwnerWorkbookUnavailable, build_owner_workbook
 from .views import _sql
 
 
@@ -139,5 +140,27 @@ def report_pdf(request,projection_id):
         raise Http404
     return HttpResponse(pdf,content_type="application/pdf",headers={
         "Content-Disposition":'attachment; filename="progress-report.pdf"',
+        "X-Content-Type-Options":"nosniff",
+    })
+
+
+
+@never_cache
+@_owner_not_found
+@require_GET
+def report_xlsx(request,projection_id):
+    _gate(request)
+    if not request.user.is_authenticated:
+        return redirect("synthetic_owner_reports:login")
+    data=_read(request,projection_id)
+    try:
+        workbook=build_owner_workbook(title=data["title"],summary=data["summary"])
+    except OwnerWorkbookUnavailable:
+        return HttpResponse("تعذّر تجهيز التقرير مؤقتًا. أعد المحاولة لاحقًا.",status=503,
+                            content_type="text/plain; charset=utf-8")
+    if _read(request,projection_id)!=data:
+        raise Http404
+    return HttpResponse(workbook,content_type=XLSX_CONTENT_TYPE,headers={
+        "Content-Disposition":'attachment; filename="progress-report.xlsx"',
         "X-Content-Type-Options":"nosniff",
     })

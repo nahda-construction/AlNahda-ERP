@@ -10,7 +10,6 @@ from django.http import Http404
 from django.test import RequestFactory
 from playwright.sync_api import expect
 
-from apps.progress_reports import owner_views
 from apps.progress_reports.owner_excel import CONTENT_TYPE,OwnerWorkbookUnavailable,build_owner_workbook
 
 
@@ -46,6 +45,8 @@ def inspect_workbook(payload,expected,forbidden):
 
 def check_non_delivery_after_generation():
     """Control the two sequential SQL-view reads without claiming browser timing."""
+    from apps.progress_reports import owner_views
+
     request=RequestFactory().get("/reports/test/xlsx/")
     request.user=SimpleNamespace(is_authenticated=True)
     candidate={"id":"same projection","title":"عنوان اصطناعي","summary":"ملخص اصطناعي"}
