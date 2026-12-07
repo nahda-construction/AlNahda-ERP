@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><title>إعداد مسودة تقدم داخلية</title>
+<main><h1>إعداد مسودة تقدم داخلية</h1>
+<p>اختبار اصطناعي، لا اعتماد أو نشر.</p>
+<p id="project">{{ scope.project_label }}</p><p id="item">{{ scope.item_label }}</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}
+  <button type="submit">حفظ المسودة الداخلية</button>
+</form></main></html>
