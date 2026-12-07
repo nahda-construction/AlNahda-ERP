@@ -36,3 +36,19 @@ source nor create financial or stock data.
 There is no stored dossier history to backfill or unwind. Disable by shutting
 down the dedicated opt-in reader; migration 0005 removes only that reader
 function. Never run this test on an office, shared, or live database.
+
+### Additional scope and stage-state regressions
+
+The default `DOSSIER_CASE=both` is the authorized control. It reads the stage
+section three times with the same separate source pair: no reference, an
+original browser-recorded reference awaiting review, and that same reference
+reviewed. Absent and pending never display the reviewed label, authenticity,
+commercial approval or completion. A read/reload never alters source rows.
+
+Run a fresh database again with `DOSSIER_CASE=single`. Two independently
+commissioned active engineers in the same project each use their own normal
+source path (quantity or stage). Neither can open the combined dossier,
+even when their own user is the named employee in the fixture's otherwise
+correct signed manifest. The harness confirms a valid employee session and
+no source disclosure or source writes. This is not an operational access rule
+change; only the tests and this reproduction note changed.
