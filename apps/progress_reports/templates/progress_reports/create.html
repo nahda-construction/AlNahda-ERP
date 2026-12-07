@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><title>مسودة تقدم جديدة</title>
+<main><a href="{% url 'progress_reports:my_drafts' %}">مسوداتي</a>
+<h1>مسودة تقدم جديدة</h1>
+<p>تُحفظ داخليًا فقط. لا موافقة أو نشر أو أثر مالي.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}
+  <button type="submit">حفظ المسودة الداخلية</button>
+</form></main></html>

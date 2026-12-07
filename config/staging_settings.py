@@ -31,3 +31,28 @@ CSRF_COOKIE_DOMAIN = None
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 CSRF_TRUSTED_ORIGINS = []
+
+
+# No route is exposed by the ordinary application; only this explicit isolated
+# staging configuration may opt in. Production staging names cannot match.
+ERP_STAGING_PROGRESS_REPORTS = os.environ.get("ERP_STAGING_PROGRESS_REPORTS") == "1"
+if ERP_STAGING_PROGRESS_REPORTS:
+    import re
+    from django.core import signing
+
+    _progress_db = DATABASES["default"]
+    try:
+        _progress_scope = signing.loads(os.environ["ERP_STAGING_PROGRESS_SCOPE"],key=SECRET_KEY,
+            salt="erp.progress-drafts.synthetic",max_age=3600,fallback_keys=[])
+        ERP_STAGING_PROGRESS_OID = int(_progress_scope["oid"])
+        if not (
+            ERP_INTERNAL_HOSTS == ("staff-progress.localhost",)
+            and _progress_db["HOST"] == "127.0.0.1"
+            and re.fullmatch(r"erp_progress_stage_[a-f0-9]{12}",_progress_db["NAME"])
+            and re.fullmatch(r"erp_progress_[a-f0-9]{10}",_progress_db["USER"])
+            and ERP_STAGING_PROGRESS_OID > 0
+            and (_progress_scope["name"],_progress_scope["role"]) == (_progress_db["NAME"],_progress_db["USER"])
+        ):
+            raise ValueError
+    except (KeyError,TypeError,ValueError,signing.BadSignature) as exc:
+        raise ImproperlyConfigured("Use only the signed synthetic internal progress staging fixture.") from exc
