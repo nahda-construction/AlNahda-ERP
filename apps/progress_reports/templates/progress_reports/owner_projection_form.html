@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><title>نص عرض المالك الاصطناعي</title>
+<main>
+<a href="{% url 'progress_reports:publication_detail' draft_id %}">العودة إلى السجل الداخلي</a>
+<h1>نص عرض المالك الاصطناعي</h1>
+<p>اختر نصًّا آمنًا للعرض. لا يُنسخ النص الداخلي ولا تُرفق ملفات.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">حفظ النص المختار للعرض الاصطناعي</button></form>
+</main></html>

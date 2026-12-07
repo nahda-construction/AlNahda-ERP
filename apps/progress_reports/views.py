@@ -261,7 +261,10 @@ def publication_inbox(request):
 @login_required
 @require_GET
 def publication_detail(request,draft_id):
-    return render(request,"progress_reports/publication_detail.html",{"draft":_publication_read(request,draft_id)})
+    return render(request,"progress_reports/publication_detail.html",{
+        "draft":_publication_read(request,draft_id),
+        "owner_projection_enabled":getattr(settings,"ERP_STAGING_PROGRESS_OWNER_PROJECTION",False),
+    })
 
 
 @never_cache
@@ -281,3 +284,40 @@ def register_publication(request,draft_id):
                                           content_type="text/plain; charset=utf-8")
         raise
     return redirect("progress_reports:publication_detail",draft_id=draft_id)
+
+
+
+class OwnerProjectionForm(forms.Form):
+    safe_title = forms.CharField(label="عنوان آمن موجّه للمالك",max_length=120)
+    safe_summary = forms.CharField(label="ملخص آمن موجّه للمالك",max_length=800,widget=forms.Textarea)
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET","POST"])
+def release_owner_projection(request,draft_id):
+    if not getattr(settings,"ERP_STAGING_PROGRESS_OWNER_PROJECTION",False):
+        raise Http404
+    actor=_actor(request)
+    candidate=_publication_read(request,draft_id)
+    if not candidate["record_id"] or candidate["returned"]:
+        raise Http404
+    post=request.method=="POST"
+    form=OwnerProjectionForm(request.POST if post else None)
+    if post:
+        if (request.FILES or request.content_type!="application/x-www-form-urlencoded"
+            or set(request.POST)-{"csrfmiddlewaretoken"}!=set(form.fields)
+            or any(len(values)!=1 for _,values in request.POST.lists())):
+            raise Http404
+        if form.is_valid():
+            try:
+                projection_id=_sql("SELECT public.progress_release_owner_projection(%s,%s,%s,%s)",
+                    (actor,draft_id,form.cleaned_data["safe_title"],form.cleaned_data["safe_summary"]))
+            except DatabaseError as exc:
+                if getattr(exc.__cause__,"sqlstate",None)!="22023":
+                    raise
+                form.add_error(None,"لم يُحفظ عرض جديد. استخدم نصًا مستقلاً أو راجع حدود العينة.")
+            else:
+                return render(request,"progress_reports/owner_projection_saved.html",{"projection_id":projection_id})
+    return render(request,"progress_reports/owner_projection_form.html",{"form":form,"draft_id":draft_id},
+                  status=400 if post else 200)

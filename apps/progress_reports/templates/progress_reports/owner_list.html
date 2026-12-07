@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><title>التقارير</title>
+<main><h1>التقارير</h1>
+<ul>{% for report in reports %}
+<li><a href="{% url 'synthetic_owner_reports:detail' report.id %}">{{ report.title }}</a></li>
+{% empty %}<li>لا توجد تقارير للعرض.</li>{% endfor %}</ul>
+</main></html>
