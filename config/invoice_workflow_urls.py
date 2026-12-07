@@ -13,5 +13,6 @@ urlpatterns = [
     path(BASE, invoice_workflow.entry, name="invoice_workflow_entry"),
     path(BASE + "start/", invoice_workflow.landing, name="invoice_workflow_landing"),
     path(BASE + "review/", invoice_workflow.queue, name="invoice_workflow_queue"),
+    path(BASE + "<uuid:invoice_id>/post/", invoice_workflow.post, name="invoice_workflow_post"),
     path(BASE + "<uuid:invoice_id>/", invoice_workflow.detail, name="invoice_workflow_detail"),
 ]

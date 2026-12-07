@@ -5,7 +5,7 @@
 <title>مسار فاتورة خدمة تجريبي</title>
 <main>
 <h1>مسار فاتورة خدمة تجريبي</h1>
-<p>بيانات اصطناعية فقط. لا يعتمد هذا المسار الفاتورة ولا ينشئ قيدًا.</p>
+<p>بيانات اصطناعية فقط، وليست للتشغيل الفعلي.</p>
 {% if form %}
 <form method="post">
   {% csrf_token %}
@@ -19,7 +19,15 @@
 {% empty %}<li>لا توجد فواتير في الاختبار بعد.</li>{% endfor %}</ul>
 {% else %}
 <h2>فاتورة {{ entry.reference }}</h2>
-<p role="status">{% if entry.ready %}جاهزة للمراجعة{% else %}محفوظة وموقوفة للمراجعة{% endif %}</p>
+<p role="status">{% if receipt %}حُفظ الاعتماد وقيد الذمة معًا{% elif posting_feedback %}{{ posting_feedback }}{% elif entry.ready %}جاهزة للمراجعة{% else %}محفوظة وموقوفة للمراجعة{% endif %}</p>
+{% if receipt %}<p>إيصال القيد: <output>{{ receipt }}</output></p>{% endif %}
+{% if witness %}
+<form method="post" action="{% url 'invoice_workflow_post' entry.id %}">
+  {% csrf_token %}
+  <input type="hidden" name="witness" value="{{ witness }}">
+  <button type="submit">اعتماد وترحيل</button>
+</form>
+{% endif %}
 <ul>{% for reason in reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
 <dl>
   <dt>مشّغل الإدخال</dt><dd>{{ entry.preparer }}</dd>
