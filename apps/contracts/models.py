@@ -140,6 +140,7 @@ class SyntheticTechnicalMeasureCheck(models.Model):
 
 class SyntheticTechnicalHistoryMeasurement(models.Model):
     """One immutable stage on a distinct opt-in two-measurement test lane."""
+    execution_document_date = models.DateField(null=True)
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     assignment = models.ForeignKey(SyntheticTechnicalMeasureAssignment, on_delete=models.PROTECT)
     ordinal = models.PositiveSmallIntegerField()

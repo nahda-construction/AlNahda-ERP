@@ -13,6 +13,11 @@
   {% for snapshot in state.history %}
     <li data-snapshot="{{ snapshot.id }}">
       <span>{{ snapshot.source }}</span>، <span>{{ snapshot.current }} {{ state.unit }}</span>،
+      {% if snapshot.execution_document_date %}
+        <span>تاريخ التنفيذ الوارد في المستند: <time datetime="{{ snapshot.execution_document_date }}">{{ snapshot.execution_document_date }}</time></span>،
+      {% else %}
+        <span>تاريخ التنفيذ غير مثبت</span>،
+      {% endif %}
       {% if snapshot.checked_at %}تم التحقق الفني{% else %}في انتظار التحقق الفني{% endif %}
     </li>
   {% endfor %}

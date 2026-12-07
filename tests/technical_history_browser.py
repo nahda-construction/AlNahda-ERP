@@ -1,6 +1,6 @@
 """Reproduce the isolated S4 technical measurement history and named engineer verification."""
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 import os
 import re
@@ -11,7 +11,7 @@ from uuid import uuid4
 
 import django
 from playwright.sync_api import expect, sync_playwright
-from psycopg import sql
+from psycopg import errors, sql
 
 from tests.invoice_browser_flow_acceptance import serve
 from tests.invoice_entry_browser_acceptance import login
@@ -24,6 +24,7 @@ FUNCTIONS = (
     "contracts_history_check(bigint,uuid,integer,uuid,uuid)",
 )
 RECORD = ("action","ordinal","predecessor","source","quantity","request_key","csrfmiddlewaretoken")
+DOCUMENT_DATE = "execution_document_date"
 CHECK = ("action","snapshot","request_key","csrfmiddlewaretoken")
 
 
@@ -153,7 +154,7 @@ def run():
         ))
         return (
             list(contracts.SyntheticTechnicalHistoryMeasurement.objects.order_by("ordinal").values_list(
-                "id","ordinal","predecessor_id","source","current","recorded_by_id","recorded_at","replay_key")),
+                "id","ordinal","predecessor_id","source","current","recorded_by_id","recorded_at","replay_key",DOCUMENT_DATE)),
             list(contracts.SyntheticTechnicalHistoryCheck.objects.order_by("measurement__ordinal").values_list(
                 "id","measurement_id","checked_by_id","checked_at","replay_key")),
         )
@@ -202,8 +203,9 @@ def run():
                 first_id=operator.locator("[data-saved]").get_attribute("data-saved")
             expect_total(operator,0)
             expect(operator.get_by_role("button",name="حفظ الحصر الفني")).to_have_count(0)
+            expect(operator.locator(f'[data-snapshot="{first_id}"]')).to_contain_text("تاريخ التنفيذ غير مثبت")
             before=state()
-            assert len(before[0])==1 and len(before[1])==0
+            assert len(before[0])==1 and len(before[1])==0 and before[0][0][-1] is None
             assert str(before[0][0][0])==first_id and before[0][0][1:6]==(1,None,"SYN-HIST-FIRST",Decimal(20),fixture.operator.id)
             next_attempt=first|{"ordinal":"2","predecessor":first_id,"request_key":str(uuid4()),"source":"SYN-HIST-SECOND","quantity":"15"}
             assert operator.request.post(url,form=next_attempt).status==409
@@ -227,7 +229,26 @@ def run():
             expect(operator.locator('[name="predecessor"]')).to_have_value(first_id)
             operator.locator('[name="source"]').fill("SYN-HIST-SECOND")
             operator.locator('[name="quantity"]').fill("15")
-            second=form_data(operator,RECORD)
+            expect(operator.locator(f'[name="{DOCUMENT_DATE}"]')).to_have_value("")
+            operator.locator(f'[name="{DOCUMENT_DATE}"]').fill("2024-02-29")
+            second=form_data(operator,(*RECORD,DOCUMENT_DATE))
+            assert operator.request.post(url,form=second|{DOCUMENT_DATE:"2025-02-29"}).status==400
+            assert operator.request.post(url,form=second|{"quantity":"2024-02-29|15"}).status==400
+            before_second=state()
+            # Exercise legitimate restricted SQL caller input validation, not a privileged owner write.
+            for invalid in ("2025-02-29|15","2024-02-29||15","0000-01-01|15"):
+                with runtime_connection(db,role,role_password) as restricted:
+                    try:
+                        restricted.execute(
+                            "SELECT public.contracts_history_record(%s,%s,%s,%s,2::smallint,%s,%s,%s)",
+                            [gate.id,case.project.id,fixture.operator.id,second["request_key"],
+                             first_id,second["source"],invalid],
+                        )
+                    except errors.InvalidParameterValue:
+                        restricted.rollback()
+                    else:
+                        raise AssertionError("Malformed documentary data accepted by SQL")
+            assert state()==before_second
             for bad,code in (({"predecessor":str(uuid4())},409),({"source":"SYN-HIST-FIRST"},409),({"quantity":"80.0001"},400)):
                 assert operator.request.post(url,form=second|bad).status==code, bad
             operator.get_by_role("button",name="حفظ الحصر الفني").click()
@@ -247,19 +268,26 @@ def run():
             else:
                 reviewer.get_by_role("button",name="تحقق فنيًا من النسخة الحالية").click()
             expect_total(reviewer,35)
-            expect(reviewer.locator(f'[data-snapshot="{second_id}"]')).to_contain_text("تم التحقق الفني")
+            checked_item=reviewer.locator(f'[data-snapshot="{second_id}"]')
+            expect(checked_item).to_contain_text("تم التحقق الفني")
+            expect(checked_item.locator("time")).to_have_attribute("datetime","2024-02-29")
+            expect(checked_item).to_contain_text("SYN-HIST-SECOND")
             after=state()
             assert len(after[0])==len(after[1])==2 and after[0][0]==before[0][0]
             assert after[0][1][1:6]==(2,after[0][0][0],"SYN-HIST-SECOND",Decimal(15),fixture.operator.id)
+            assert after[0][1][-1]==date(2024,2,29)
             assert [str(row[1]) for row in after[1]]==[first_id,second_id] and all(row[2]==engineer.id for row in after[1])
             for page,old,expected in ((operator,first,first_id),(operator,second,second_id),
                                       (reviewer,check_first,first_id),(reviewer,check_second,second_id)):
                 replay=page.request.post(url,form=old,max_redirects=0)
                 assert replay.status==302 and replay.headers["location"].endswith(f"?saved={expected}"),replay.headers
             assert operator.request.post(url,form=first|{"quantity":"21"}).status==409
+            for change in ({DOCUMENT_DATE:"2024-03-01"},{DOCUMENT_DATE:""},{"source":"SYN-HIST-CONFLICT"}):
+                assert operator.request.post(url,form=second|change).status==409
+            assert operator.request.post(url,form=first|{DOCUMENT_DATE:"2024-03-01"}).status==409
             assert state()==after
             print(f"{scenario}: Chromium {browser.version}; 0→20→35 m² reviewed, pending 15 preserves 20; "
-                  "two original checked snapshots, exact old replay, denied skips and no financial effects")
+                  "legacy undated and documentary date+reference checked; immutable exact replay, denied malformed/conflicts/scope, no financial effects")
             browser.close()
 
 
