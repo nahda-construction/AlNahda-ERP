@@ -1,9 +1,12 @@
 """Native HTTPS Django administrative voucher acceptance."""
 from datetime import date
 from decimal import Decimal
+import json
 import os
 import re
 from secrets import token_hex
+import subprocess
+import sys
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -48,7 +51,7 @@ def run():
     from django.db import connection
     from django.utils import timezone
     from apps.access_control.models import ProjectAccess
-    from apps.accounting.models import LedgerPosting
+    from apps.accounting.models import JournalDraft, LedgerLine, LedgerPosting, PostingReceipt, SupplierMovement
     from apps.expense_evidence.models import FixtureExpenseEvent,FixtureExpenseScope,FixtureExpenseVoucher
     from apps.inventory.models import StockMovement
     from apps.projects.models import Project
@@ -95,6 +98,28 @@ def run():
              public.expense_fixture_create(integer,bigint,uuid,date,numeric,text,text),
              public.expense_fixture_advance(integer,uuid,text) TO {};
         """).format(*(role_key,)*5))
+    def reader_identity():
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT p.oid, p.proowner, p.proacl::text,
+                       NOT EXISTS (
+                           SELECT FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner)))
+                           WHERE grantee = 0 AND privilege_type = 'EXECUTE'
+                       ),
+                       has_function_privilege(%s, p.oid, 'EXECUTE')
+                FROM pg_proc p
+                WHERE p.oid = 'public.expense_fixture_read(integer,uuid)'::regprocedure
+            """, [role])
+            return cursor.fetchone()
+
+    identity = reader_identity()
+    assert identity[2] is not None and identity[3:] == (True, True)
+    for target in ("0002", "0003"):
+        call_command("migrate", "expense_evidence", target, interactive=False, verbosity=0)
+        assert reader_identity() == identity
+        print(f"Expense reader {target}: OID {identity[0]}, owner OID {identity[1]}, ACL unchanged;"
+              " PUBLIC EXECUTE denied, existing Staging EXECUTE retained.")
+
     with runtime_connection(db,role,role_pw) as restricted:
         for table in ("expense_evidence_fixtureexpensevoucher","expense_evidence_fixtureexpensescope",
                       "expense_evidence_fixtureexpenseevent","accounting_ledgerposting","inventory_stockmovement"):
@@ -113,7 +138,7 @@ def run():
     def snapshots():
         return tuple(list(model.objects.order_by("pk").values()) for model in
             (FixtureExpenseVoucher,FixtureExpenseEvent,LedgerPosting,StockMovement,InvoicePayableWitness,
-             SyntheticWorkflowFirstPayable))
+             SyntheticWorkflowFirstPayable, JournalDraft, LedgerLine, PostingReceipt, SupplierMovement))
 
     def set_grant(active):
         @owner_db
@@ -127,6 +152,38 @@ def run():
     env={"DJANGO_SETTINGS_MODULE":"config.staging_settings","DJANGO_SECRET_KEY":secret,
          "ERP_STAGING_INTERNAL_HOST":STAFF,"ERP_STAGING_OWNER_HOST":OWNER,"ERP_STAGING_EXPENSE_EVIDENCE":"1",
          "ERP_STAGING_EXPENSE_EVIDENCE_SCOPE":manifest,"POSTGRES_USER":role,"POSTGRES_PASSWORD":role_pw}
+    def session_key(page):
+        return next(cookie["value"] for cookie in page.context.cookies() if cookie["name"] == "sessionid")
+
+    def read_evidence(page, voucher_id=None, *, host=STAFF, listing=False):
+        result = subprocess.run(
+            [sys.executable, "-c", """
+import json
+import sys
+from uuid import UUID
+
+import django
+django.setup()
+from django.contrib.auth import get_user
+from django.contrib.sessions.backends.db import SessionStore
+from django.http import Http404
+from django.test import RequestFactory
+from apps.expense_evidence.services import eligibility_for, read
+
+request = RequestFactory().get("/", secure=True, HTTP_HOST=sys.argv[3])
+request.session = SessionStore(session_key=sys.argv[1])
+request.user = get_user(request)
+assert request.user.is_authenticated
+try:
+    result = read(request) if sys.argv[4] == "list" else eligibility_for(request, UUID(sys.argv[2]))
+    print(json.dumps(result))
+except Http404:
+    print(json.dumps({"denied": True}))
+""", session_key(page), str(voucher_id), host, "list" if listing else "detail"],
+            env=os.environ | env, check=True, capture_output=True, text=True,
+        )
+        return json.loads(result.stdout)
+
     with sync_playwright() as driver:
         opts={"args":[f"--host-resolver-rules=MAP {STAFF} 127.0.0.1, MAP {OWNER} 127.0.0.1","--no-proxy-server"]}
         if os.environ.get("FLOW_CHROMIUM"):
@@ -166,6 +223,7 @@ def run():
             row=snapshots()[0][0]
             assert str(row["id"]) in exact and row["scope_id"]==prep.pk
             assert row["evidence_amount"]==Decimal("3450.75") and row["evidence_date"]==date(2026,1,20)
+            assert read_evidence(preparer, row["id"]) is None
             assert post(preparer,origin,NEW,fields)==200
             assert post(preparer,origin,NEW,fields|{"amount":"3450.76"})==400 and snapshots()[0]==[row]
             assert reviewer.goto(origin+exact).status==404
@@ -179,6 +237,16 @@ def run():
             assert foreign.goto(origin+exact).status==404
             assert reviewer.goto(origin+exact).status==200
             expect(reviewer.locator("#amount")).to_contain_text("3450.75")
+            pending = snapshots()
+            assert read_evidence(reviewer, row["id"]) is None
+            assert read_evidence(foreign, row["id"]) == {"denied": True}
+            pending_list = read_evidence(reviewer, listing=True)
+            assert set(pending_list) == {"choices", "vouchers"}
+            assert len(pending_list["vouchers"]) == 1
+            assert set(pending_list["vouchers"][0]) == {
+                "id", "project", "day", "amount", "reference", "status", "can_submit", "can_approve",
+            }
+            assert snapshots() == pending
             cookie=next(c["value"] for c in reviewer.context.cookies() if c["name"]=="sessionid")
             set_grant(False)
             assert post(reviewer,origin,exact+"approve/",{})==404 and reviewer.reload().status==404
@@ -194,6 +262,32 @@ def run():
             events=sorted(final[1],key=lambda event:event["occurred_at"])
             assert [(entry["voucher_id"],entry["actor_id"],entry["kind"]) for entry in events]==[
                 (row["id"],author.pk,"SUBMITTED"),(row["id"],manager.pk,"ADMIN_OK")]
+            expected = {"voucher_id": str(row["id"]), "project": a.code,
+                        "approval_event_id": str(events[1]["id"])}
+            assert read_evidence(reviewer, row["id"]) == expected
+            assert read_evidence(reviewer, row["id"]) == expected
+            assert read_evidence(foreign, row["id"]) == {"denied": True}
+            approved_list = read_evidence(reviewer, listing=True)
+            assert approved_list == pending_list | {
+                "vouchers": [pending_list["vouchers"][0] | {"status": "ADMIN_OK", "can_approve": False}],
+            }
+            assert expected["approval_event_id"] not in reviewer.content()
+            assert read_evidence(reviewer, row["id"], host=OWNER) == {"denied": True}
+            for path in (INDEX, exact):
+                assert anon.goto(owner_origin + path).status == 404
+                assert expected["approval_event_id"] not in anon.content()
+            assert expected["approval_event_id"] not in reviewer.goto(origin + INDEX).text()
+            assert reviewer.goto(origin + exact).status == 200
+            set_grant(False)
+            assert reviewer.reload().status == 404
+            assert session_key(reviewer) == cookie
+            assert read_evidence(reviewer, row["id"]) == {"denied": True}
+            assert read_evidence(reviewer, listing=True) == {"denied": True}
+            assert expected["approval_event_id"] not in reviewer.content()
+            assert snapshots() == final
+            print("Expense visibility: list contract unchanged, owner denied, same session denied after revocation.")
+            print("Expense eligibility: pending, foreign scope denied, same stored approval on repeated reads;"
+                  " voucher, events, GL and AP unchanged.")
             assert post(preparer,origin,LOGOUT,{})==200
             fresh=signin(browser,origin,author.username,pw)
             fresh.get_by_role("link",name=re.compile(REFERENCE)).click()
