@@ -138,3 +138,27 @@ if ERP_STAGING_STATEMENT_PREVIEW:
             raise ValueError
     except (AttributeError, KeyError, TypeError, ValueError, signing.BadSignature) as exc:
         raise ImproperlyConfigured("Use only the signed synthetic statement preview fixture.") from exc
+
+
+ERP_STAGING_GOODS_RECEIPT_PREVIEW = os.environ.get("ERP_STAGING_GOODS_RECEIPT_PREVIEW") == "1"
+if ERP_STAGING_GOODS_RECEIPT_PREVIEW:
+    import re
+    from django.core import signing
+
+    _goods_db = DATABASES["default"]
+    try:
+        ERP_STAGING_GOODS_RECEIPT_TOKEN = os.environ["ERP_STAGING_GOODS_RECEIPT_SCOPE"]
+        _goods_scope = signing.loads(ERP_STAGING_GOODS_RECEIPT_TOKEN, key=SECRET_KEY,
+            salt="erp.goods-receipt-preview.synthetic", max_age=1800, fallback_keys=[])
+        if not (
+            ERP_INTERNAL_HOSTS == ("staff-progress.localhost",)
+            and _goods_db["HOST"] == "127.0.0.1"
+            and re.fullmatch(r"test_erp_goodswitness_[a-f0-9]{12}", _goods_db["NAME"])
+            and re.fullmatch(r"erp_goodsread_[a-f0-9]{10}", _goods_db["USER"])
+            and int(_goods_scope["oid"]) > 0 and int(_goods_scope["employee"]) > 0
+            and (_goods_scope["database"],_goods_scope["role"],_goods_scope["port"])
+                == (_goods_db["NAME"],_goods_db["USER"],int(_goods_db["PORT"]))
+        ):
+            raise ValueError
+    except (KeyError,TypeError,ValueError,signing.BadSignature) as exc:
+        raise ImproperlyConfigured("Use only the signed synthetic GOODS receiving preview.") from exc

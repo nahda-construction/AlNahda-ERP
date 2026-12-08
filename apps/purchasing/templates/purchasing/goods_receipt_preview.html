@@ -1,0 +1,14 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>معاينة استلام خامات</title>
+<main>
+<h1>معاينة دليل استلام خامات</h1>
+<p>بيانات اصطناعية للقراءة فقط. هذه الكميات ليست رصيدًا متاحًا بالمخزن.</p>
+<p>المشروع: {{ receipt.project }} · المالك: {{ receipt.owner }} · المخزن: {{ receipt.warehouse }}.</p>
+<p>مرجع الاستلام: {{ receipt.reference }} · الوحدة: {{ receipt.unit }}.</p>
+<dl>
+  <dt>كمية بند الشراء</dt><dd id="goods-purchased">{{ receipt.purchased }}</dd>
+  <dt>الكمية المستلمة</dt><dd id="goods-received">{{ receipt.received }}</dd>
+  <dt>المقبول من المستلم</dt><dd id="goods-accepted">{{ receipt.accepted }}</dd>
+  <dt>المرفوض من المستلم</dt><dd id="goods-rejected">{{ receipt.rejected }}</dd>
+  <dt>من المستلم: بانتظار الفحص</dt><dd id="goods-pending">{{ receipt.pending }}</dd>
+</dl>
+</main></html>
