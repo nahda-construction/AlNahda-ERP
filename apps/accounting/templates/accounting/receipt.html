@@ -6,6 +6,10 @@
     <dt>رقم السند</dt><dd><a href="{% url 'accounting:detail' journal.pk %}"><bdi>{{ journal.voucher_reference }}</bdi></a></dd>
     <dt>تاريخ القيد</dt><dd>{{ receipt.posting.entry_date }}</dd>
     <dt>وقت الترحيل</dt><dd>{{ receipt.posting.posted_at }}</dd>
+{% if reversal_receipt %}
+    <dt>إيصال ترحيل العكس الكامل</dt>
+    <dd><a href="{% url 'accounting:receipt' reversal_receipt.pk %}"><bdi>{{ reversal_receipt.pk }}</bdi></a></dd>
+{% endif %}
 </dl>
 {% if can_prepare_reversal %}
 <h2>إعداد طلب عكس كامل</h2>

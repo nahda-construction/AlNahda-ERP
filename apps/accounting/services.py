@@ -270,6 +270,24 @@ def receipt_for(actor, receipt_id):
     return PostingReceipt.objects.select_related("posting__journal").get(pk=authorized)
 
 
+def reversal_receipt_for(actor, original_receipt):
+    """Resolve the posted reversal of an already authorized receipt."""
+    from .ledger_models import PostingReceipt
+
+    journal = original_receipt.posting.journal
+    receipt_id = PostingReceipt.objects.filter(
+        posting__reversal_of_id=original_receipt.posting_id,
+        posting__journal__company_id=journal.company_id,
+        posting__journal__project_id=journal.project_id,
+    ).values_list("pk", flat=True).first()
+    if receipt_id is not None:
+        try:
+            return receipt_for(actor, receipt_id)
+        except PermissionDenied:
+            return None
+    return None
+
+
 @transaction.atomic
 def prepare_reversal(actor, posting_id, *, entry_date, reason, voucher_reference):
     if not actor.is_authenticated:
