@@ -3,12 +3,16 @@
 <main><a href="{% url 'expense_evidence:index' %}">العودة إلى السندات</a>
 <h1>سند مصروف داخلي</h1>
 <p role="status">{% if voucher.status == 'ADMIN_OK' %}اعتُمد إداريًا فقط{% elif voucher.status == 'SUBMITTED' %}قيد المراجعة الإدارية{% else %}مسودة ثابتة{% endif %}</p>
-<p>اعتماد المستند لا يعني السداد أو الترحيل أو إثبات الضريبة.</p>
+<p>اعتماد المستند لا يعني السداد أو إنشاء قيد محاسبي أو الترحيل أو إثبات الضريبة.</p>
 <dl><dt>المرجع الاصطناعي</dt><dd id="reference"><bdi>{{ voucher.reference }}</bdi></dd>
 <dt>المشروع</dt><dd id="project">{{ voucher.project }}</dd>
 <dt>التاريخ المستندي</dt><dd id="day">{{ voucher.day }}</dd>
 <dt>المبلغ المثبت في الوثيقة</dt><dd id="amount"><bdi>{{ voucher.amount }}</bdi> جنيه مصري</dd>
-<dt>المبرر</dt><dd id="reason">{{ voucher.reason }}</dd></dl>
+<dt>المبرر</dt><dd id="reason">{{ voucher.reason }}</dd>
+{% if voucher.status == 'ADMIN_OK' and voucher.approval_event_id %}
+<dt>مرجع الاعتماد الإداري</dt><dd id="approval-reference"><bdi>{{ voucher.approval_event_id }}</bdi></dd>
+{% endif %}
+</dl>
 {% if voucher.can_submit %}<form method="post" action="{% url 'expense_evidence:submit' voucher.id %}">
 {% csrf_token %}<button type="submit">تقديم نفس السند للمراجعة</button></form>{% endif %}
 {% if voucher.can_approve %}<form method="post" action="{% url 'expense_evidence:approve' voucher.id %}">

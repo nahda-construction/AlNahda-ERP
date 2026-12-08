@@ -218,6 +218,7 @@ except Http404:
             preparer.get_by_role("button",name="حفظ مسودة السند").click()
             exact=urlsplit(preparer.url).path
             expect(preparer.get_by_role("status")).to_have_text("مسودة ثابتة")
+            expect(preparer.locator("#approval-reference")).to_have_count(0)
             expect(preparer.locator("#reason")).to_have_text(REASON)
             expect(preparer.locator("#reason b")).to_have_count(0)
             row=snapshots()[0][0]
@@ -237,6 +238,8 @@ except Http404:
             assert foreign.goto(origin+exact).status==404
             assert reviewer.goto(origin+exact).status==200
             expect(reviewer.locator("#amount")).to_contain_text("3450.75")
+            expect(reviewer.locator("#approval-reference")).to_have_count(0)
+            expect(preparer.locator("#approval-reference")).to_have_count(0)
             pending = snapshots()
             assert read_evidence(reviewer, row["id"]) is None
             assert read_evidence(foreign, row["id"]) == {"denied": True}
@@ -271,13 +274,20 @@ except Http404:
             assert approved_list == pending_list | {
                 "vouchers": [pending_list["vouchers"][0] | {"status": "ADMIN_OK", "can_approve": False}],
             }
-            assert expected["approval_event_id"] not in reviewer.content()
+            expect(reviewer.get_by_text("مرجع الاعتماد الإداري", exact=True)).to_be_visible()
+            expect(reviewer.locator("#approval-reference")).to_have_text(expected["approval_event_id"])
+            expect(reviewer.get_by_text("اعتماد المستند لا يعني السداد أو إنشاء قيد محاسبي", exact=False)).to_be_visible()
+            assert preparer.reload().status == 200
+            expect(preparer.locator("#approval-reference")).to_have_text(expected["approval_event_id"])
+            assert foreign.goto(origin + exact).status == 404
+            assert expected["approval_event_id"] not in foreign.content()
             assert read_evidence(reviewer, row["id"], host=OWNER) == {"denied": True}
             for path in (INDEX, exact):
                 assert anon.goto(owner_origin + path).status == 404
                 assert expected["approval_event_id"] not in anon.content()
             assert expected["approval_event_id"] not in reviewer.goto(origin + INDEX).text()
             assert reviewer.goto(origin + exact).status == 200
+            expect(reviewer.locator("#approval-reference")).to_have_text(expected["approval_event_id"])
             set_grant(False)
             assert reviewer.reload().status == 404
             assert session_key(reviewer) == cookie
@@ -294,6 +304,10 @@ except Http404:
             expect(fresh).to_have_url(origin+exact)
             expect(fresh.get_by_role("status")).to_have_text("اعتُمد إداريًا فقط")
             expect(fresh.locator("#reason")).to_have_text(REASON)
+            expect(fresh.locator("#approval-reference")).to_have_text(expected["approval_event_id"])
+            print("Expense details: exact administrative approval reference visible to reviewer and preparer,"
+                  " including after fresh login; absent before approval, from list, owner and foreign project,"
+                  " and after same-session revocation.")
             assert fresh.locator('form[action$="approve/"], form[action$="submit/"]').count()==0
         with staging(env|{"ERP_STAGING_EXPENSE_EVIDENCE":"0"}) as (origin,owner_origin):
             off=signin(browser,origin,author.username,pw)
