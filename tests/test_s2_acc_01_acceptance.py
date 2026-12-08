@@ -1551,6 +1551,42 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
         self.assertIn(stranger.get(cutoff_url, {"project": self.project.pk}, HTTP_HOST="localhost").status_code,
                       (403, 404))
 
+    def test_project_only_reader_can_open_only_authorized_cutoff_scope_from_landing(self):
+        route = reverse("accounting:cutoffs")
+        eligible = Client()
+        eligible.force_login(self.preparer)
+        primary = f"{route}?project={self.project.pk}"
+
+        before = self.ledger_shape()
+        landing = eligible.get(route, HTTP_HOST="localhost")
+        self.assertContains(landing, "اختر مشروعًا لعرض لقطاته المحاسبية.")
+        self.assertContains(landing, f'id="only-project-cutoffs" href="{primary}"')
+        self.assertNotContains(landing, "لا توجد لقطات متاحة في هذا النطاق.")
+        self.assertNotContains(landing, str(self.other_project.pk))
+
+        selected = eligible.get(primary, HTTP_HOST="localhost")
+        self.assertContains(selected, "لا توجد لقطات متاحة في هذا النطاق.")
+        self.assertNotContains(selected, "only-project-cutoffs")
+        self.assertEqual(eligible.get(primary, HTTP_HOST="owner.localhost").status_code, 404)
+
+        unentitled = self.employee("acc-cutoff-viewless", "VIEWER")
+        unentitled.user_permissions.remove(self.permission("acc_view"))
+        denied = Client()
+        denied.force_login(unentitled)
+        self.assertNotContains(denied.get(route, HTTP_HOST="localhost"), primary, status_code=403)
+
+        outside = Client()
+        outside.force_login(self.outside)
+        self.assertNotContains(outside.get(route, HTTP_HOST="localhost"), str(self.project.pk))
+        self.assertEqual(outside.get(primary, HTTP_HOST="localhost").status_code, 404)
+
+        ProjectAccess.objects.create(user=self.preparer, project=self.other_project, role="OPERATOR",
+                                     granted_by=self.preparer, granted_at=timezone.now())
+        multiple = eligible.get(route, HTTP_HOST="localhost")
+        self.assertContains(multiple, "اختر مشروعًا لعرض لقطاته المحاسبية.")
+        self.assertNotContains(multiple, "only-project-cutoffs")
+        self.assertEqual(self.ledger_shape(), before)
+
     def test_db04_post_and_scope_state_use_one_order_when_project_archives_or_company_disables(self):
         for target, field, enabled, disabled in (
             (self.project, "status", "ACTIVE", "ARCHIVED"),
