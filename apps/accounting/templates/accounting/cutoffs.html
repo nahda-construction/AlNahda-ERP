@@ -24,7 +24,17 @@
             </a>
         </li>
     {% empty %}
-        <li>لا توجد لقطات متاحة في هذا النطاق.</li>
+        {% if not project and not company_scope %}
+            <li>اختر مشروعًا لعرض لقطاته المحاسبية.
+                {% if projects|length == 1 %}
+                    {% with only_project=projects.0 %}
+                        <a id="only-project-cutoffs" href="{% url 'accounting:cutoffs' %}?project={{ only_project.pk }}">عرض لقطات {{ only_project.code }}</a>
+                    {% endwith %}
+                {% endif %}
+            </li>
+        {% else %}
+            <li>لا توجد لقطات متاحة في هذا النطاق.</li>
+        {% endif %}
     {% endfor %}
 </ul>
 {% if cutoffs.has_other_pages %}
