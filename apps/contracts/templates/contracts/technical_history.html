@@ -1,3 +1,4 @@
+{% load tz %}
 <!doctype html>
 <html lang="ar" dir="rtl">
 <meta charset="utf-8">
@@ -9,20 +10,42 @@
   <p>مرجع الإسناد التجريبي: {{ state.assignment }}</p>
   <p>الحد الفني: {{ state.maximum }} {{ state.unit }}</p>
   <p>الكمية المتحقق منها فنيًا: <output id="reviewed">{{ state.reviewed }} {{ state.unit }}</output></p>
+  <section aria-labelledby="next-step-title">
+    <h2 id="next-step-title">المطلوب مني</h2>
+    <p id="next-step" role="status">
+    {% if state.can_check %}تحقق فنيًا من النسخة المعلّقة المعروضة أدناه.
+    {% elif state.can_record %}سجّل الحصر الفني للنسخة {{ state.next_ordinal }}.
+    {% elif state.pending %}لا إجراء عليك الآن. النسخة المعلّقة بانتظار المهندس المخوّل.
+    {% elif not state.history %}لا توجد نسخة للتحقق. بانتظار تسجيل الحصر.
+    {% elif state.next_ordinal == 2 %}تم التحقق من النسخة الأولى. بانتظار تسجيل الحصر التالي.
+    {% else %}تم التحقق فنيًا من كل النسخ في هذه التجربة. لا إجراء إضافي.
+    {% endif %}
+    </p>
+  </section>
+  <h2>سجل نسخ الحصر</h2>
   <ol>
   {% for snapshot in state.history %}
     <li data-snapshot="{{ snapshot.id }}">
-      <span>{{ snapshot.source }}</span>، <span>{{ snapshot.current }} {{ state.unit }}</span>،
+      <strong>النسخة {{ snapshot.ordinal }}</strong> · <span>{{ snapshot.source }}</span>، <span>{{ snapshot.current }} {{ state.unit }}</span>،
       {% if snapshot.execution_document_date %}
-        <span>تاريخ التنفيذ الوارد في المستند: <time datetime="{{ snapshot.execution_document_date }}">{{ snapshot.execution_document_date }}</time></span>،
+        <span>تاريخ التنفيذ الوارد في المستند: <time data-evidence="execution" datetime="{{ snapshot.execution_document_date }}">{{ snapshot.execution_document_date }}</time></span>،
       {% else %}
         <span>تاريخ التنفيذ غير مثبت</span>،
       {% endif %}
-      {% if snapshot.checked_at %}تم التحقق الفني{% else %}في انتظار التحقق الفني{% endif %}
+      <dl>
+        <dt>وقت تسجيل النسخة (UTC)</dt>
+        <dd><time data-evidence="recorded" datetime="{{ snapshot.recorded_at }}">{{ snapshot.recorded_display|utc|date:"Y-m-d H:i:s" }}</time></dd>
+        <dt>التحقق الفني</dt>
+        {% if snapshot.checked_at %}
+          <dd>تم التحقق الفني في <time data-evidence="checked" datetime="{{ snapshot.checked_at }}">{{ snapshot.checked_display|utc|date:"Y-m-d H:i:s" }}</time> UTC</dd>
+        {% else %}<dd>في انتظار التحقق الفني</dd>{% endif %}
+      </dl>
     </li>
+  {% empty %}
+    <li>لم تُسجَّل أي نسخة حصر بعد.</li>
   {% endfor %}
   </ol>
-  {% if saved %}<p role="status" data-saved="{{ saved.id }}">تم حفظ الطلب على نسخة الحصر المحددة.</p>{% endif %}
+  {% if saved %}<p data-saved="{{ saved.id }}">النسخة المحددة في السجل: {{ saved.ordinal }}.</p>{% endif %}
   {% if form.is_bound or state.can_record or state.can_check %}
     <form method="post" action="{% url 'synthetic_technical_history' %}">
       {% csrf_token %}
