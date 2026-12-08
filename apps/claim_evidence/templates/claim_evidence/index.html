@@ -2,6 +2,22 @@
 <html lang="ar" dir="rtl"><meta charset="utf-8"><title>أدلة المطالبة الداخلية</title>
 <main><h1>أدلة المطالبة الداخلية</h1>
 <p>تجربة داخلية اصطناعية لتسجيل الدليل فقط. لا تنشئ مطالبة أو استحقاقًا.</p>
+<section aria-labelledby="claim-source-status">
+<h2 id="claim-source-status">حالة الدليل حسب مكوّن العقد</h2>
+<p>حالة ربط الدليل فقط، لا تعني اعتماد مطالبة أو استحقاق مبلغ.</p>
+<ul>{% for row in component_status %}
+<li data-component-status="{{ row.component_code }}">
+<span>{{ row.project_code }} · {{ row.contract_code }} · إصدار {{ row.revision_no }} · {{ row.component_code }}</span>
+{% if row.link_status == "LINKED" %}
+<span>الدليل مرتبط بالمكوّن</span>
+{% elif row.link_status == "SOURCE_REGISTERED" %}
+<span>مصدر مسجل ينتظر ربط الدليل</span>
+{% else %}
+<span>مصدر غير جاهز</span>
+{% endif %}
+</li>
+{% empty %}<li>لا يوجد مكوّن مهيأ للعرض.</li>{% endfor %}</ul>
+</section>
 <h2>المصادر المرشحة</h2>
 <ul>{% for source in candidates %}<li><span>{{ source.project_code }} · {{ source.component_code }} · {{ source.reference }}</span>
 <form method="post" action="{% url 'claim_evidence:record' %}">{% csrf_token %}
