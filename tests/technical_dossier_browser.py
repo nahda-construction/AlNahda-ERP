@@ -1,5 +1,5 @@
 """Real #51 + #53 browser records and an isolated GET-only dossier."""
-from datetime import date
+from datetime import date, datetime
 from contextlib import contextmanager
 from decimal import Decimal
 import os
@@ -13,7 +13,7 @@ from psycopg import sql
 
 from tests.invoice_browser_flow_acceptance import serve
 from tests.invoice_entry_browser_acceptance import login
-from tests.invoice_pilot_browser_acceptance import runtime_connection
+from tests.invoice_pilot_browser_acceptance import owner_db, runtime_connection
 from tests.milestone_reference_browser import PAGE as STAGE_PAGE, provision as provision_stage
 from tests.technical_history_browser import PAGE as QUANTITY_PAGE, provision as provision_quantity
 
@@ -99,6 +99,8 @@ def run():
     from django.core.management import call_command
     from django.db import connection
     from django.urls import Resolver404, resolve
+    from django.utils import timezone
+    from apps.access_control.models import ProjectAccess
     from apps.accounting import models as acc
     from apps.contracts import models as contracts
     from apps.costing.models import CostEffect
@@ -223,9 +225,22 @@ def run():
         assert response.status==404, response.status
         assert not {"x-dossier-count","x-source-count"} & response.headers.keys()
         body=response.text()
+        assert "data-review-time" not in body
         assert all(marker not in body for marker in ("SYN-DOSSIER","SYN-EXTERNAL-STAGE","SYN-INDEPENDENT","SYN-FOREIGN","2024-02-29"))
 
-    def stage_status(view,state,snapshot=None):
+    def assert_review_time(node, stored):
+        if stored is None:
+            expect(node).to_have_count(0)
+            return
+        expect(node).to_have_count(1)
+        raw = node.get_attribute("datetime")
+        assert raw and re.fullmatch(r"\d{4}-\d{2}-\d{2}T.+(?:Z|[+-]\d{2}:\d{2})", raw), raw
+        shown = datetime.fromisoformat(raw)
+        assert shown.utcoffset() is not None and stored.utcoffset() is not None and shown == stored
+        expect(node).to_have_attribute("dir", "ltr")
+        expect(node).to_have_text(raw.replace("T", " ", 1))
+
+    def stage_status(view,state,snapshot=None,reviewed_at=None):
         section=view.locator('section[aria-labelledby="milestone-section"]')
         expect(section.get_by_text("SYN-INDEPENDENT-STAGE",exact=True)).to_have_count(1)
         expect(section.get_by_text("V1",exact=True)).to_have_count(1)
@@ -237,6 +252,8 @@ def run():
             expect(section.get_by_text(label,exact=True)).to_have_count(1 if kind==state else 0)
         expect(section.get_by_text("مراجعة المرجع لا تثبت صحة المستند أو إنجاز المرحلة.",exact=True)).to_have_count(1)
         expect(section.get_by_text(re.compile(r"^المرحلة مكتملة|^تم إنجاز المرحلة|^مستحق|^تم اعتماد المرحلة"))).to_have_count(0)
+        assert_review_time(section.locator("time[data-review-time]"),reviewed_at)
+        expect(section.get_by_text("وقت المراجعة الفنية للمرجع:",exact=False)).to_have_count(1 if state=="reviewed" else 0)
         if state=="absent":
             expect(section.locator("[data-reference]")).to_have_count(0)
         else:
@@ -305,7 +322,8 @@ def run():
     advance("dossier")
     assert source_rows()==pending
 
-    def assert_dossier(view,total,status):
+    def assert_dossier(view,total,status,witnessed):
+        checks={str(row["measurement_id"]):row["checked_at"] for row in witnessed[1]}
         expect(view.locator("#technical-total")).to_have_text(re.compile(rf"{total}(?:[.,]0+)?\s*m²"))
         expect(view.locator(f'[data-measurement="{first}"]')).to_contain_text(
             re.compile(r"SYN-DOSSIER-FROM-20.*20(?:[.,]0+)?.*تم التحقق الفني",re.S))
@@ -313,12 +331,14 @@ def run():
         expect(view.locator(f'[data-measurement="{second}"]')).to_contain_text(re.compile(r"15(?:[.,]0+)?\s*m²"))
         dated=view.locator(f'[data-measurement="{first}"]')
         expect(dated).to_contain_text("تاريخ التنفيذ الوارد في الدليل")
-        expect(dated.locator("time")).to_have_attribute("datetime","2024-02-29")
-        expect(dated.locator("time")).to_have_text("2024-02-29")
+        expect(dated.locator("time:not([data-review-time])")).to_have_attribute("datetime","2024-02-29")
+        expect(dated.locator("time:not([data-review-time])")).to_have_text("2024-02-29")
         undated=view.locator(f'[data-measurement="{second}"]')
         expect(undated).to_contain_text("تاريخ التنفيذ غير مثبت")
-        expect(undated.locator("time")).to_have_count(0)
-        stage_status(view,"reviewed",stage_id)
+        expect(undated.locator("time:not([data-review-time])")).to_have_count(0)
+        assert_review_time(dated.locator("time[data-review-time]"),checks[first])
+        assert_review_time(undated.locator("time[data-review-time]"),checks.get(second))
+        stage_status(view,"reviewed",stage_id,witnessed[3][0]["reviewed_at"])
         expect(view.locator("form,button")).to_have_count(0)
         assert "SYN-FOREIGN-STAGE" not in view.content()
 
@@ -338,7 +358,7 @@ def run():
 
     with app("dossier") as (browser,origin,page):
         view=login(browser,origin,common,password,page,use_next=False)
-        assert_dossier(view,20,"في انتظار التحقق الفني")
+        assert_dossier(view,20,"في انتظار التحقق الفني",pending)
         head=view.request.head(origin+page)
         assert head.status==200 and head.body()==b""
         csrf=next(cookie["value"] for cookie in view.context.cookies() if cookie["name"]=="csrftoken")
@@ -374,11 +394,23 @@ def run():
     with app("dossier") as (browser,origin,page):
         browser_version=browser.version
         view=login(browser,origin,common,password,page,use_next=False)
-        assert_dossier(view,35,"تم التحقق الفني")
+        assert_dossier(view,35,"تم التحقق الفني",reviewed)
         view.reload()
-        assert_dossier(view,35,"تم التحقق الفني")
+        assert_dossier(view,35,"تم التحقق الفني",reviewed)
+        session=next(c["value"] for c in view.context.cookies() if c["name"]=="sessionid")
+
+        @owner_db
+        def revoke_current_scope():
+            assert ProjectAccess.objects.filter(user=common,project=case.project,active=True).update(
+                active=False,revoked_at=timezone.now())==1
+
+        revoke_current_scope()
+        assert_denied(view.reload())
+        assert next(c["value"] for c in view.context.cookies() if c["name"]=="sessionid")==session
     assert source_rows()==reviewed
     no_effects()
+    print("Technical-review timestamps: exact stored aware quantities and milestone times, separate from documentary dates;"
+          " hidden on pending and after same-session authorization withdrawal.")
     print(f"Chromium {browser_version}; PostgreSQL {version}; same DB OID {oid}; "
           f"two distinct assignment leaves, original {first}/{second}/{stage_id}; "
           "stage absent → unreviewed → reviewed; dated and undated source rows; 20 pending → 35; zero writes from reader")
