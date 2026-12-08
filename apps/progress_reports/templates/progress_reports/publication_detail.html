@@ -12,7 +12,7 @@
 {% endif %}
 <pre id="publication_note">{{ draft.note }}</pre>
 <p id="publication_attachments">قائمة المرفقات: فارغة.</p>
-<p>لا نشر للمالك ولا مشاركة أو إجراء مالي.</p>
+<p>هذا السجل الداخلي لا ينشر شيئًا بذاته ولا ينشئ أثرًا ماليًا.{% if owner_projection_enabled %} عرض المالك التجريبي يتطلّب إجراءً منفصلًا واختيار المحتوى المسموح به.{% endif %}</p>
 {% if draft.record_id %}<p>معرّف السجل الداخلي: <span id="publication_record">{{ draft.record_id }}</span></p>{% endif %}
 {% if owner_projection_enabled and draft.owner_notes %}
 <section aria-labelledby="owner_note_receipts">

@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><meta charset="utf-8"><title>مسوداتي</title>
 <main><h1>مسوداتي</h1>
-<p>مسودات تقدم داخلية. البيئة الاصطناعية لا تدعم الاعتماد أو النشر.</p>
+<p><a href="{% url 'test_transactions:projects' %}">العودة إلى المشروعات</a></p>
+<p>هذه بيئة اختبار ببيانات اصطناعية. المراجعة والاعتماد داخليان. لا يظهر تقرير للمالك التجريبي إلا بعد نشر العرض صراحةً من حساب مخوّل.</p>
 <a href="{% url 'progress_reports:create' %}">مسودة تقدم جديدة</a>
 <a href="{% url 'progress_reports:review_inbox' %}">صندوق المراجعة للمكلّفين</a>
 <a href="{% url 'progress_reports:approval_inbox' %}">صندوق الاعتماد الداخلي للمكلّفين</a>
