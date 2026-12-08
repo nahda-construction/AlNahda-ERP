@@ -1,5 +1,6 @@
 {% extends "accounting/base.html" %}
 {% block content %}
+{% if source_review %}<p><a href="{% url 'accounting:source_review_list' %}">مصادر فواتير الخدمات المعتمدة</a></p>{% endif %}
 <h1>دفتر المسودات المحاسبية</h1>
 <p>عينة اصطناعية للإعداد والمراجعة.</p>
 {% if can_prepare %}<p><a href="{% url 'accounting:new' %}">إعداد قيد يدوي</a></p>{% endif %}

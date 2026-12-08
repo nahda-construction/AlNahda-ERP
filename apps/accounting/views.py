@@ -1,5 +1,6 @@
 from uuid import UUID, uuid4
 
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
@@ -78,8 +79,13 @@ def register(request):
     _require_reader(request.user)
     projects, company = _scopes(request.user, Action.ACC_PREPARE)
     page = Paginator(services.journals_for(request.user).order_by("pk"), 50).get_page(request.GET.get("page"))
+    source_review = False
+    if getattr(settings, "ERP_ACCOUNTING_SOURCE_REVIEW", False):
+        from .source_review import visible
+
+        source_review = visible(request)
     return _render(
-        request, "register", page=page, can_prepare=company or projects.exists(),
+        request, "register", page=page, can_prepare=company or projects.exists(), source_review=source_review,
         entries=[(entry, STATUSES[entry.status]) for entry in page],
     )
 

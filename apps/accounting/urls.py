@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.urls import path
 
 from . import views
@@ -16,3 +17,11 @@ urlpatterns = [
     path("journals/<uuid:journal_id>/edit/", views.edit, name="edit"),
     path("journals/<uuid:journal_id>/action/", views.action, name="action"),
 ]
+
+if getattr(settings, "ERP_ACCOUNTING_SOURCE_REVIEW", False):
+    from .source_review import reviewed_sources
+
+    urlpatterns += [
+        path("approved-sources/", reviewed_sources, name="source_review_list"),
+        path("approved-sources/<uuid:approval_id>/", reviewed_sources, name="source_review_detail"),
+    ]
