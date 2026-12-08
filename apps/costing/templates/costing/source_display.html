@@ -1,0 +1,37 @@
+{% load l10n %}
+{% if linked_cost_source %}
+<section aria-labelledby="linked-cost-source">
+    <h2 id="linked-cost-source">الإثبات المرتبط في تكلفة الخدمة</h2>
+    {% if linked_cost_source.unavailable %}
+        <p>لا يوجد إثبات معتمد يمكن عرضه لهذا الجزء في نطاق الخدمة نفسه.</p>
+    {% else %}
+        {% with source=linked_cost_source proof=linked_cost_source.proof %}
+        <dl>
+            <dt>الإثبات المعتمد للجزء</dt>
+            <dd><a href="{% url 'costing:request' project.id proof.request_id %}"><bdi>{{ source.part_reference }}</bdi></a></dd>
+            <dt>تغطية الإثبات / الكمية</dt>
+            <dd><bdi>{{ proof.coverage_start|unlocalize }}–{{ proof.coverage_end|unlocalize }}</bdi> · <bdi>{{ proof.quantity|unlocalize }}</bdi> {{ source.unit|default_if_none:"" }}</dd>
+            <dt>تاريخ الأداء المثبت</dt><dd>{{ proof.performance_date|date:"Y-m-d" }}</dd>
+            <dt>دليل الأداء والإصدار</dt><dd><bdi>{{ source.proof_reference }}</bdi> · <bdi>{{ source.proof_revision }}</bdi></dd>
+            <dt>صافي الإثبات ومرجعه</dt><dd><bdi>{{ proof.amount|unlocalize }}</bdi> · <bdi>{{ source.net_reference }}</bdi></dd>
+        </dl>
+        {% if source.comparison %}
+        {% with difference=source.comparison %}
+        <dl>
+            <dt>صافي مرجع المقارنة</dt><dd><bdi>{{ difference.reference }}</bdi>
+                {% if difference.previous %} · <a href="{% url 'costing:request' project.id difference.previous.request_id %}">إصدار الفاتورة السابق المشار إليه</a>
+                {% else %} · صافي إثبات الخدمة الأصلي{% endif %}
+            </dd>
+            <dt>صافي الفاتورة المدخل في الطلب</dt><dd><bdi>{{ difference.entered }}</bdi></dd>
+            <dt>الفرق للعرض فقط</dt><dd data-cost-source-difference><bdi>{{ difference.difference }}</bdi></dd>
+        </dl>
+        <p>الفرق توضيحي، وليس حكمًا بالمطابقة أو إذنًا بتسوية أو ترحيل.</p>
+        {% endwith %}
+        {% elif source.comparison_unavailable %}
+        <p>تعذّر عرض الفرق من المرجع المحفوظ. لم يُستبدل المرجع بقيمة أخرى.</p>
+        {% endif %}
+        <p>البيانات أعلاه من سجل تكلفة الخدمة، ولا تثبت أمر شراء أو قبولًا أو عملة في سجل المشتريات.</p>
+        {% endwith %}
+    {% endif %}
+</section>
+{% endif %}

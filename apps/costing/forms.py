@@ -65,7 +65,11 @@ class PartForm(forms.Form):
     @staticmethod
     def _label(effect):
         reference = effect.request.payload["part_reference"]
-        return f"{reference} — {effect.coverage_start}–{effect.coverage_end} — {effect.performance_date}"
+        unit = effect.snapshot.get("unit") or ""
+        return (
+            f"{reference} — {effect.coverage_start}–{effect.coverage_end} {unit} — "
+            f"{effect.performance_date} — صافي الإثبات: {effect.amount}"
+        )
 
     def clean_part_id(self):
         return self.cleaned_data["part_id"].pk

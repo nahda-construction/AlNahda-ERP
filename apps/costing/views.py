@@ -13,6 +13,7 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 from apps.access_control.policies import Action, COST_APPROVAL_ACTIONS, projects_for
 from . import forms, services
 from .models import CostEffect, CostRequest, PeriodAuthorization, ServiceScope
+from .source_display import approved_parts, linked_source
 
 
 def _project(actor, project_id, action=Action.COST_VIEW):
@@ -147,9 +148,7 @@ def draft(request, project_id, scope_id=None, kind=None, request_id=None):
     form_class = forms.REQUEST_FORMS[kind]
     form_kwargs = {}
     if issubclass(form_class, forms.PartForm):
-        form_kwargs["proof_effects"] = CostEffect.objects.filter(
-            scope=scope, request__kind="PROOF",
-        ).select_related("request").order_by("coverage_start", "id")
+        form_kwargs["proof_effects"] = approved_parts(scope).order_by("coverage_start", "id")
     form = form_class(data, initial=initial, **form_kwargs)
     version = forms.RequestVersionForm(data, initial={"expected_revision": entry.revision}) if entry else None
     destinations = _destinations(request, project, kind, initial)
@@ -169,6 +168,7 @@ def draft(request, project_id, scope_id=None, kind=None, request_id=None):
     return _render(request, "form", {
         "project": project, "scope": scope, "form": form, "heading": forms.KINDS[kind],
         "version": version, "destinations": destinations,
+        "linked_cost_source": linked_source(entry) if entry else None,
     })
 
 
@@ -203,6 +203,7 @@ def request_detail(request, project_id, request_id):
     return _render(request, "request", {
         "project": project, "scope": entry.scope, "entry": entry,
         "displayed_fields": displayed_fields,
+        "linked_cost_source": linked_source(entry),
         "effect": effect,
         "movements": effect.movements.select_related("destination").order_by("destination_id") if effect else (),
         "history": [(item, forms.AUDIT_EVENTS.get(item.event, item.event)) for item in audit_events],
