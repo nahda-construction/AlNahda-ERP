@@ -43,3 +43,9 @@ if getattr(settings, "ERP_STAGING_EXPENSE_EVIDENCE", False):
 
 if getattr(settings, "ERP_STAGING_STATEMENT_PREVIEW", False):
     urlpatterns += [path("employees/statement-preview/", include("apps.statement_preview.urls"))]
+
+
+if getattr(settings,"ERP_STAGING_GOODS_RECEIPT_PREVIEW",False):
+    from apps.purchasing.goods_receipt_preview import show_goods_receipt
+    urlpatterns += [path("employees/purchasing/goods-receipt-preview/",show_goods_receipt,
+                         name="goods_receipt_preview")]
