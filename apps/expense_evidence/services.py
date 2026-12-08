@@ -1,5 +1,6 @@
 """Readers and commands for the isolated synthetic expense voucher."""
 import json
+from uuid import UUID
 
 from django.conf import settings
 from django.db import DatabaseError, connection
@@ -36,6 +37,8 @@ def read(request, key=None):
 
 def eligibility_for(request, voucher_id):
     """Return reviewed evidence references, or None while approval is pending."""
+    if not isinstance(voucher_id, UUID):
+        raise TypeError("voucher_id must be a UUID")
     voucher = read(request, voucher_id)
     if voucher["status"] != "ADMIN_OK":
         return None
