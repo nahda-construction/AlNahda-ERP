@@ -96,6 +96,7 @@ def run():
 
     good_a = fixture(a, cp, "COST-EVIDENCE-A", kind="COST_DOCUMENT")
     good_b = fixture(b, unit, "MEASURE-EVIDENCE-B")
+    pending_b = fixture(b, unit, "DISTINCT-MEASURE-EVIDENCE") if verify_status else None
     wrong_same = fixture(b, lump, "WRONG-COMPONENT",revision=future.revision_id if verify_status else None)
     wrong_project = fixture(b, cp, "WRONG-PROJECT")
     wrong_rev = fixture(b, unit, "WRONG-REVISION", revision=future.revision_id)
@@ -163,6 +164,8 @@ def run():
                 expect(section.locator('[data-component-status="STAGE"]')).to_contain_text("مصدر غير جاهز")
                 expect(a_page.locator(status_section).locator('[data-component-status="STAGE"]')).to_have_count(0)
                 expect(section.locator('[data-component-status="MGMT"]')).to_have_count(0)
+                for source in (good_b, pending_b):
+                    expect(b_page.get_by_role("button", name="تسجيل دليل "+source.reference, exact=True)).to_have_count(1)
                 assert recorded()==[] and originals()==initial
             for excluded in (wrong_same, wrong_project, wrong_rev, not_configured):
                 assert excluded.reference not in a_page.content() and excluded.reference not in b_page.content()
@@ -192,7 +195,11 @@ def run():
                 path = urlsplit(page.url).path
                 assert path.startswith(INDEX) and path != RECORD
                 paths.append(path)
+                before_replay = [(row.pk, row.scope_id, row.source_id, row.recorded_at, row.identity_snapshot)
+                                 for row in recorded()]
                 assert post(page, origin, RECORD, payload(scope,source)) == 200
+                assert [(row.pk, row.scope_id, row.source_id, row.recorded_at, row.identity_snapshot)
+                        for row in recorded()] == before_replay
                 row = next(obj for obj in recorded() if obj.scope_id == scope.pk)
                 assert row.status == "EVIDENCE_REVIEW" and row.source_id == source.pk and row.recorded_at
                 assert row.identity_snapshot == {
@@ -215,6 +222,10 @@ def run():
                     fresh.reload()
                     expect(fresh.locator(status_section).locator('[data-component-status="UNITS"]')).to_contain_text("الدليل مرتبط بالمكوّن")
                     assert len(recorded())==2 and originals()==initial
+                expect(fresh.get_by_role("button", name="تسجيل دليل "+source.reference, exact=True)).to_have_count(0)
+                if verify_status and scope==scope_b:
+                    expect(fresh.get_by_role("button", name="تسجيل دليل "+pending_b.reference, exact=True)).to_have_count(1)
+                    expect(fresh.get_by_role("link", name=pending_b.reference, exact=True)).to_have_count(0)
                 fresh.get_by_role("link", name=source.reference).click()
                 expect(fresh).to_have_url(origin+path)
                 assert fresh.locator("#source-reference").inner_text()==source.reference
@@ -237,6 +248,7 @@ def run():
         print(f"Chromium {browser.version}; PostgreSQL 18.7 OID {oid}; actual HTTPS Django staging, two independent contract scopes")
         print("COST_PLUS and mixed UNIT_PRICE identity-only evidence persisted after fresh login; wrong project/component/revision, missing source, ordinary role, owner, invalid CSRF, same-session revocation and OFF denied; no amount, contract or ledger effects.")
         if verify_status:
+            print("Exact already linked source leaves the candidate list; distinct same-component source remains actionable, and original exact replay keeps one immutable receipt.")
             print("Mixed same-revision contract: scoped UNITS ready-to-link → linked; scoped STAGE missing exact revision source stays unavailable; no change from display/reload.")
         browser.close()
 
