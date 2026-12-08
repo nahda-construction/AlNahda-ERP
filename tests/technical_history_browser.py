@@ -1,6 +1,6 @@
 """Reproduce the isolated S4 technical measurement history and named engineer verification."""
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 import os
 import re
@@ -186,6 +186,8 @@ def run():
             reviewer=login(browser,origin,engineer,password,PAGE,use_next=False)
             expect_total(operator,0)
             assert reviewer.locator('form').count()==0
+            expect(operator.locator("#next-step")).to_contain_text("سجّل الحصر الفني للنسخة 1")
+            expect(reviewer.locator("#next-step")).to_contain_text("بانتظار تسجيل الحصر")
             for field in ("source","quantity","predecessor"):
                 expect(operator.locator(f'[name="{field}"]')).to_have_value("")
             expect(operator.locator('[name="ordinal"]')).to_have_value("1")
@@ -204,12 +206,16 @@ def run():
             expect_total(operator,0)
             expect(operator.get_by_role("button",name="حفظ الحصر الفني")).to_have_count(0)
             expect(operator.locator(f'[data-snapshot="{first_id}"]')).to_contain_text("تاريخ التنفيذ غير مثبت")
+            expect(operator.locator("#next-step")).to_contain_text("بانتظار المهندس المخوّل")
+            expect(operator.locator(f'[data-snapshot="{first_id}"] time[data-evidence="recorded"]')).to_have_count(1)
+            expect(operator.locator(f'[data-snapshot="{first_id}"] time[data-evidence="checked"]')).to_have_count(0)
             before=state()
             assert len(before[0])==1 and len(before[1])==0 and before[0][0][-1] is None
             assert str(before[0][0][0])==first_id and before[0][0][1:6]==(1,None,"SYN-HIST-FIRST",Decimal(20),fixture.operator.id)
             next_attempt=first|{"ordinal":"2","predecessor":first_id,"request_key":str(uuid4()),"source":"SYN-HIST-SECOND","quantity":"15"}
             assert operator.request.post(url,form=next_attempt).status==409
             reviewer.goto(url)
+            expect(reviewer.locator("#next-step")).to_contain_text("تحقق فنيًا من النسخة المعلّقة")
             check_first=form_data(reviewer,CHECK)
             assert check_first["snapshot"]==first_id
             assert reviewer.request.post(url,form=check_first|{"snapshot":str(uuid4())}).status==409
@@ -221,10 +227,12 @@ def run():
             assert state()==before
             reviewer.get_by_role("button",name="تحقق فنيًا من النسخة الحالية").click()
             expect_total(reviewer,20)
+            expect(reviewer.locator("#next-step")).to_contain_text("بانتظار تسجيل الحصر التالي")
             operator.goto(url)
             expect_total(operator,20)
             for field in ("source","quantity"):
                 expect(operator.locator(f'[name="{field}"]')).to_have_value("")
+            expect(operator.locator("#next-step")).to_contain_text("سجّل الحصر الفني للنسخة 2")
             expect(operator.locator('[name="ordinal"]')).to_have_value("2")
             expect(operator.locator('[name="predecessor"]')).to_have_value(first_id)
             operator.locator('[name="source"]').fill("SYN-HIST-SECOND")
@@ -270,10 +278,19 @@ def run():
             expect_total(reviewer,35)
             checked_item=reviewer.locator(f'[data-snapshot="{second_id}"]')
             expect(checked_item).to_contain_text("تم التحقق الفني")
-            expect(checked_item.locator("time")).to_have_attribute("datetime","2024-02-29")
+            expect(checked_item.locator('time[data-evidence="execution"]')).to_have_attribute("datetime","2024-02-29")
+            expect(reviewer.locator("#next-step")).to_contain_text("تم التحقق فنيًا من كل النسخ")
+            expect(checked_item.locator('time[data-evidence="recorded"]')).to_contain_text(re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}"))
+            expect(checked_item.locator('time[data-evidence="checked"]')).to_contain_text(re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}"))
             expect(checked_item).to_contain_text("SYN-HIST-SECOND")
             after=state()
             assert len(after[0])==len(after[1])==2 and after[0][0]==before[0][0]
+            assert datetime.fromisoformat(
+                checked_item.locator('time[data-evidence="recorded"]').get_attribute("datetime")
+            ) == after[0][1][6]
+            assert datetime.fromisoformat(
+                checked_item.locator('time[data-evidence="checked"]').get_attribute("datetime")
+            ) == after[1][1][3]
             assert after[0][1][1:6]==(2,after[0][0][0],"SYN-HIST-SECOND",Decimal(15),fixture.operator.id)
             assert after[0][1][-1]==date(2024,2,29)
             assert [str(row[1]) for row in after[1]]==[first_id,second_id] and all(row[2]==engineer.id for row in after[1])
@@ -285,6 +302,10 @@ def run():
             for change in ({DOCUMENT_DATE:"2024-03-01"},{DOCUMENT_DATE:""},{"source":"SYN-HIST-CONFLICT"}):
                 assert operator.request.post(url,form=second|change).status==409
             assert operator.request.post(url,form=first|{DOCUMENT_DATE:"2024-03-01"}).status==409
+            # A previously viewed snapshot deep-link is a selection, not a claimed fresh write.
+            reviewer.goto(url + f"?saved={first_id}")
+            expect(reviewer.locator("[data-saved]")).to_contain_text("النسخة المحددة في السجل: 1")
+            expect(reviewer.locator("#next-step")).to_contain_text("تم التحقق فنيًا من كل النسخ")
             assert state()==after
             print(f"{scenario}: Chromium {browser.version}; 0→20→35 m² reviewed, pending 15 preserves 20; "
                   "legacy undated and documentary date+reference checked; immutable exact replay, denied malformed/conflicts/scope, no financial effects")

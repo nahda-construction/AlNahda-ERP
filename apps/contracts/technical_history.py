@@ -9,6 +9,7 @@ from django.db import DatabaseError, connection
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils.dateparse import parse_datetime
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods
@@ -112,8 +113,13 @@ def entry(request):
                 return redirect(f"{reverse('synthetic_technical_history')}?saved={snapshot}")
         if status == 200:
             status = 400
+    # Render action timestamps already returned by the authoritative scoped SQL reader.
+    # Execution-document dates remain independent historical claims, not action times.
+    for item in state["history"]:
+        item["recorded_display"] = parse_datetime(item["recorded_at"])
+        item["checked_display"] = parse_datetime(item["checked_at"]) if item["checked_at"] else None
     saved = request.GET.get("saved")
     saved_in_history = next((item for item in state["history"] if item["id"]==saved),None)
-    # An invalid or stale request never supplies the next rendered form defaults.
+    # The URL selects a visible history row; it is never evidence of a new action.
     context={"state":state,"form":form,"action":selected,"saved":saved_in_history}
     return render(request, "contracts/technical_history.html", context, status=status)
