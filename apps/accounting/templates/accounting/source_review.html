@@ -1,0 +1,26 @@
+{% extends "accounting/base.html" %}
+{% block content %}
+{% if source %}
+<h1>مصدر فاتورة الخدمة المعتمدة</h1>
+<p>معاينة اصطناعية للقراءة فقط، لا تُنشئ قيدًا ولا سدادًا.</p>
+<dl>
+  <dt>المورد</dt><dd>{{ source.supplier }}</dd>
+  <dt>رقم الفاتورة الأصلي</dt><dd><bdi>{{ source.invoice_reference }}</bdi></dd>
+  <dt>مرجع مستند الصافي</dt><dd><bdi>{{ source.source_reference }}</bdi></dd>
+  <dt>الصافي الموثق</dt><dd><bdi>{{ source.net }} {{ source.currency }}</bdi></dd>
+  <dt>تاريخ مستند الفاتورة</dt><dd>غير موثق</dd>
+  <dt>تاريخ تنفيذ الخدمة</dt><dd>غير موثق</dd>
+  <dt>تاريخ قبول الخدمة</dt><dd>غير موثق</dd>
+  <dt>تاريخ القيد</dt><dd>غير محدد</dd>
+</dl>
+<a href="{% url 'accounting:source_review_list' %}">العودة إلى مصادر الفواتير</a>
+{% else %}
+<h1>مصادر فواتير الخدمات المعتمدة</h1>
+<p>تعرض هذه القائمة الاصطناعية أدلة فواتير لم تُرحّل. لا اعتماد مالي أو ترحيل أو سداد هنا.</p>
+<p>تُعرض حتى 100 فاتورة فقط؛ القائمة ليست حصرًا كاملًا.</p>
+<ul>{% for item in sources %}
+<li><a href="{% url 'accounting:source_review_detail' item.id %}"><bdi>{{ item.invoice_reference }}</bdi></a></li>
+{% empty %}<li>لا توجد مصادر متاحة في المشروع المختبَر.</li>{% endfor %}</ul>
+<a href="{% url 'accounting:register' %}">العودة إلى سجل المحاسبة</a>
+{% endif %}
+{% endblock %}
