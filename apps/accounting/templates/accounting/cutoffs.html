@@ -4,6 +4,7 @@
 
 {% block content %}
 <h1>اللقطات المحاسبية الاصطناعية</h1>
+<p>أخذ اللقطة لا يقفل الفترة المحاسبية.</p>
 <form method="get" action="{% url 'accounting:cutoffs' %}">
     <label for="cutoff-project">نطاق التقرير</label>
     <select id="cutoff-project" name="project">
@@ -18,7 +19,8 @@
     {% for cutoff in cutoffs %}
         <li>
             <a href="{% url 'accounting:cutoff_detail' cutoff.pk %}{% if project %}?project={{ project.pk }}{% endif %}">
-                {{ cutoff.starts_on }} حتى {{ cutoff.ends_on }} · {{ cutoff.captured_at }}
+                الفترة المحاسبية: من {{ cutoff.starts_on }} حتى {{ cutoff.ends_on }} دون يوم النهاية.
+                وقت أخذ اللقطة: <time datetime="{{ cutoff.captured_at|date:'c' }}">{{ cutoff.captured_at }}</time>.
             </a>
         </li>
     {% empty %}

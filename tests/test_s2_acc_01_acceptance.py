@@ -1537,6 +1537,12 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
         rendered = internal.get(cutoff_url, {"project": self.project.pk}, HTTP_HOST="localhost")
         self.assertContains(rendered, "حركة المشروع")
         self.assertNotContains(rendered, "ميزان المراجعة للشركة")
+        listing = internal.get(reverse("accounting:cutoffs"), {"project": self.project.pk}, HTTP_HOST="localhost")
+        for page in (listing, rendered):
+            self.assertContains(page, "الفترة المحاسبية: من")
+            self.assertContains(page, "وقت أخذ اللقطة:")
+            self.assertContains(page, "أخذ اللقطة لا يقفل الفترة المحاسبية.")
+            self.assertNotContains(page, "حالة الفترة")
         for path in (cutoff_url, receipt_url):
             self.assertEqual(internal.get(path, HTTP_HOST="owner.localhost").status_code, 404)
         stranger = Client()
