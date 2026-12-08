@@ -33,6 +33,7 @@ def signin(browser, origin, user, pw, *, allowed=True):
 
 
 def run():
+    verify_status = os.environ.get("CLAIM_COMPONENT_STATUS_CASE")=="1"
     name = os.environ.get("POSTGRES_DB", "")
     if not re.fullmatch(r"erp_claim_stage_[a-f0-9]{12}", name) or os.environ.get("POSTGRES_HOST") != "127.0.0.1":
         raise SystemExit("Require a disposable loopback claim staging database.")
@@ -85,6 +86,8 @@ def run():
     scope_a = FixtureScope.objects.create(employee=preparer, project=a, component=cp)
     scope_b = FixtureScope.objects.create(employee=other, project=b, component=unit)
     future_scope = FixtureScope.objects.create(employee=other, project=b, component=future)
+    if verify_status:
+        FixtureScope.objects.create(employee=other, project=b, component=lump)
 
     def fixture(project, component, reference, *, revision=None, kind="MEASURE_DOCUMENT"):
         return FixtureSource.objects.create(project=project, component=component,
@@ -93,7 +96,7 @@ def run():
 
     good_a = fixture(a, cp, "COST-EVIDENCE-A", kind="COST_DOCUMENT")
     good_b = fixture(b, unit, "MEASURE-EVIDENCE-B")
-    wrong_same = fixture(b, lump, "WRONG-COMPONENT")
+    wrong_same = fixture(b, lump, "WRONG-COMPONENT",revision=future.revision_id if verify_status else None)
     wrong_project = fixture(b, cp, "WRONG-PROJECT")
     wrong_rev = fixture(b, unit, "WRONG-REVISION", revision=future.revision_id)
     not_configured = fixture(b, future, "UNAPPROVED-REVISION")
@@ -152,6 +155,15 @@ def run():
             assert stray.reload().status == 404
             a_page, b_page = signin(browser, origin, preparer, pw), signin(browser, origin, other, pw)
             assert good_b.reference not in a_page.content() and good_a.reference not in b_page.content()
+            status_section='section[aria-labelledby="claim-source-status"]'
+            if verify_status:
+                section=b_page.locator(status_section)
+                expect(section.locator('[data-component-status]')).to_have_count(2)
+                expect(section.locator('[data-component-status="UNITS"]')).to_contain_text("مصدر مسجل ينتظر ربط الدليل")
+                expect(section.locator('[data-component-status="STAGE"]')).to_contain_text("مصدر غير جاهز")
+                expect(a_page.locator(status_section).locator('[data-component-status="STAGE"]')).to_have_count(0)
+                expect(section.locator('[data-component-status="MGMT"]')).to_have_count(0)
+                assert recorded()==[] and originals()==initial
             for excluded in (wrong_same, wrong_project, wrong_rev, not_configured):
                 assert excluded.reference not in a_page.content() and excluded.reference not in b_page.content()
 
@@ -195,6 +207,14 @@ def run():
                 assert str(row.pk) in path
                 assert post(page, origin, LOGOUT, {}) == 200
                 fresh = signin(browser, origin, actor, pw)
+                if verify_status and scope==scope_b:
+                    section=fresh.locator(status_section)
+                    expect(section.locator('[data-component-status="UNITS"]')).to_contain_text("الدليل مرتبط بالمكوّن")
+                    expect(section.locator('[data-component-status="STAGE"]')).to_contain_text("مصدر غير جاهز")
+                    expect(section.locator('[data-component-status]')).to_have_count(2)
+                    fresh.reload()
+                    expect(fresh.locator(status_section).locator('[data-component-status="UNITS"]')).to_contain_text("الدليل مرتبط بالمكوّن")
+                    assert len(recorded())==2 and originals()==initial
                 fresh.get_by_role("link", name=source.reference).click()
                 expect(fresh).to_have_url(origin+path)
                 assert fresh.locator("#source-reference").inner_text()==source.reference
@@ -216,6 +236,8 @@ def run():
         assert len(recorded()) == 2 and originals() == initial
         print(f"Chromium {browser.version}; PostgreSQL 18.7 OID {oid}; actual HTTPS Django staging, two independent contract scopes")
         print("COST_PLUS and mixed UNIT_PRICE identity-only evidence persisted after fresh login; wrong project/component/revision, missing source, ordinary role, owner, invalid CSRF, same-session revocation and OFF denied; no amount, contract or ledger effects.")
+        if verify_status:
+            print("Mixed same-revision contract: scoped UNITS ready-to-link → linked; scoped STAGE missing exact revision source stays unavailable; no change from display/reload.")
         browser.close()
 
 
