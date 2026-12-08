@@ -2,6 +2,8 @@
 {% block title %}{{ heading }}{% endblock %}
 {% block content %}
 <h1>{{ heading }}</h1>
+{% if linked_cost_source %}<p>الدليل أدناه هو المرتبط بآخر مسودة محفوظة.</p>{% endif %}
+{% include "costing/source_display.html" %}
 <form method="post">
     {% csrf_token %}
     {{ version }}
