@@ -265,11 +265,13 @@ def action(request, journal_id):
 @login_required
 @never_cache
 @require_safe
+@transaction.atomic
 def receipt(request, receipt_id):
     result = services.receipt_for(request.user, receipt_id)
     journal = result.posting.journal
     return _render(
         request, "receipt", receipt=result, journal=journal,
+        reversal_receipt=services.reversal_receipt_for(request.user, result),
         can_prepare_reversal=result.posting.reversal_of_id is None
             and _check_scope(request.user, Action.ACC_PREPARE, journal.project_id),
         reversal_form=forms.ReversalForm(),

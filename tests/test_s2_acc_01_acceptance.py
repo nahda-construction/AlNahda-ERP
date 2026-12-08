@@ -1551,6 +1551,39 @@ class AccountingDraftAcceptanceTests(TransactionTestCase):
         self.assertIn(stranger.get(cutoff_url, {"project": self.project.pk}, HTTP_HOST="localhost").status_code,
                       (403, 404))
 
+    def test_receipt_links_only_to_posted_full_reversal_in_the_readers_scope(self):
+        original = self.post(self.review(self.submit(self.prepare())))
+        original_url = reverse("accounting:receipt", args=[original.pk])
+        reader = Client()
+        reader.force_login(self.employee("acc-receipt-reader", "OPERATOR"))
+        label = "إيصال ترحيل العكس الكامل"
+        original_row = models.LedgerPosting.objects.values().get(pk=original.posting_id)
+        original_receipt_row = models.PostingReceipt.objects.values().get(pk=original.pk)
+        self.assertNotContains(reader.get(original_url, HTTP_HOST="localhost"), label)
+
+        pending = self.reversal_for(original)
+        self.assertNotContains(reader.get(original_url, HTTP_HOST="localhost"), label)
+        reversal = self.post(self.review(self.submit(pending)))
+        reversal_url = reverse("accounting:receipt", args=[reversal.pk])
+        shape = self.ledger_shape()
+        page = reader.get(original_url, HTTP_HOST="localhost")
+        self.assertContains(page, label, count=1)
+        self.assertContains(page, f'<a href="{reversal_url}"><bdi>{reversal.pk}</bdi></a>', html=True)
+        target = reader.get(reversal_url, HTTP_HOST="localhost")
+        self.assertContains(target, str(reversal.pk))
+        self.assertNotContains(target, label)
+
+        outsider = Client()
+        outsider.force_login(self.outside)
+        for path in (original_url, reversal_url):
+            denied = outsider.get(path, HTTP_HOST="localhost")
+            self.assertIn(denied.status_code, (403, 404))
+            self.assertNotIn(str(reversal.pk).encode(), denied.content)
+
+        self.assertEqual(models.LedgerPosting.objects.values().get(pk=original.posting_id), original_row)
+        self.assertEqual(models.PostingReceipt.objects.values().get(pk=original.pk), original_receipt_row)
+        self.assertEqual(self.ledger_shape(), shape)
+
     def test_project_only_reader_can_open_only_authorized_cutoff_scope_from_landing(self):
         route = reverse("accounting:cutoffs")
         eligible = Client()
