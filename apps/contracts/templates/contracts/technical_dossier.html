@@ -14,7 +14,11 @@
     {% for measurement in state.quantity.history %}
       <li data-measurement="{{ measurement.id }}">
         {{ measurement.source }} · {{ measurement.current }} {{ state.quantity.unit }} ·
-        {% if measurement.checked_at %}تم التحقق الفني{% else %}في انتظار التحقق الفني{% endif %}
+        {% if measurement.checked_at %}تم التحقق الفني ·
+          <span>وقت التحقق الفني:
+            <time data-review-time dir="ltr" datetime="{{ measurement.checked_at }}">{{ measurement.checked_at|slice:":10" }} {{ measurement.checked_at|slice:"11:" }}</time>
+          </span>
+        {% else %}في انتظار التحقق الفني{% endif %}
         {% if measurement.execution_document_date %}
           · <span>تاريخ التنفيذ الوارد في الدليل:
             <time datetime="{{ measurement.execution_document_date }}">{{ measurement.execution_document_date }}</time>
@@ -37,6 +41,9 @@
     </dl>
     {% if state.milestone.reference.reviewed_at %}
       <p>تمت مراجعة مرجع دليل المرحلة فنيًا</p>
+      <p>وقت المراجعة الفنية للمرجع:
+        <time data-review-time dir="ltr" datetime="{{ state.milestone.reference.reviewed_at }}">{{ state.milestone.reference.reviewed_at|slice:":10" }} {{ state.milestone.reference.reviewed_at|slice:"11:" }}</time>
+      </p>
     {% elif state.milestone.reference %}
       <p>المرجع محفوظ وينتظر المراجعة الفنية</p>
     {% else %}
