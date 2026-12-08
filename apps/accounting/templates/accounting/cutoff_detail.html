@@ -4,11 +4,10 @@
 
 {% block content %}
 <h1>{% if project %}حركة المشروع {{ project.code }}{% else %}ميزان المراجعة للشركة{% endif %}</h1>
-<p>
-    الفترة من {{ report.cutoff.starts_on }} حتى {{ report.cutoff.ends_on }} دون يوم النهاية.
-    وقت القطع {{ report.cutoff.captured_at }}.
-    عدد القيود {{ report.posting_count }}.
-</p>
+<p>الفترة المحاسبية: من {{ report.cutoff.starts_on }} حتى {{ report.cutoff.ends_on }} دون يوم النهاية.</p>
+<p>وقت أخذ اللقطة: <time datetime="{{ report.cutoff.captured_at|date:'c' }}">{{ report.cutoff.captured_at }}</time>.</p>
+<p>أخذ اللقطة لا يقفل الفترة المحاسبية.</p>
+<p>عدد القيود {{ report.posting_count }}.</p>
 <table>
     <caption>{% if project %}الحركة التحليلية للمشروع{% else %}أرصدة الأستاذ وحركته{% endif %}</caption>
     <thead>

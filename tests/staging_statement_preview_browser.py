@@ -19,6 +19,7 @@ from tests.staging_progress_browser import LOGIN,OWNER,STAFF,post,staging
 HOME="/employees/statement-preview/"
 GOOD=HOME+"SYN-STMT-OK/"
 WRONG=HOME+"SYN-STMT-MISMATCH/"
+NO_BANK_SOURCE = "المطابقة غير متاحة لأن العينة لا تتضمن مصدرًا معتمدًا لدفتر البنك."
 
 
 def login(browser,origin,user,pw):
@@ -152,6 +153,7 @@ def run():
             expect(staff.locator("li a")).to_have_count(2)
             staff.get_by_role("link",name="SYN-STMT-OK").click()
             expect(staff.get_by_role("status")).to_have_text("قيم العينة متسقة حسابيًا")
+            expect(staff.get_by_text(NO_BANK_SOURCE, exact=True)).to_be_visible()
             expect(staff.locator("#csv-opening")).to_have_text("1000.20")
             expect(staff.locator("#csv-declared")).to_have_text("1029.95")
             expect(staff.locator("#csv-computed")).to_have_text("1029.95")
@@ -162,6 +164,7 @@ def run():
             assert staff.locator("form,input[type=file]").count()==0
             assert staff.goto(origin+WRONG).status==200
             expect(staff.get_by_role("status")).to_have_text("فرق حسابي داخل العينة")
+            expect(staff.get_by_text(NO_BANK_SOURCE, exact=True)).to_have_count(0)
             expect(staff.locator("#csv-declared")).to_have_text("1029.96")
             expect(staff.locator("#csv-computed")).to_have_text("1029.95")
             assert staff.goto(origin+HOME+"SYN-STMT-UNKNOWN/").status==404
@@ -176,6 +179,7 @@ def run():
             assert "1029.95" not in staff.content()
             assert next(c["value"] for c in staff.context.cookies() if c["name"]=="sessionid")==cookie
         assert balances()==baseline
+        print("04.5: consistent CSV shows no approved bank ledger source; mismatched CSV retains its own status.")
         print(f"Chromium {browser.version}; PostgreSQL 18.7 OID {oid}; native HTTPS Django staging.")
         print("Fixed statement: exact values and original order, distinct mismatch, no uploads/writes, named admission only, same-session employee revocation, independent named OFF, and held 422 without partial output. GL/AP/cost/stock unchanged.")
         browser.close()

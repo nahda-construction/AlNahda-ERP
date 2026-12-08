@@ -6,6 +6,9 @@
 {% if held %}<p role="status">موقوف: بيانات العينة غير صالحة للمعاينة.</p>
 {% else %}
 <p role="status">{% if statement.matches %}قيم العينة متسقة حسابيًا{% else %}فرق حسابي داخل العينة{% endif %}</p>
+{% if statement.matches %}
+<p>المطابقة غير متاحة لأن العينة لا تتضمن مصدرًا معتمدًا لدفتر البنك.</p>
+{% endif %}
 <p><bdi>{{ statement.statement_id }}</bdi> · EGP · <bdi>{{ statement.first }}</bdi> إلى <bdi>{{ statement.last }}</bdi></p>
 <dl><dt>الافتتاحي كما ورد في بيانات العينة</dt><dd id="csv-opening"><bdi>{{ statement.opening|unlocalize }}</bdi></dd>
 <dt>الختامي المعلن في العينة</dt><dd id="csv-declared"><bdi>{{ statement.declared|unlocalize }}</bdi></dd>
