@@ -1,7 +1,7 @@
 """Genuine HTTPS staging app / native session browser acceptance on a disposable database."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime
 from hashlib import sha256
 import http.client
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
@@ -1348,7 +1348,7 @@ def run():
             @owner_db
             def install_current_guard():
                 call_command("migrate","progress_reports","0011",verbosity=0)
-                call_command("migrate","progress_reports","0012",verbosity=0)
+                call_command("migrate","progress_reports","0013",verbosity=0)
                 grant_lifecycle(role)
 
             if os.environ.get("FLOW_OWNER_CURRENT_BACKFILL")=="1":
@@ -1485,14 +1485,53 @@ def run():
                      SELECT has_table_privilege(current_user,'progress_reports_syntheticownernotereceipt',
                                                 'SELECT,INSERT,UPDATE,DELETE')
                 """).fetchone()==(False,)
+            note_staff_v1=pub_index+concurrent_keys[2]+"/"
+            note_staff_b=pub_index+b_key+"/"
+
+            def receipt_is_internal_exact():
+                response=actor_a.goto(staff_host+note_staff_v1)
+                assert response.status==200 and "no-store" in response.headers["cache-control"]
+                note=actor_a.locator(f'[data-owner-receipt="{receipt}"]')
+                expect(note).to_have_count(1)
+                expect(note.locator("pre")).to_have_text(OWNER_NOTE)
+                assert datetime.fromisoformat(note.locator("time").get_attribute("datetime"))==saved[0][-1]
+                assert note.locator("pre b").count()==0 and payload["request_key"] not in response.text()
+
+            receipt_is_internal_exact()
+            head=actor_a.evaluate("""async path => {
+                const result=await fetch(path,{method:"HEAD"});
+                return [result.status,await result.text()];
+            }""",note_staff_v1)
+            assert head==[200,""]
+            assert post(actor_a,staff_host,note_staff_v1,{"action":"reply"})==405
+            assert actor_a.goto(staff_host+pub_index).status==200
+            assert receipt not in actor_a.content() and OWNER_NOTE not in actor_a.content()
+            publisher_in_b=signin(browser,staff_host,publisher_b.username,pw)
+            assert publisher_in_b.goto(staff_host+note_staff_b).status==200
+            assert receipt not in publisher_in_b.content()
+            denied=publisher_in_b.goto(staff_host+note_staff_v1)
+            assert denied.status==404 and receipt not in denied.text()
+            assert get(owner_a,note_staff_v1)==404
+            set_publisher(False)
+            denied=actor_a.goto(staff_host+note_staff_v1)
+            assert denied.status==404 and receipt not in denied.text()
+            set_publisher(True)
+            receipt_is_internal_exact()
+            with runtime_connection(db,role,role_pw) as restricted:
+                scoped=restricted.execute("SELECT public.progress_publication_read(%s,%s)",
+                    (publisher.pk,concurrent_keys[2])).fetchone()[0]
+                assert len(scoped["owner_notes"])==1
+                assert set(scoped["owner_notes"][0])=={"id","received_at","text"}
+                assert scoped["owner_notes"][0]["id"]==receipt
+            assert note_records()==saved
             browser_xlsx_controls(browser,owner_a,owner2,owner_host,exact_a,exact_b,safe_a,safe_b,
                                   "/reports/"+no_inherited_key+"/",owner_signin,owner_only,
                                   ("SYN-OLD-EVIDENCE","عنوان داخلي للمشروع الثاني","نص اصطناعي ثابت",
-                                   concurrent_keys[2],b_key,keys[0],keys[1],"المرفقات","الحساب"))
+                                   concurrent_keys[2],b_key,keys[0],keys[1],"المرفقات","الحساب",receipt,"ولا تنسيق"))
             browser_pdf_controls(printer,browser,owner_a,owner2,owner_host,exact_a,exact_b,
                                  "/reports/"+no_inherited_key+"/",revoke_owner_a,owner_signin,owner_only,
                                  ("SYN-OLD-EVIDENCE","عنوان داخلي للمشروع الثاني","نص اصطناعي ثابت",
-                                  concurrent_keys[2],b_key,"assets.erp.invalid","/employees/","المرفقات"))
+                                  concurrent_keys[2],b_key,"assets.erp.invalid","/employees/","المرفقات",receipt,"ولا تنسيق"))
             cookie=next(c["value"] for c in owner_a.context.cookies() if c["name"]=="sessionid")
             revoke_owner_a()
             for denied in ("/reports/",exact_a):
@@ -1619,6 +1658,11 @@ def run():
                 actor_a.get_by_role("button",name="نشر البديل الاصطناعي").click()
                 released_v2=actor_a.locator("#projection_id").inner_text()
             exact_v2="/reports/"+released_v2+"/"
+            receipt_is_internal_exact()
+            v2_staff=actor_a.goto(staff_host+pub_index+v2_key+"/")
+            assert v2_staff.status==200 and receipt not in v2_staff.text()
+            expect(actor_a.locator("[data-owner-receipt]")).to_have_count(0)
+            assert note_records()==saved
             assert lifecycle_history()[3]==UUID(released_v2)
             exact_concurrent_replay(runtime_connection,db,role,role_pw,
                 "SELECT public.progress_release_owner_v2(%s,%s,%s,%s,%s)",
@@ -1674,6 +1718,7 @@ def run():
         assert note_records()==saved
         print("Same-series owner lifecycle: authentic V1 retained before V2, selected private V2 PNG switches atomically, distinct explicit withdrawal no fallback; in-flight real PDF/XLSX denied at both transitions and PG replays wait")
         print("Current-only guard: returned V1 retains owner access across text/image/PDF/XLSX/note; no-current refused across every route; exact series constraints")
+        print("Staff publication detail: exact note receipt id/time/escaped text only, no owner/request key; hidden from index/foreign/revoked; old V1 note not inherited by V2; no writes")
         print("Owner note: native scoped intake/receipt and same-key replay; CSRF, invalid input, foreign/unpublished/revoked denied")
         print("Owner XLSX: two native downloads, RTL and explicit literal = + - @ cells, no formulas/links, exact scope and timely recheck verified")
         print("Owner PDF: real private Arabic report, positive text only, no images or source metadata; overload/timeout and in-flight revocation verified")

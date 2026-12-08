@@ -260,7 +260,7 @@ def publication_inbox(request):
 
 @never_cache
 @login_required
-@require_GET
+@require_http_methods(["GET","HEAD"])
 def publication_detail(request,draft_id):
     return render(request,"progress_reports/publication_detail.html",{
         "draft":_publication_read(request,draft_id),

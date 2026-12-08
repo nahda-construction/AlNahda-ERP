@@ -14,6 +14,21 @@
 <p id="publication_attachments">قائمة المرفقات: فارغة.</p>
 <p>لا نشر للمالك ولا مشاركة أو إجراء مالي.</p>
 {% if draft.record_id %}<p>معرّف السجل الداخلي: <span id="publication_record">{{ draft.record_id }}</span></p>{% endif %}
+{% if owner_projection_enabled and draft.owner_notes %}
+<section aria-labelledby="owner_note_receipts">
+<h2 id="owner_note_receipts">ملاحظات المالك المستلمة على هذه النسخة</h2>
+<p>عرض داخلي فقط. الاستلام لا يعني الرد أو الإغلاق.</p>
+<ul>
+{% for receipt in draft.owner_notes %}
+<li data-owner-receipt="{{ receipt.id }}">
+<p>رقم الاستلام: <code>{{ receipt.id }}</code></p>
+<time datetime="{{ receipt.received_at }}">{{ receipt.received_at }}</time>
+<pre>{{ receipt.text }}</pre>
+</li>
+{% endfor %}
+</ul>
+</section>
+{% endif %}
 {% if owner_projection_enabled and not draft.returned and draft.record_id %}
 <p><a href="{% url 'progress_reports:release_owner_projection' draft.id %}">اختيار نص عرض المالك الاصطناعي</a></p>
 <p><a href="{% url 'progress_reports:release_owner_replacement' draft.id %}">نشر بديل اصطناعي من السلسلة نفسها</a></p>
