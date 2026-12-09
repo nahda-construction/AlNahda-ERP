@@ -79,7 +79,7 @@
 | [#104](https://github.com/nahda-construction/AlNahda-ERP/pull/104) | Clarify steps and timestamps in technical measurement staging | `4a486734ef6ea97bdb009c2a45f2ab5576ab9e66` | [48094515071](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48094515071) ناجح |
 | [#105](https://github.com/nahda-construction/AlNahda-ERP/pull/105) | Clarify approval and separate publication in staff progress-report views | `27b8429d11248cae10a05652d716c56aeebc0c8a` | [48097569565](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48097569565) ناجح |
 
-**نقطة الاستئناف التالية:** [#106](https://github.com/nahda-construction/AlNahda-ERP/pull/106) مسودة متابعة استلام داخلية، غير مدمجة. الرأس `8f50fd917368f86d0de1fa5fc369677e0ab1f7a6`، الشجرة `6f2e5f6aa7533b53fddfd28d0637e07170be2cc8`، [فحوص الرأس](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48347303072) ناجحة (4/4). وصف المسودة يحيل إلى شجرة سابقة ولا يثبت مراجعة الرأس الحالي. الخطوة التالية: مراجعة الرأس المصحح وتوثيق أدلته قبل أي إذن دمج. لا اعتماد فاتورة مورد ضمن المسودة ولا توسيع صلاحيات أو أثر مالي حي.
+**نقطة الاستئناف التالية:** [#106](https://github.com/nahda-construction/AlNahda-ERP/pull/106) مسودة متابعة استلام داخلية، غير مدمجة. الرأس `8f50fd917368f86d0de1fa5fc369677e0ab1f7a6`، الشجرة `6f2e5f6aa7533b53fddfd28d0637e07170be2cc8`، [فحوص الرأس](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48347303072) ناجحة (4/4). حُدّث وصف المسودة بأدلة الرأس الحالي بدل الشجرة السابقة. هذا التوثيق ليس إذنًا بالدمج. الخطوة التالية: مراجعة الرأس المصحح وتوثيق أدلته قبل أي إذن دمج. لا اعتماد فاتورة مورد ضمن المسودة ولا توسيع صلاحيات أو أثر مالي حي.
 
 ## لقطة الاستئناف في ٤ ديسمبر ٢٠٢٦ (تاريخية)
 
