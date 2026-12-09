@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import dataclasses
 from decimal import Decimal
+import importlib.util
 from pathlib import Path
 import unittest
 
@@ -15,6 +16,7 @@ from apps.purchasing._direct_purchase_journey import (
     EXC_DUPLICATE_PURCHASE_REF,
     EXC_DUPLICATE_RECEIPT_REF,
     EXC_FORBIDDEN_FIELD,
+    EXC_INVALID_INPUT,
     EXC_NON_DIRECT_ROUTE,
     EXC_ORPHAN_RECEIPT,
     EXC_RECEIVED_EXCEEDS_PURCHASED,
@@ -34,6 +36,7 @@ from apps.purchasing._direct_purchase_journey import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+_HAS_DJANGO = importlib.util.find_spec("django") is not None
 
 
 class TestS2DirectPurchaseFollowupAndRemaining(unittest.TestCase):
@@ -334,7 +337,9 @@ class TestS2DirectPurchaseFollowupAndRemaining(unittest.TestCase):
             self.assertEqual(ctx.exception.code, EXC_FORBIDDEN_FIELD)
 
     def test_goods_receipt_followup_summary_from_existing_preview_payload(self):
-        # Exact payload shape from staging_goods_receipt_preview_browser.py (100/55/40/10/5)
+        # Exact payload shape from staging_goods_receipt_preview_browser.py (100/55/40/10/5).
+        # `goods_witness_test.read_preview` proves ONE receipt line only and does not prove
+        # whether other receipts exist on the same purchase line; full line remaining MUST be unavailable.
         summary = build_goods_receipt_followup_summary(
             {
                 "project": "DEMO-A",
@@ -349,20 +354,28 @@ class TestS2DirectPurchaseFollowupAndRemaining(unittest.TestCase):
                 "pending": "5.0000",
             }
         )
-        self.assertEqual(summary.not_received, Decimal("45.0000"))
-        self.assertEqual(summary.not_received_display, "45.0000")
+        self.assertEqual(summary.reference, "SYN-RECEIPT-PREVIEW")
+        self.assertEqual(summary.purchased, Decimal("100.0000"))
+        self.assertEqual(summary.received, Decimal("55.0000"))
+        self.assertEqual(summary.accepted, Decimal("40.0000"))
+        self.assertEqual(summary.rejected, Decimal("10.0000"))
+        self.assertEqual(summary.pending, Decimal("5.0000"))
+        self.assertIsNone(summary.not_received)
+        self.assertEqual(summary.not_received_display, "غير متاح")
+        self.assertNotEqual(summary.not_received_display, "45.0000")
+        self.assertFalse(summary.line_remaining_verified_by_reader)
         self.assertTrue(summary.followup_needed)
-        self.assertTrue(summary.remaining_needed)
+        self.assertIsNone(summary.remaining_needed)
         self.assertTrue(summary.single_record_only)
         self.assertEqual(summary.list_blocker_code, BLOCKER_MISSING_FOLLOWUP_REMAINING_LIST_CONTRACT)
-        self.assertEqual(
-            summary.accepted + summary.rejected + summary.pending + summary.not_received,
-            summary.purchased,
-        )
+        self.assertIn("SYN-RECEIPT-PREVIEW", summary.receipt_scope_note)
+        self.assertIn("محضر استلام واحدًا فقط", summary.line_remaining_note)
 
-        settled = build_goods_receipt_followup_summary(
+        # Even when received == purchased on one receipt, without proof of all receipts on the line
+        # the single-receipt reader still does not verify full purchase-line remaining.
+        single_full = build_goods_receipt_followup_summary(
             {
-                "reference": "SYN-SETTLED",
+                "reference": "SYN-SINGLE-FULL",
                 "unit": "EA",
                 "purchased": "50.0000",
                 "received": "50.0000",
@@ -371,9 +384,70 @@ class TestS2DirectPurchaseFollowupAndRemaining(unittest.TestCase):
                 "pending": "0.0000",
             }
         )
-        self.assertEqual(settled.not_received, Decimal("0.0000"))
-        self.assertFalse(settled.followup_needed)
-        self.assertFalse(settled.remaining_needed)
+        self.assertIsNone(single_full.not_received)
+        self.assertEqual(single_full.not_received_display, "غير متاح")
+        self.assertFalse(single_full.line_remaining_verified_by_reader)
+        self.assertFalse(single_full.followup_needed)
+        self.assertIsNone(single_full.remaining_needed)
+
+        # Explicit all_receipts_proven=True computes verified full purchase-line remaining.
+        proven_partial = build_goods_receipt_followup_summary(
+            {
+                "reference": "SYN-PROVEN-ALL",
+                "unit": "EA",
+                "purchased": "100.0000",
+                "received": "55.0000",
+                "accepted": "40.0000",
+                "rejected": "10.0000",
+                "pending": "5.0000",
+            },
+            all_receipts_proven=True,
+        )
+        self.assertEqual(proven_partial.not_received, Decimal("45.0000"))
+        self.assertEqual(proven_partial.not_received_display, "45.0000")
+        self.assertTrue(proven_partial.line_remaining_verified_by_reader)
+        self.assertTrue(proven_partial.followup_needed)
+        self.assertTrue(proven_partial.remaining_needed)
+        self.assertEqual(
+            proven_partial.accepted
+            + proven_partial.rejected
+            + proven_partial.pending
+            + proven_partial.not_received,
+            proven_partial.purchased,
+        )
+
+        proven_settled = build_goods_receipt_followup_summary(
+            {
+                "reference": "SYN-SETTLED",
+                "unit": "EA",
+                "purchased": "50.0000",
+                "received": "50.0000",
+                "accepted": "50.0000",
+                "rejected": "0.0000",
+                "pending": "0.0000",
+            },
+            all_receipts_proven=True,
+        )
+        self.assertEqual(proven_settled.not_received, Decimal("0.0000"))
+        self.assertEqual(proven_settled.not_received_display, "0.0000")
+        self.assertTrue(proven_settled.line_remaining_verified_by_reader)
+        self.assertFalse(proven_settled.followup_needed)
+        self.assertFalse(proven_settled.remaining_needed)
+
+        with self.assertRaises(DirectPurchaseJourneyError) as ctx:
+            build_goods_receipt_followup_summary(
+                {
+                    "reference": "SYN-BAD-FLAG",
+                    "unit": "EA",
+                    "purchased": "50.0000",
+                    "received": "50.0000",
+                    "accepted": "50.0000",
+                    "rejected": "0.0000",
+                    "pending": "0.0000",
+                },
+                all_receipts_proven="yes",  # type: ignore[arg-type]
+            )
+        self.assertEqual(ctx.exception.code, EXC_INVALID_INPUT)
 
         with self.assertRaises(DirectPurchaseJourneyError) as ctx:
             build_goods_receipt_followup_summary(
@@ -434,6 +508,7 @@ class TestS2DirectPurchaseFollowupAndRemaining(unittest.TestCase):
         view_src = (REPO_ROOT / "apps/purchasing/goods_receipt_preview.py").read_text(encoding="utf-8")
         self.assertEqual(view_src.count("build_goods_receipt_followup_summary"), 2)
         self.assertIn("goods_witness_test.read_preview(%s,%s)::text", view_src)
+        self.assertNotIn("all_receipts_proven=True", view_src)
         self.assertNotIn("purch_direct_proof", view_src)
         self.assertNotIn("purch_service_acceptance", view_src)
         self.assertNotIn("SupplierInvoice", view_src)
@@ -444,11 +519,61 @@ class TestS2DirectPurchaseFollowupAndRemaining(unittest.TestCase):
         for fid in ("goods-purchased", "goods-received", "goods-accepted", "goods-rejected", "goods-pending"):
             self.assertIn(f'id="{fid}"', tmpl)
         self.assertIn('id="goods-followup-remaining-summary"', tmpl)
+        self.assertIn('id="goods-receipt-scope-note"', tmpl)
         self.assertIn('id="goods-not-received"', tmpl)
+        self.assertIn('id="goods-line-remaining-note"', tmpl)
+        self.assertIn("data-line-remaining-verified=", tmpl)
+        self.assertIn("followup_summary.line_remaining_verified_by_reader", tmpl)
         self.assertNotIn("<form", tmpl)
         self.assertNotIn("<button", tmpl)
         self.assertNotIn("<a ", tmpl)
         self.assertNotIn('role="status"', tmpl)
+
+        browser_test = (
+            REPO_ROOT / "tests/staging_goods_receipt_preview_browser.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("SYN-RECEIPT-SECOND", browser_test)
+        self.assertIn("data-line-remaining-verified", browser_test)
+        self.assertIn("غير متاح", browser_test)
+        self.assertIn('not_to_contain_text("45.0000")', browser_test)
+
+    @unittest.skipUnless(
+        _HAS_DJANGO,
+        "Django is not installed in this VM; run HTML template rendering verification on Django host.",
+    )
+    def test_django_renders_goods_preview_without_unverified_line_remaining(self):
+        from django.template import Context, Template
+
+        goods_html = (
+            REPO_ROOT / "apps/purchasing/templates/purchasing/goods_receipt_preview.html"
+        ).read_text(encoding="utf-8")
+        receipt = {
+            "project": "DEMO-A",
+            "owner": "Owner Party",
+            "warehouse": "Synthetic receiving warehouse",
+            "reference": "SYN-RECEIPT-PREVIEW",
+            "unit": "EA",
+            "purchased": "100.0000",
+            "received": "55.0000",
+            "accepted": "40.0000",
+            "rejected": "10.0000",
+            "pending": "5.0000",
+        }
+        summary = build_goods_receipt_followup_summary(receipt)
+        rendered = Template(goods_html).render(
+            Context({"receipt": receipt, "followup_summary": summary})
+        )
+        self.assertIn('<dd id="goods-purchased">100.0000</dd>', rendered)
+        self.assertIn('<dd id="goods-received">55.0000</dd>', rendered)
+        self.assertIn('<dd id="goods-accepted">40.0000</dd>', rendered)
+        self.assertIn('<dd id="goods-rejected">10.0000</dd>', rendered)
+        self.assertIn('<dd id="goods-pending">5.0000</dd>', rendered)
+        self.assertIn("SYN-RECEIPT-PREVIEW", rendered)
+        self.assertIn('data-line-remaining-verified="false"', rendered)
+        self.assertIn("المتبقي غير المستلم من كامل بند الشراء: غير متاح.", rendered)
+        self.assertNotIn("45.0000", rendered)
+        self.assertNotIn("<form", rendered)
+        self.assertNotIn("<button", rendered)
 
 
 if __name__ == "__main__":

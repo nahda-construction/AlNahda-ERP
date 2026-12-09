@@ -70,7 +70,8 @@ def run():
     for actor in (subject,peer,other):
         actor.set_password(password)
         actor.save(update_fields=["password"])
-    line=fixture.receipt(fixture.purchase(kind="GOODS"),40,rejected=10,received=55,coverage="SYN-RECEIPT-PREVIEW")
+    purchase_line=fixture.purchase(kind="GOODS")
+    line=fixture.receipt(purchase_line,40,rejected=10,received=55,coverage="SYN-RECEIPT-PREVIEW")
     material=inventory.Material.objects.create(code="SYN-ITEM",name="Synthetic goods",base_unit="EA",valuation_method="DEMO_METHOD")
     wh=inventory.Warehouse.objects.create(code="SYN-RECEIVE",name="Synthetic receiving warehouse")
     other_wh=inventory.Warehouse.objects.create(code="SYN-OTHER",name="Other synthetic warehouse")
@@ -133,6 +134,11 @@ def run():
         return install()
 
     @owner_db
+    def add_second_receipt():
+        refreshed_line=purchasing.PurchaseLine.objects.select_related("purchase").get(pk=purchase_line.pk)
+        fixture.receipt(refreshed_line,20,rejected=0,received=20,coverage="SYN-RECEIPT-SECOND")
+
+    @owner_db
     def revoke():
         assert ProjectAccess.objects.filter(project=fixture.project,user=subject,active=True).update(
             active=False,revoked_at=timezone.now())==1
@@ -189,16 +195,26 @@ def run():
             for outside in (peer,other):
                 denied=signin(browser,origin,outside)
                 denial(denied.goto(origin+PAGE))
+            def assert_single_receipt_preview(page):
+                expect(page.locator("html")).to_have_attribute("dir","rtl")
+                for field,val in (("purchased",100),("received",55),("accepted",40),("rejected",10),("pending",5)):
+                    expect(page.locator("#goods-"+field)).to_have_text(re.compile(rf"^{val}\.0{{4}}$"))
+                expect(page.locator("main")).to_contain_text(wh.name)
+                expect(page.locator("main")).to_contain_text(owner.name)
+                expect(page.locator("main")).to_contain_text("SYN-RECEIPT-PREVIEW")
+                expect(page.locator("main")).to_contain_text("من المستلم: بانتظار الفحص")
+                expect(page.locator("#goods-followup-remaining-summary")).to_have_attribute("data-line-remaining-verified","false")
+                expect(page.locator("#goods-not-received")).to_have_attribute("data-line-remaining-verified","false")
+                expect(page.locator("#goods-not-received")).to_contain_text("غير متاح")
+                expect(page.locator("#goods-not-received")).not_to_contain_text("45.0000")
+                expect(page.locator("#goods-receipt-scope-note")).to_contain_text("SYN-RECEIPT-PREVIEW")
+                expect(page.locator("#goods-line-remaining-note")).to_contain_text("محضر استلام واحدًا فقط")
+                expect(page.locator("form,button")).to_have_count(0)
+
             named=signin(browser,origin,subject)
             response=named.goto(origin+PAGE)
             assert response.status==200 and "no-store" in response.headers["cache-control"]
-            expect(named.locator("html")).to_have_attribute("dir","rtl")
-            for field,val in (("purchased",100),("received",55),("accepted",40),("rejected",10),("pending",5)):
-                expect(named.locator("#goods-"+field)).to_have_text(re.compile(rf"^{val}\.0{{4}}$"))
-            expect(named.locator("main")).to_contain_text(wh.name)
-            expect(named.locator("main")).to_contain_text(owner.name)
-            expect(named.locator("main")).to_contain_text("من المستلم: بانتظار الفحص")
-            expect(named.locator("form,button")).to_have_count(0)
+            assert_single_receipt_preview(named)
             csrf=next(c["value"] for c in named.context.cookies() if c["name"]=="csrftoken")
             for method,status in (("HEAD",200),("POST",405)):
                 result=named.evaluate("""async ([path,method,csrf])=>{
@@ -209,10 +225,20 @@ def run():
             denial(named.goto(origin+PAGE+"?warehouse=other"))
             assert named.goto(origin+PAGE).status==200 and named.reload().status==200
             assert snapshot()==stable
+            add_second_receipt()
+            stable_with_second=snapshot()
+            assert len(stable_with_second[0])==1 and len(stable_with_second[1][3])==2
+            second_response=named.goto(origin+PAGE)
+            assert second_response.status==200 and "no-store" in second_response.headers["cache-control"]
+            assert_single_receipt_preview(named)
+            expect(named.locator("main")).not_to_contain_text("45.0000")
+            expect(named.locator("main")).not_to_contain_text("25.0000")
+            expect(named.locator("main")).not_to_contain_text("SYN-RECEIPT-SECOND")
+            assert snapshot()==stable_with_second
             revoke()
             denial(named.goto(origin+PAGE))
-            assert snapshot()==stable
-        print(f"Chromium {browser.version}; PostgreSQL18 OID {oid}; native HTTPS staging scope read 100/55/40/10/5; default off, wrong dimensions/employee and revocation denied; no writes")
+            assert snapshot()==stable_with_second
+        print(f"Chromium {browser.version}; PostgreSQL18 OID {oid}; native HTTPS staging scope read 100/55/40/10/5 with line remaining unavailable across single and multi-receipt purchase line; default off, wrong dimensions/employee and revocation denied; no writes")
         browser.close()
 
 

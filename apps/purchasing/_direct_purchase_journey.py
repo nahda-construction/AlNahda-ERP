@@ -199,6 +199,9 @@ class DirectPurchaseTrackingBoard:
     grants_modified: bool = False
 
 
+UNAVAILABLE_QUANTITY_LABEL = "غير متاح"
+
+
 @dataclass(frozen=True)
 class GoodsReceiptFollowupSummary:
     reference: str
@@ -208,10 +211,13 @@ class GoodsReceiptFollowupSummary:
     accepted: Decimal
     rejected: Decimal
     pending: Decimal
-    not_received: Decimal
+    not_received: Decimal | None
     not_received_display: str
     followup_needed: bool
-    remaining_needed: bool
+    remaining_needed: bool | None
+    line_remaining_verified_by_reader: bool = False
+    receipt_scope_note: str = ""
+    line_remaining_note: str = ""
     single_record_only: bool = True
     list_blocker_code: str = BLOCKER_MISSING_FOLLOWUP_REMAINING_LIST_CONTRACT
     list_blocker_note: str = (
@@ -441,9 +447,23 @@ def build_direct_purchase_lists(
 
 def build_goods_receipt_followup_summary(
     receipt: Mapping[str, Any],
+    *,
+    all_receipts_proven: bool = False,
 ) -> GoodsReceiptFollowupSummary:
-    """Adapt existing `goods_witness_test.read_preview` payload into a read-only summary."""
+    """Adapt existing `goods_witness_test.read_preview` payload into a read-only summary.
+
+    `goods_witness_test.read_preview` proves only one commissioned receipt line
+    (`r.id = w.source_line`) and does not prove whether other receipts exist on the
+    same purchase line. Therefore `all_receipts_proven` defaults to `False` and
+    purchase-line remaining (`not_received`) stays `None` / `غير متاح` unless proof
+    covering all receipts on the purchase line is explicitly provided.
+    """
     _reject_forbidden_keys(receipt, "receipt")
+    if not isinstance(all_receipts_proven, bool):
+        raise DirectPurchaseJourneyError(
+            EXC_INVALID_INPUT,
+            "all_receipts_proven must be a boolean.",
+        )
     reference = _require_str(receipt.get("reference"), "reference")
     unit = _require_str(receipt.get("unit"), "unit")
     purchased = _parse_decimal(receipt.get("purchased"), "purchased", strictly_positive=True)
@@ -463,7 +483,33 @@ def build_goods_receipt_followup_summary(
             "Preview accepted + rejected + pending must equal received quantity.",
         )
 
-    not_received = (purchased - received).quantize(Decimal("0.0001"))
+    if all_receipts_proven:
+        not_received: Decimal | None = (purchased - received).quantize(Decimal("0.0001"))
+        not_received_display = f"{not_received:.4f}"
+        remaining_needed: bool | None = not_received > 0 or pending > 0
+        receipt_scope_note = (
+            f"الكميات المعروضة (مستلم {received:.4f}، مقبول {accepted:.4f}، مرفوض {rejected:.4f}، "
+            f"بانتظار الفحص {pending:.4f} {unit}) تخص محضر الاستلام ({reference}) "
+            "وهو مثبت بصفته كل الاستلامات المسجّلة على بند الشراء."
+        )
+        line_remaining_note = (
+            f"المتبقي غير المستلم من كامل بند الشراء مثبت من القارئ ({not_received_display} {unit})."
+        )
+    else:
+        not_received = None
+        not_received_display = UNAVAILABLE_QUANTITY_LABEL
+        remaining_needed = None
+        receipt_scope_note = (
+            f"الكميات المعروضة (مستلم {received:.4f}، مقبول {accepted:.4f}، مرفوض {rejected:.4f}، "
+            f"بانتظار الفحص {pending:.4f} {unit}) تخص محضر الاستلام المفرد ({reference}) "
+            "وحده ولا تمثل إجمالي الاستلامات على بند الشراء."
+        )
+        line_remaining_note = (
+            "متبقي كامل بند الشراء غير متاح لأن قارئ المعاينة الحالي (goods_witness_test.read_preview) "
+            "يثبت محضر استلام واحدًا فقط ولا يثبت وجود أو غياب محاضر أخرى على نفس بند الشراء؛ "
+            "لذا لا يُحسب متبقي البند بطرح كمية محضر واحد من كمية الشراء."
+        )
+
     return GoodsReceiptFollowupSummary(
         reference=reference,
         unit=unit,
@@ -473,9 +519,12 @@ def build_goods_receipt_followup_summary(
         rejected=rejected,
         pending=pending,
         not_received=not_received,
-        not_received_display=f"{not_received:.4f}",
+        not_received_display=not_received_display,
         followup_needed=rejected > 0 or pending > 0,
-        remaining_needed=not_received > 0 or pending > 0,
+        remaining_needed=remaining_needed,
+        line_remaining_verified_by_reader=all_receipts_proven,
+        receipt_scope_note=receipt_scope_note,
+        line_remaining_note=line_remaining_note,
     )
 
 
@@ -485,7 +534,6 @@ STAGE_PARTIAL_RECEIPT_FOLLOWUP_READY = "PARTIAL_RECEIPT_FOLLOWUP_READY"
 STAGE_PARTIAL_RECEIPT_NO_ACCEPTED_ELIGIBLE = "PARTIAL_RECEIPT_NO_ACCEPTED_ELIGIBLE"
 STAGE_FULL_RECEIPT_COMPLETE = "FULL_RECEIPT_COMPLETE"
 STAGE_RECEIPT_WITH_OTHER_RECEIPTS_UNEXPOSED = "RECEIPT_RECORDED_WITH_OTHER_UNEXPOSED_RECEIPTS"
-UNAVAILABLE_QUANTITY_LABEL = "غير متاح"
 
 
 @dataclass(frozen=True)
