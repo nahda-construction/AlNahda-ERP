@@ -92,11 +92,11 @@
 
 [قرار أثر سحب الصلاحية](reference/s2-accounting-core-g3.md#قرار-أحمد-بشأن-أثر-سحب-الصلاحية) · [قرار مساري الموظفين](reference/s2-accounting-core-g3.md#قرار-أحمد-بشأن-مساري-الموظفين) · [تفويض مرساة الصلاحيات](reference/s2-accounting-core-g3.md#تفويض-مرساة-الصلاحيات-المشتركة).
 
-يتضمن وصف [مسودة #31](https://github.com/nahda-construction/AlNahda-ERP/pull/31) أدلة الرأس الفعلي، وفحوص CI والمراجعات المستقلة وCodex. يظل قبول الدمج منفصلًا لدى دودو.
+يتضمن [طلب #31 المدمج](https://github.com/nahda-construction/AlNahda-ERP/pull/31) أدلة الرأس وفحوص CI والمراجعات المستقلة وCodex للنطاق الاصطناعي. لا يمنح الدمج إذن FIN أو قبول المكتب.
 
 ## S2-CST-ACC-01 — أول استحقاق لخدمة مباشرة غير مخزنية
 
 [العقد وتغطية القبول](reference/s2-cst-acc-01-service-accrual.md) · [القبول الاصطناعي](acceptance_tests.md#قبول-s2-cst-acc-01-الاصطناعي).
 
 - CST-ACC-01 وشريحة الترحيل من CST-ACC-06 مرتبطان بترحيل المصدر الإضافي واختبارات [حفظ الحدث والرجوع والرفض](../tests/test_s2_cst_01_acceptance.py).
-- CST-ACC-02–05 والشريحة المالية من CST-ACC-06 مرتبطة بحزمة [الاعتراف الاصطناعي](../tests/test_s2_cst_acc_01_acceptance.py)، وبترحيل الحجز المشترك وعقد تسجيل العينة. تحفظ [مسودة #32](https://github.com/nahda-construction/AlNahda-ERP/pull/32) نتائج التحقق على الرأس المحدد.
+- CST-ACC-02–05 والشريحة المالية من CST-ACC-06 مرتبطة بحزمة [الاعتراف الاصطناعي](../tests/test_s2_cst_acc_01_acceptance.py)، وبترحيل الحجز المشترك وعقد تسجيل العينة. يحفظ [طلب #32 المدمج](https://github.com/nahda-construction/AlNahda-ERP/pull/32) التحقق على الرأس المحدد؛ و[#102](https://github.com/nahda-construction/AlNahda-ERP/pull/102) يثبت عرض دليل التكلفة الأصلية المعتمدة، ولا يحسم قرارات FIN. راجع [سجل أدلة الدمج](project_state.md#أدلة-الدفعات-المدمجة-بعد-75).
