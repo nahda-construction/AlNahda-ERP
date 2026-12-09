@@ -12,6 +12,7 @@ from django.views.decorators.http import require_http_methods
 
 from apps.access_control.policies import is_internal_employee
 
+from ._internal_followup import build_direct_purchase_followup
 from .invoice_entry import _call
 
 QUANTITY = r"^[0-9]{1,16}(\.[0-9]{1,4})?$"
@@ -84,4 +85,9 @@ def entry(request):
                 return redirect("synthetic_direct_purchase_proof")
         if status == 200:
             status = 400
-    return render(request, "purchasing/direct_purchase_proof.html", {"state": context, "form": form}, status=status)
+    return render(
+        request,
+        "purchasing/direct_purchase_proof.html",
+        {"state": context, "form": form, "followup": build_direct_purchase_followup(context)},
+        status=status,
+    )

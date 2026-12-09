@@ -11,4 +11,11 @@
   <dt>المرفوض من المستلم</dt><dd id="goods-rejected">{{ receipt.rejected }}</dd>
   <dt>من المستلم: بانتظار الفحص</dt><dd id="goods-pending">{{ receipt.pending }}</dd>
 </dl>
+{% if followup_summary %}
+<section id="goods-followup-remaining-summary" aria-labelledby="goods-followup-heading" data-list-blocker="{{ followup_summary.list_blocker_code }}">
+  <h2 id="goods-followup-heading">متابعة المتبقي وحدود العرض المفرد</h2>
+  <p id="goods-not-received">المتبقي غير المستلم من بند الشراء: {{ followup_summary.not_received_display }} {{ followup_summary.unit }}.</p>
+  <p id="goods-list-boundary">{{ followup_summary.list_blocker_note }}</p>
+</section>
+{% endif %}
 </main></html>

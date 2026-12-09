@@ -29,5 +29,12 @@
       {% if not state.proof %}<button type="submit">حفظ دليل الشراء</button>{% endif %}
     </form>
   {% endif %}
+  {% if followup %}
+    <section id="direct-purchase-followup" aria-labelledby="direct-purchase-followup-heading" data-followup-stage="{{ followup.stage_code }}">
+      <h2 id="direct-purchase-followup-heading">متابعة المشتريات الداخلية</h2>
+      <p id="direct-purchase-followup-stage">{{ followup.stage_label }}</p>
+      <p id="direct-purchase-followup-next">{{ followup.next_step }}</p>
+    </section>
+  {% endif %}
 </main>
 </html>
