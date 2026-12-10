@@ -53,4 +53,10 @@ def show_goods_receipt(request):
         raise
     if result is None:
         return _unavailable()
-    return render(request,"purchasing/goods_receipt_preview.html",{"receipt":json.loads(result)})
+    from ._direct_purchase_journey import build_goods_receipt_followup_summary
+
+    receipt=json.loads(result)
+    return render(request,"purchasing/goods_receipt_preview.html",{
+        "receipt":receipt,
+        "followup_summary":build_goods_receipt_followup_summary(receipt),
+    })

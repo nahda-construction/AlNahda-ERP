@@ -84,4 +84,15 @@ def entry(request):
                 return redirect("synthetic_service_acceptance")
         if status == 200:
             status = 400
-    return render(request, "purchasing/service_acceptance.html", {"state": context, "form": form}, status=status)
+    from ._direct_purchase_journey import build_service_acceptance_followup
+
+    return render(
+        request,
+        "purchasing/service_acceptance.html",
+        {
+            "state": context,
+            "form": form,
+            "followup": build_service_acceptance_followup(context),
+        },
+        status=status,
+    )

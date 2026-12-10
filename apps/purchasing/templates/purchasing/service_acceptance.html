@@ -20,7 +20,7 @@
       <dt>المرفوض من المستلم</dt><dd id="proof-rejected">{{ state.proof.rejected|floatformat:"-4" }}</dd>
       <dt>من المستلم: بانتظار الفحص وغير قابل للمطابقة</dt>
       <dd id="proof-pending">{{ state.proof.pending|floatformat:"-4" }}</dd>
-      <dt>متبقٍ لم يُسجّل استلامه</dt><dd id="proof-not-received">{{ state.proof.not_received|floatformat:"-4" }}</dd>
+      <dt>متبقٍ لم يُسجّل استلامه</dt><dd id="proof-not-received">{% if state.has_other_receipt %}غير متاح{% else %}{{ state.proof.not_received|floatformat:"-4" }}{% endif %}</dd>
       {% if state.proof.reason %}<dt>سبب الرفض</dt><dd>{{ state.proof.reason }}</dd>{% endif %}
       <dt>مسجّل الدليل</dt><dd>{{ state.proof.recorder }}</dd>
       <dt>وقت التسجيل</dt><dd><time datetime="{{ state.proof.recorded_at }}">{{ state.proof.recorded_at }}</time></dd>
@@ -35,6 +35,27 @@
     </form>
   {% endif %}
   {% if state.proof or state.has_other_receipt %}{{ form.non_field_errors }}{% endif %}
+  {% if followup %}
+  <section id="service-acceptance-followup" aria-labelledby="service-followup-heading" data-stage="{{ followup.stage_code }}" data-blocker="{{ followup.blocker_code|default:'' }}" data-quantities-verified="{{ followup.quantities_verified_by_reader|yesno:'true,false' }}" data-line-remaining-verified="{{ followup.line_remaining_verified_by_reader|yesno:'true,false' }}" data-has-other-receipt="{{ followup.has_other_receipt|yesno:'true,false' }}" data-single-record="true">
+    <h2 id="service-followup-heading">متابعة المشتريات بعد الاستلام الجزئي (سجل مفرد)</h2>
+    <p id="followup-stage-label">{{ followup.stage_label }}</p>
+    {% if followup.receipt_scope_note %}<p id="followup-receipt-scope">{{ followup.receipt_scope_note }}</p>{% endif %}
+    <dl>
+      <dt>مرجع الشراء المباشر الموروث</dt><dd id="followup-purchase-ref">{{ followup.purchase_reference }}</dd>
+      <dt>كمية الشراء المعروفة</dt><dd id="followup-purchased">{{ followup.purchased_display }}</dd>
+      {% if followup.receipt_reference %}<dt>مرجع محضر الاستلام الموروث</dt><dd id="followup-receipt-ref">{{ followup.receipt_reference }}</dd>{% endif %}
+      <dt>المستلم في المحضر المقروء</dt><dd id="followup-received">{{ followup.received_display }}</dd>
+      <dt>المقبول من المحضر المقروء (متابعة المشتريات)</dt><dd id="followup-accepted">{{ followup.accepted_display }}</dd>
+      <dt>المرفوض من المحضر المقروء</dt><dd id="followup-rejected">{{ followup.rejected_display }}</dd>
+      {% if followup.rejection_reason %}<dt>سبب الرفض المسجّل</dt><dd id="followup-rejection-reason">{{ followup.rejection_reason }}</dd>{% endif %}
+      <dt>المنتظر للفحص من المحضر المقروء</dt><dd id="followup-pending">{{ followup.pending_display }}</dd>
+      <dt>غير المستلم المتبقي من البند</dt><dd id="followup-not-received">{{ followup.not_received_display }}</dd>
+    </dl>
+    <p id="followup-next-step">{{ followup.next_step }}</p>
+    {% if followup.blocker_note %}<p id="followup-blocker">{{ followup.blocker_note }}</p>{% endif %}
+    <p id="followup-accountant-boundary">{{ followup.accountant_handoff_note }}</p>
+  </section>
+  {% endif %}
 </main>
 </body>
 </html>

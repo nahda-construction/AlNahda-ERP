@@ -6,9 +6,18 @@
 <p>مرجع الاستلام: {{ receipt.reference }} · الوحدة: {{ receipt.unit }}.</p>
 <dl>
   <dt>كمية بند الشراء</dt><dd id="goods-purchased">{{ receipt.purchased }}</dd>
-  <dt>الكمية المستلمة</dt><dd id="goods-received">{{ receipt.received }}</dd>
-  <dt>المقبول من المستلم</dt><dd id="goods-accepted">{{ receipt.accepted }}</dd>
-  <dt>المرفوض من المستلم</dt><dd id="goods-rejected">{{ receipt.rejected }}</dd>
-  <dt>من المستلم: بانتظار الفحص</dt><dd id="goods-pending">{{ receipt.pending }}</dd>
+  <dt>الكمية المستلمة (لهذا المحضر المفرد)</dt><dd id="goods-received">{{ receipt.received }}</dd>
+  <dt>المقبول من المستلم (لهذا المحضر)</dt><dd id="goods-accepted">{{ receipt.accepted }}</dd>
+  <dt>المرفوض من المستلم (لهذا المحضر)</dt><dd id="goods-rejected">{{ receipt.rejected }}</dd>
+  <dt>من المستلم: بانتظار الفحص (لهذا المحضر)</dt><dd id="goods-pending">{{ receipt.pending }}</dd>
 </dl>
+{% if followup_summary %}
+<section id="goods-followup-remaining-summary" aria-labelledby="goods-followup-heading" data-list-blocker="{{ followup_summary.list_blocker_code }}" data-line-remaining-verified="{% if followup_summary.line_remaining_verified_by_reader %}true{% else %}false{% endif %}">
+  <h2 id="goods-followup-heading">نطاق المحضر المفرد ومتبقي بند الشراء</h2>
+  <p id="goods-receipt-scope-note">{{ followup_summary.receipt_scope_note }}</p>
+  <p id="goods-not-received" data-line-remaining-verified="{% if followup_summary.line_remaining_verified_by_reader %}true{% else %}false{% endif %}">المتبقي غير المستلم من كامل بند الشراء: {{ followup_summary.not_received_display }}{% if followup_summary.line_remaining_verified_by_reader %} {{ followup_summary.unit }}{% endif %}.</p>
+  <p id="goods-line-remaining-note">{{ followup_summary.line_remaining_note }}</p>
+  <p id="goods-list-boundary">{{ followup_summary.list_blocker_note }}</p>
+</section>
+{% endif %}
 </main></html>
