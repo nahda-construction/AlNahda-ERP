@@ -1,6 +1,8 @@
 # سجل الإصدارات وخط الأساس
 
-نقطة القراءة (٤ ديسمبر ٢٠٢٦): `00c2e913697d6f33fed09fff717e3c6392be3afa` على main يمثل حالة قراءة هذا التحديث بعد دمج [#23](https://github.com/nahda-construction/AlNahda-ERP/pull/23)؛ آخر دمج وظيفي [#22](https://github.com/nahda-construction/AlNahda-ERP/pull/22). رأس التصميم [#24](https://github.com/nahda-construction/AlNahda-ERP/pull/24) `ba2920a7e47a96f6bc69c40bf8d7cf39381c7e54` ورأس التنفيذ [#25](https://github.com/nahda-construction/AlNahda-ERP/pull/25) `c0694c1b4349d8d2927a0a42bbd7d550d3c65138` مجرد مسودتين. #25 مبني فوق #24؛ فرّق عند المراجعة بين فرق التصميم وفرق التشغيل. لا وسم ولا إذن دمج بهذه الإحالة.
+**الحالة الحالية في [حالة المشروع](../project_state.md)، وشروط الاستئناف في [طابور التنفيذ](../authorized_queue.md). هذا الملف للأدلة والإصدارات التاريخية فقط.**
+
+لقطة تاريخية (٤ ديسمبر ٢٠٢٦): `00c2e913697d6f33fed09fff717e3c6392be3afa` على main يمثل حالة قراءة هذا التحديث بعد دمج [#23](https://github.com/nahda-construction/AlNahda-ERP/pull/23)؛ آخر دمج وظيفي [#22](https://github.com/nahda-construction/AlNahda-ERP/pull/22). رأس التصميم [#24](https://github.com/nahda-construction/AlNahda-ERP/pull/24) `ba2920a7e47a96f6bc69c40bf8d7cf39381c7e54` ورأس التنفيذ [#25](https://github.com/nahda-construction/AlNahda-ERP/pull/25) `c0694c1b4349d8d2927a0a42bbd7d550d3c65138` مجرد مسودتين. #25 مبني فوق #24؛ فرّق عند المراجعة بين فرق التصميم وفرق التشغيل. لا وسم ولا إذن دمج بهذه الإحالة.
 
 ## الإصدارات التاريخية
 
@@ -9,7 +11,7 @@
 | متطلبات | [Handover v1.6](handover-v1.6/README.md) / [SRS v0.7](handover-v1.6/master_srs.md) | لقطة تاريخية، حجية القرارات حسب السجل |
 | تخطيط | G2 / 2A / 2B | محضر الإغلاق في الفهرس |
 | تصميم | G3 مراجعة 2 | سجل الاعتماد 25 نوفمبر |
-| تنفيذ حالي (خط أساس وظائف Sprint 1) | `7986495cfcadf8c8d16b47559ae902af9dd87d27` | S1-16 عبر #22؛ لا إصدار تشغيلي |
+| تنفيذ تاريخي (خط أساس وظائف Sprint 1) | `7986495cfcadf8c8d16b47559ae902af9dd87d27` | S1-16 عبر #22؛ لا إصدار تشغيلي |
 | تنفيذ تاريخي | `3cd376b0a4d1cb1596421f11a4b1ba25b4a681de` | أساس #17 قبل الدمج؛ آخر تنفيذ آنذاك S1-11 عبر #15 |
 | مرجعية تاريخية | `d9b2f083d95a12814980b8263f1fb058fc7afc9d` | دمج #17 ومرجع الاستئناف بالـSHA. الاعتماد النهائي للوسم ما زال معلقًا |
 | إصدار تشغيلي | غير معين | لا بصمة صورة معتمدة ولا قبول LAN/FIN/SEC |
@@ -36,4 +38,4 @@
 | S1-14 | `8c085abe0aef75704a4960376e75049689b12a55` | `fb310293c1c01ccb8012f54c952035d246b7b072` | [PR #21](https://github.com/nahda-construction/AlNahda-ERP/pull/21)؛ [CI main](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/46197147569) ناجح؛ تصميم وإجراءات لا قبول مضيف |
 | S1-16 | `99aa1d970bf7c87fb21e81bbc0768960809a9554` | `7986495cfcadf8c8d16b47559ae902af9dd87d27` | [نجاح 4 وظائف](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/46203272932)؛ [إغلاق فني](https://github.com/nahda-construction/AlNahda-ERP/pull/22#issuecomment-7247900763) |
 
-الصفوف السابقة الخاصة بـ#17 تاريخية. خط أساس التنفيذ الحالي `7986495cfcadf8c8d16b47559ae902af9dd87d27` مستقل عن خط أساس المتطلبات التاريخي. لا إصدار تشغيلي أو Tag جديد. دليل S1-15 التوثيقي وحالة رأسه ودمجه يثبتان في [PR #23](https://github.com/nahda-construction/AlNahda-ERP/pull/23) وسجل إغلاقه بعد فحص الرأس؛ لا إشارة ذاتية إلى SHA لم يوجد بعد.
+الصفوف السابقة الخاصة بـ#17 تاريخية. خط أساس التنفيذ في لقطة Sprint 1 `7986495cfcadf8c8d16b47559ae902af9dd87d27` مستقل عن خط أساس المتطلبات التاريخي. لا إصدار تشغيلي أو Tag جديد. دليل S1-15 التوثيقي وحالة رأسه ودمجه يثبتان في [PR #23](https://github.com/nahda-construction/AlNahda-ERP/pull/23) وسجل إغلاقه بعد فحص الرأس؛ لا إشارة ذاتية إلى SHA لم يوجد بعد.
