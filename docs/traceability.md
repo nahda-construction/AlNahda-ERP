@@ -104,3 +104,5 @@
 ## متابعة الاستلام داخل المشتريات · 07.8
 
 [#106](https://github.com/nahda-construction/AlNahda-ERP/pull/106) مدمج عند `56419ddc143afd7e7c4746e2fc248dfae1d51310`؛ [فحوص push على main ناجحة 4/4](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48436906884). أثبت التحقق الاصطناعي المعزول عرض كمية كل محضر بحسب مصدرها، وعرض «غير متاح» بدل حساب متبقٍ من محضر واحد عندما لا تتاح الصورة الكاملة. نطاق الدليل داخلي، ولا يغطي انتقال دليل الشراء للمحاسب أو دورة الفاتورة أو الأثر المالي أو القبول المكتبي.
+
+[#111](https://github.com/nahda-construction/AlNahda-ERP/pull/111) مدمج عند `4ce0c7c5b9202bd9893ac59e38f5a91b2be57a93`؛ [فحوص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48878475286). [التحقق المستقل](https://github.com/nahda-construction/AlNahda-ERP/pull/111#issuecomment-7635256699) على الرأس `763e342f14c42b9a4b0981c7b2eebcdc65d6956d` يثبت دورة C01-أ الاصطناعية: جلب بيانات قبول الخدمة، مطابقة، إرجاع بعد تجهيز وعرض الدليل، دخول جديد وتصحيح وإعادة تقديم، رفض النسخة الأقدم، وقرار ذري واحد للنسخة المؤهلة وفق #44. [شروط القبول](evidence/c01a-service-invoice.md). لا سداد، تشغيل حي، إتاحة افتراضية، أو قبول G4.
