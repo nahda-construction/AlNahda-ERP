@@ -1,5 +1,6 @@
 import re
 
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
@@ -62,6 +63,9 @@ def projects(request, project_id=None):
                 request.user, Action.CREATE_TEST_DRAFT,
             ).filter(pk=project_id).exists()),
         )
+        if settings.ROOT_URLCONF == "config.c02a_su_lab_urls":
+            from apps.inventory.synthetic_stock_issue.scope import visible
+            context["show_su"] = visible(request.user, project_id)
     return render(request, "test_transactions/projects.html", context)
 
 

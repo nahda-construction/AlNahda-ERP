@@ -17,6 +17,7 @@
       {% if can_create %}
         <p><a href="{% url 'test_transactions:create' project.id %}">إنشاء معاملة تجريبية</a></p>
       {% endif %}
+      {% if show_su %}<p><a href="{% url 'su-list' project.id %}">صرف الخامات التجريبي</a></p>{% endif %}
       <h2>المعاملات التجريبية</h2>
       <ul>
         {% for draft in transactions %}
