@@ -1,0 +1,72 @@
+<p>مختبر اصطناعي لفواتير خدمة مباشرة. يثبت قرار المدير المستحق مرة واحدة وفق السياسة الاختبارية الحالية.</p>
+{% if source_options %}
+<form method="get">
+  {{ source_options.label_tag }} {{ source_options }}
+  <button type="submit">عرض بيانات الاستلام</button>
+</form>
+{% elif entry_form %}
+{% if quote %}
+{% include "purchasing/invoice_review_source.html" %}
+<form method="post">{% csrf_token %}
+  {{ entry_form.as_p }}
+  <button type="submit">تقديم للمراجعة</button>
+</form>
+{% else %}<p role="status">المصدر غير متاح للتقديم. <a href="{% url 'invoice_workflow_entry' %}">اختر سطرًا آخر</a></p>{% endif %}
+{% elif invoice %}
+<h2>فاتورة <bdi id="invoice-number">{{ invoice.supplier_reference }}</bdi></h2>
+<p role="status">{% if invoice.state == "POSTED" %}حُفظ الاعتماد والاستحقاق{% elif invoice.state == "PREPARED" %}دليل النسخة جاهز لقرار الاستحقاق{% elif invoice.state == "REVIEWED" %}اكتملت المراجعة الإدارية{% elif invoice.state == "RETURNED" %}أُعيدت للمعِد{% else %}بانتظار قرار المدير{% endif %}</p>
+<dl>
+  <dt>المورد</dt><dd>{{ invoice.source.supplier }}</dd>
+  <dt>مستند الشراء</dt><dd><bdi>{{ invoice.source.purchase }}</bdi></dd>
+  <dt>مرجع قبول الخدمة</dt><dd><bdi>{{ invoice.source.receipt }}</bdi></dd>
+  <dt>مرجع سطر القبول</dt><dd><bdi>{{ invoice.source.coverage }}</bdi></dd>
+  <dt>البند والوحدة</dt><dd>{{ invoice.source.item }} · {{ invoice.source.unit }}</dd>
+  <dt>مرفق القبول</dt><dd>{% if invoice.source.attachment_reference %}<a id="review-attachment" href="?attachment=1">{{ invoice.source.attachment_reference }}</a>{% else %}غير متاح{% endif %}</dd>
+  <dt>الكمية المقبولة وفق المصدر</dt><dd>{{ invoice.source.accepted }}</dd>
+  <dt>الكمية المشتراة وفق المصدر</dt><dd>{{ invoice.source.ordered }}</dd>
+  <dt>المتاح وقت تقديم النسخة</dt><dd>{{ invoice.source.available }}</dd>
+  <dt>سعر الوحدة وفق المصدر</dt><dd>{{ invoice.source.price }} {{ invoice.source.currency }}</dd>
+  <dt>نتيجة مقارنة المصدر</dt><dd>{% if invoice.snapshot.matched %}مطابق{% else %}يوجد فرق{% endif %}</dd>
+  <dt>فرق الكمية عن الحد الموثق</dt><dd>{{ invoice.snapshot.quantity_difference }}</dd>
+  <dt>فرق سعر الوحدة</dt><dd>{{ invoice.snapshot.price_difference }}</dd>
+  <dt>فرق الصافي عن الكمية × السعر</dt><dd>{{ invoice.snapshot.net_difference }}</dd>
+  {% if invoice.review_fingerprint %}
+  <dt>بصمة نسخة المراجعة</dt><dd id="review-fingerprint"><bdi>{{ invoice.review_fingerprint }}</bdi></dd>
+  {% endif %}
+  {% if invoice.evidence_id %}
+  <dt>معرّف دليل النسخة</dt><dd id="approval-evidence"><bdi>{{ invoice.evidence_id }}</bdi></dd>
+  <dt>بصمة الجاهزية النظامية بعد القرار</dt><dd id="approval-fingerprint"><bdi>{{ invoice.readiness_fingerprint }}</bdi></dd>
+  {% endif %}
+  {% if invoice.posting_receipt_id %}<dt>إيصال الاستحقاق</dt><dd id="review-receipt">{{ invoice.posting_receipt_id }}</dd>{% endif %}
+</dl>
+<table>
+  <caption>{% if resubmitted %}مقارنة نسخ التقديم{% else %}قيم الفاتورة المحفوظة{% endif %}</caption>
+  <thead><tr><th scope="col">القيمة</th>{% if resubmitted %}<th scope="col">الأصل</th><th scope="col">قبل</th>{% endif %}<th scope="col">الحالية</th>{% if resubmitted %}<th scope="col">الفرق</th>{% endif %}</tr></thead>
+  <tbody>{% for row in rows %}<tr data-field="{{ row.field }}"><th scope="row">{{ row.label }}</th>
+    {% if resubmitted %}<td><bdi>{{ row.original }}</bdi></td><td><bdi>{{ row.before }}</bdi></td>{% endif %}
+    <td><bdi>{{ row.after }}</bdi></td>{% if resubmitted %}<td>{% if row.changed %}تغيّرت{% else %}بلا تغيير{% endif %}</td>{% endif %}
+  </tr>{% endfor %}</tbody>
+</table>
+{% for event in events %}{% if event.state == "RETURNED" %}<p>سبب الإرجاع · {{ event.note }}</p>{% endif %}{% endfor %}
+{% for event in events %}{% if event.state == "SUBMITTED" and event.note %}<p>سبب تغيّر مرجع المستند · {{ event.note }}</p>{% endif %}{% endfor %}
+{% if quote %}{% include "purchasing/invoice_review_source.html" %}{% elif correcting and invoice.state == "RETURNED" %}
+<p role="status">المصدر غير متاح لإعادة التقديم.</p>{% endif %}
+{% if approval_unavailable %}
+<p id="approval-unavailable">تعذّر اعتماد دليل النسخة المعروضة. أعد فتح التفاصيل للتحقق من الإتاحة والنسخة.</p>
+{% if form %}{{ form.non_field_errors }}{% endif %}
+{% elif form %}
+<form method="post" id="review-action">{% csrf_token %}
+  {{ form.as_p }}
+  <button type="submit">{% if command == "prepare" %}تجهيز دليل النسخة المراجعة{% elif command == "approve" %}اعتماد النسخة المعروضة وإثبات الاستحقاق{% elif correcting %}إعادة التقديم{% else %}حفظ قرار المراجعة{% endif %}</button>
+</form>{% endif %}
+{% if return_form %}
+<form method="post" id="return-prepared">{% csrf_token %}
+  {{ return_form.as_p }}
+  <button type="submit">إرجاع النسخة المجهزة للمعِد</button>
+</form>{% endif %}
+{% else %}
+{% if role == "OPERATOR" %}<p><a href="{% url 'invoice_workflow_entry' %}">تقديم فاتورة</a></p>{% endif %}
+<ul>{% for item in items %}<li><a href="{% url 'invoice_workflow_detail' item.invoice %}">{{ item.supplier_reference }}</a></li>
+{% empty %}<li>لا توجد فواتير في التجربة.</li>{% endfor %}</ul>
+{% endif %}
+{% if invoice or entry_form or source_options %}<p><a href="{% url 'invoice_workflow_queue' %}">فواتير المراجعة</a></p>{% endif %}

@@ -6,7 +6,9 @@
 <main>
 <h1>مسار فاتورة خدمة تجريبي</h1>
 <p>بيانات اصطناعية فقط، وليست للتشغيل الفعلي.</p>
-{% if form %}
+{% if review_cycle %}
+{% include "purchasing/invoice_review.html" %}
+{% elif form %}
 <form method="post">
   {% csrf_token %}
   {{ form.as_p }}
