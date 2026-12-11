@@ -1,0 +1,11 @@
+<dl id="current-source">
+  <dt>مرجع الشراء</dt><dd>{{ quote.purchase }}</dd>
+  <dt>مرجع قبول الخدمة</dt><dd>{{ quote.receipt }}</dd>
+  <dt>الكمية المقبولة من هذا الاستلام</dt><dd id="source-accepted">{{ quote.accepted }} {{ quote.unit }}</dd>
+  <dt>المتبقي المتاح بعد التخصيصات القائمة</dt><dd id="source-available">{{ quote.available }} {{ quote.unit }}</dd>
+  <dt>سعر الشراء المتوقع</dt><dd>{{ quote.price }} {{ quote.currency }}</dd>
+  <dt>الصافي المتوقع للكمية المعروضة</dt>
+  <dd id="source-net">{% if quote.expected_net is not None %}{{ quote.expected_net }} {{ quote.currency }}{% else %}يتعذر تمثيله بمنزلتين دون تقريب. أدخل صافي المستند.{% endif %}</dd>
+  {% if source_id %}<dt>مرفق القبول</dt><dd>{% if quote.attachment_reference %}<a id="source-attachment" href="?acceptance={{ source_id }}&amp;attachment=1">{{ quote.attachment_reference }}</a>{% else %}غير متاح{% endif %}</dd>{% endif %}
+</dl>
+<p>أدخل القيم المختلفة كما وردت في المستند. أكّد قيم المصدر فقط إذا كانت تطابق المستند في كل حقل تتركه فارغًا.</p>
