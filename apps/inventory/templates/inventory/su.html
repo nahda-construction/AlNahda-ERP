@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>صرف الخامات • {{ project.name }}</title>
+</head>
+<body>
+<main>
+  <nav><a href="{% url 'test_transactions:project' project.pk %}">{{ project.name }}</a> /
+    <a href="{% url 'su-list' project.pk %}">طلبات صرف الخامات</a></nav>
+  <h1>صرف الخامات التجريبي</h1>
+  <p>مختبر اصطناعي فقط • {{ node.code }} — {{ node.name }}</p>
+  {% if form %}
+    <p>الحفظ ينشئ مسودة يراها المدير دون حجز أو خصم. الكمية من الرصيد المتاح في الموقع المحدد.</p>
+    <form method="post">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <button>حفظ المسودة</button>
+    </form>
+  {% elif issue %}
+    <h2><bdi id="number">{{ issue.document_no }}</bdi></h2>
+    <p>معرّف الطلب <bdi>{{ issue.pk }}</bdi></p>
+    <p role="status">{% if issue.status == "DRAFT" %}مسودة{% else %}معتمد{% endif %}</p>
+    {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+    <table>
+      <thead><tr><th>الصنف</th><th>الموقع</th><th>الوحدة</th><th>المطلوب</th><th>الرصيد الحالي</th><th>الحركة</th></tr></thead>
+      <tbody>
+      {% for line in issue.rows %}
+        <tr>
+          <td>{{ line.source.pool.material.code }} — {{ line.source.pool.material.name }}</td>
+          <td>{{ line.source.warehouse.name }}</td><td>{{ line.source.pool.material.base_unit }}</td>
+          <td>{{ line.qty }}</td><td class="current">{{ line.source.quantity }}</td>
+          <td>{% for move in line.movements.all %}<bdi class="movement">{{ move.signed_qty }}</bdi>
+            <bdi>{{ move.pk }}</bdi>{% empty %}لا حركة{% endfor %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% if manager and issue.status == "DRAFT" %}
+      <form method="post">{% csrf_token %}<button name="approve" value="yes">اعتماد الصرف</button></form>
+    {% endif %}
+  {% else %}
+    {% if not manager %}<p><a href="{% url 'su-new' project.pk %}">طلب صرف جديد</a></p>{% endif %}
+    <ul>
+      {% for item in issues %}
+      <li><a href="{% url 'su-detail' project.pk item.pk %}"><bdi>{{ item.document_no }}</bdi></a>
+        {% if item.status == "DRAFT" %}مسودة{% else %}معتمد{% endif %}</li>
+      {% empty %}<li>لا توجد طلبات في نطاقك.</li>{% endfor %}
+    </ul>
+  {% endif %}
+</main>
+</body>
+</html>
