@@ -41,15 +41,17 @@ CREATE TABLE public.synthetic_invoice_review_event (
     snapshot jsonb NOT NULL,
     source jsonb NOT NULL,
     note text NOT NULL,
+    review_fingerprint text CHECK (review_fingerprint ~ '^[0-9a-f]{64}$'),
     contract_invoice_id uuid REFERENCES public.purchasing_supplierinvoice(id),
     evidence_id bigint REFERENCES public.purchasing_invoicenetevidence(id),
     readiness_fingerprint text CHECK (readiness_fingerprint ~ '^[0-9a-f]{64}$'),
     posting_receipt_id uuid UNIQUE REFERENCES public.accounting_postingreceipt(id),
     CHECK ((state='POSTED') = (posting_receipt_id IS NOT NULL)),
+    CHECK ((state IN ('PREPARED','POSTED')) = (review_fingerprint IS NOT NULL)),
     CHECK (
-        (state IN ('PREPARED','POSTED') AND contract_invoice_id IS NOT NULL
+        (state='POSTED' AND contract_invoice_id IS NOT NULL
             AND evidence_id IS NOT NULL AND readiness_fingerprint IS NOT NULL)
-        OR (state NOT IN ('PREPARED','POSTED') AND contract_invoice_id IS NULL
+        OR (state<>'POSTED' AND contract_invoice_id IS NULL
             AND evidence_id IS NULL AND readiness_fingerprint IS NULL)
     ),
     PRIMARY KEY (invoice, sequence)
@@ -118,9 +120,9 @@ DECLARE
     contract_invoice uuid;
     pinned_evidence bigint;
     pinned_fingerprint text;
+    reviewed_fingerprint text;
     readiness jsonb;
     decision jsonb;
-    offer jsonb;
     posting_receipt uuid;
     attachment_payload bytea;
 BEGIN
@@ -191,15 +193,14 @@ BEGIN
         IF latest.state IS DISTINCT FROM 'PREPARED' OR latest.sequence IS DISTINCT FROM expected THEN
             RETURN NULL;
         END IF;
-        readiness := public.purch_readiness_snapshot(latest.contract_invoice_id);
-        IF NOT coalesce((readiness->>'ready')::boolean,false)
-           OR readiness->>'fingerprint' IS DISTINCT FROM latest.readiness_fingerprint THEN
+        IF latest.source IS DISTINCT FROM public.synthetic_invoice_review_quote(policy_key,project,latest.source_id)
+           OR NOT (public.acc_has_permission(employee,'acc_view') AND public.acc_has_permission(employee,'acc_review')
+                   AND public.acc_has_permission(employee,'acc_post')) THEN
             RETURN NULL;
         END IF;
-        offer := public.purch_workflow_offer(policy_key,project,employee,latest.contract_invoice_id);
-        IF offer->>'fingerprint' IS DISTINCT FROM latest.readiness_fingerprint THEN RETURN NULL; END IF;
-        RETURN jsonb_build_object('evidence_id',latest.evidence_id,'fingerprint',latest.readiness_fingerprint,
-            'attachment_sha256',latest.source->>'attachment_sha256','day',offer->>'day');
+        RETURN jsonb_build_object('review_fingerprint',latest.review_fingerprint,
+            'attachment_sha256',latest.source->>'attachment_sha256',
+            'day',timezone('Africa/Cairo',statement_timestamp())::date);
     END IF;
     IF NOT coalesce((command IN ('submit','correct','prepare') AND employee=commissioned.preparer)
                  OR (command IN ('return','review','approve') AND employee=commissioned.manager),false) THEN
@@ -214,6 +215,9 @@ BEGIN
     PERFORM pg_advisory_xact_lock(hashtextextended('synthetic-invoice-review:' || target::text, 0));
     SELECT * INTO latest FROM public.synthetic_invoice_review_event e
     WHERE e.invoice=target AND e.policy_id=policy_key ORDER BY e.sequence DESC LIMIT 1;
+    IF command='approve' AND NOT coalesce(public.acc_has_permission(employee,'acc_view'),false) THEN
+        RAISE EXCEPTION 'Manager unavailable' USING ERRCODE='42501';
+    END IF;
     IF command='approve' AND NOT EXISTS (
         SELECT FROM public.synthetic_invoice_review_attachment a
         WHERE a.policy_id=policy_key AND a.receipt_line_id=latest.source_id
@@ -223,8 +227,8 @@ BEGIN
         RAISE EXCEPTION 'Displayed attachment is unavailable' USING ERRCODE='40001';
     END IF;
     IF command='approve' AND latest.state='POSTED' AND latest.sequence=expected+1 THEN
-        IF input - 'day' IS DISTINCT FROM jsonb_build_object('evidence_id',latest.evidence_id,
-            'fingerprint',latest.readiness_fingerprint,'attachment_sha256',latest.source->>'attachment_sha256') THEN
+        IF input - 'day' IS DISTINCT FROM jsonb_build_object('review_fingerprint',latest.review_fingerprint,
+            'attachment_sha256',latest.source->>'attachment_sha256') THEN
             RAISE EXCEPTION 'Approval display changed' USING ERRCODE='40001';
         END IF;
         decision := public.purch_workflow_post(policy_key,project,employee,latest.contract_invoice_id,
@@ -238,7 +242,7 @@ BEGIN
     IF coalesce(latest.sequence,0) IS DISTINCT FROM expected
        OR (command='submit' AND latest.sequence IS NOT NULL)
        OR (command='correct' AND latest.state IS DISTINCT FROM 'RETURNED')
-       OR (command='return' AND latest.state NOT IN ('SUBMITTED','REVIEWED'))
+       OR (command='return' AND (latest.state IS NULL OR latest.state NOT IN ('SUBMITTED','REVIEWED','PREPARED')))
        OR (command='review' AND latest.state IS DISTINCT FROM 'SUBMITTED')
        OR (command='prepare' AND latest.state IS DISTINCT FROM 'REVIEWED')
        OR (command='approve' AND latest.state IS DISTINCT FROM 'PREPARED') THEN
@@ -314,37 +318,49 @@ BEGIN
             END IF;
             next_state := 'REVIEWED';
         ELSIF command='prepare' THEN
-            -- Only the commissioned accountant can materialize the reviewed values.
+            -- Freeze only the review submission. No purchasing invoice or allocation exists yet.
             IF source IS DISTINCT FROM public.synthetic_invoice_review_quote(policy_key,project,source_id) THEN
                 RAISE EXCEPTION 'Source changed or unavailable' USING ERRCODE='40001';
             END IF;
-            decision := public.purch_workflow_create(policy_key,project,employee,target,source_id,invoice_ref,
+            reviewed_fingerprint := encode(sha256(convert_to(jsonb_build_array(
+                policy_key,project,target,expected+1,employee,source_id,invoice_ref,new_snapshot,source
+            )::text,'UTF8')),'hex');
+            next_state := 'PREPARED';
+        ELSE
+            reviewed_fingerprint := latest.review_fingerprint;
+            IF input - 'day' IS DISTINCT FROM jsonb_build_object('review_fingerprint',reviewed_fingerprint,
+                'attachment_sha256',source->>'attachment_sha256')
+               OR source IS DISTINCT FROM public.synthetic_invoice_review_quote(policy_key,project,source_id) THEN
+                RAISE EXCEPTION 'Approval display or source changed' USING ERRCODE='40001';
+            END IF;
+            -- Materialize the original preparer's authorisation for these exact immutable values.
+            -- Any failed readiness or #44 result raises and rolls back this intake and allocation.
+            IF latest.actor IS DISTINCT FROM commissioned.preparer
+               OR NOT coalesce(public.acc_has_permission(latest.actor,'acc_view')
+                               AND public.acc_has_permission(latest.actor,'acc_prepare'),false) THEN
+                RAISE EXCEPTION 'Original preparer unavailable' USING ERRCODE='42501';
+            END IF;
+            decision := public.purch_workflow_create(policy_key,project,latest.actor,target,source_id,invoice_ref,
                 new_snapshot->>'quantity',new_snapshot->>'price',new_snapshot->>'net',new_snapshot->>'document');
+            IF coalesce((decision->>'replayed')::boolean,false) THEN
+                RAISE EXCEPTION 'Unexpected existing intake' USING ERRCODE='40001';
+            END IF;
             contract_invoice := (decision->>'id')::uuid;
             readiness := public.purch_readiness_snapshot(contract_invoice);
             IF NOT coalesce((readiness->>'ready')::boolean,false) THEN
                 RAISE EXCEPTION 'No ready purchasing evidence for this submission' USING ERRCODE='40001';
             END IF;
             SELECT n.id INTO STRICT pinned_evidence FROM public.purchasing_invoicenetevidence n
-            WHERE n.invoice_id=contract_invoice AND n.revision=(readiness->>'net_revision')::integer
-              AND n.prepared_by_id=employee
+            JOIN public.purchasing_supplierinvoice invoice ON invoice.id=n.invoice_id
+            JOIN public.purchasing_syntheticinvoiceentry intake ON intake.invoice_id=invoice.id
+            JOIN public.purchasing_invoiceline line ON line.invoice_id=invoice.id AND line.number=1
+            WHERE invoice.id=contract_invoice AND invoice.project_id=project
+              AND invoice.supplier_id=(source->>'supplier_id')::uuid AND invoice.supplier_reference=invoice_ref
+              AND invoice.currency=source->>'currency' AND intake.receipt_line_id=source_id
+              AND line.quantity=(new_snapshot->>'quantity')::numeric AND line.unit_price=(new_snapshot->>'price')::numeric
+              AND n.revision=(readiness->>'net_revision')::integer AND n.prepared_by_id=latest.actor
               AND n.reference=new_snapshot->>'document' AND n.documented_net=new_snapshot->>'net';
             pinned_fingerprint := readiness->>'fingerprint';
-            next_state := 'PREPARED';
-        ELSE
-            contract_invoice := latest.contract_invoice_id;
-            pinned_evidence := latest.evidence_id;
-            pinned_fingerprint := latest.readiness_fingerprint;
-            IF input - 'day' IS DISTINCT FROM jsonb_build_object('evidence_id',pinned_evidence,
-                'fingerprint',pinned_fingerprint,'attachment_sha256',source->>'attachment_sha256') THEN
-                RAISE EXCEPTION 'Approval display changed' USING ERRCODE='40001';
-            END IF;
-            -- Recheck exactly what was displayed; never generate a replacement offer on POST.
-            readiness := public.purch_readiness_snapshot(contract_invoice);
-            IF NOT coalesce((readiness->>'ready')::boolean,false)
-               OR readiness->>'fingerprint' IS DISTINCT FROM pinned_fingerprint THEN
-                RAISE EXCEPTION 'Displayed approval evidence no longer matches' USING ERRCODE='40001';
-            END IF;
             decision := public.purch_workflow_post(policy_key,project,employee,contract_invoice,
                 target,pinned_fingerprint,(input->>'day')::date);
             IF decision->>'receipt' IS NULL THEN
@@ -362,9 +378,9 @@ BEGIN
 
     INSERT INTO public.synthetic_invoice_review_event
         (invoice,sequence,policy_id,actor,state,source_id,supplier_reference,snapshot,source,note,
-         contract_invoice_id,evidence_id,readiness_fingerprint,posting_receipt_id)
+         review_fingerprint,contract_invoice_id,evidence_id,readiness_fingerprint,posting_receipt_id)
     VALUES (target,expected+1,policy_key,employee,next_state,source_id,invoice_ref,new_snapshot,source,note,
-            contract_invoice,pinned_evidence,pinned_fingerprint,posting_receipt);
+            reviewed_fingerprint,contract_invoice,pinned_evidence,pinned_fingerprint,posting_receipt);
     RETURN jsonb_build_object('invoice',target);
 END $$;
 REVOKE ALL ON FUNCTION public.synthetic_invoice_review(bigint,uuid,integer,text,uuid,integer,jsonb) FROM PUBLIC;

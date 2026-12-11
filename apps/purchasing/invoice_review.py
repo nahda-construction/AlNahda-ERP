@@ -215,7 +215,7 @@ def detail(request, invoice_id):
         for field, label in FIELDS.items()
     ]
     data = request.POST if request.method == "POST" else None
-    form = quote = command = None
+    form = return_form = quote = command = None
     approval_unavailable = False
     if role == "OPERATOR" and latest["state"] == "RETURNED":
         source_id = UUID(latest["source_id"])
@@ -231,12 +231,10 @@ def detail(request, invoice_id):
     if role == "OPERATOR" and latest["state"] == "REVIEWED":
         form = RevisionForm(data, initial={"revision": latest["sequence"]})
         command = "prepare"
-    if role == "MANAGER" and (latest["state"] == "PREPARED"
-                              or (latest["state"] == "POSTED" and request.method == "POST")):
-        command = "approve"
-        if request.method == "POST":
-            form = ApprovalForm(data)
-        else:
+    if role == "MANAGER" and latest["state"] == "PREPARED":
+        return_form = DecisionForm(initial={"revision": latest["sequence"]})
+        return_form.fields["action"].choices = [("return", "إرجاع للمعِد")]
+        if request.method == "GET":
             offer = _review(scope, "approval_offer", invoice_id, latest["sequence"])
             approval_unavailable = offer is None
             if offer:
@@ -244,7 +242,15 @@ def detail(request, invoice_id):
                     [_approval_subject(scope, invoice_id, latest["sequence"]), offer],
                     salt="erp.synthetic-invoice-review-approval",
                 )
+                command = "approve"
                 form = ApprovalForm(initial={"revision": latest["sequence"], "approval_token": token})
+        elif "approval_token" not in request.POST:
+            return_form = DecisionForm(data, initial={"revision": latest["sequence"]})
+            return_form.fields["action"].choices = [("return", "إرجاع للمعِد")]
+            form = return_form
+    if role == "MANAGER" and request.method == "POST" and "approval_token" in request.POST:
+        command = "approve"
+        form = ApprovalForm(data)
     if request.method == "POST":
         if form is None:
             raise Http404
@@ -264,4 +270,5 @@ def detail(request, invoice_id):
         "invoice": latest, "form": form, "rows": template_rows, "events": events,
         "quote": quote, "correcting": role == "OPERATOR", "resubmitted": len(submissions) >= 2,
         "command": command, "approval_unavailable": approval_unavailable,
+        "return_form": return_form if return_form is not form else None,
     }, status=(409 if command == "approve" else 400) if request.method == "POST" else 200)

@@ -30,9 +30,12 @@
   <dt>فرق الكمية عن الحد الموثق</dt><dd>{{ invoice.snapshot.quantity_difference }}</dd>
   <dt>فرق سعر الوحدة</dt><dd>{{ invoice.snapshot.price_difference }}</dd>
   <dt>فرق الصافي عن الكمية × السعر</dt><dd>{{ invoice.snapshot.net_difference }}</dd>
+  {% if invoice.review_fingerprint %}
+  <dt>بصمة نسخة المراجعة</dt><dd id="review-fingerprint"><bdi>{{ invoice.review_fingerprint }}</bdi></dd>
+  {% endif %}
   {% if invoice.evidence_id %}
   <dt>معرّف دليل النسخة</dt><dd id="approval-evidence"><bdi>{{ invoice.evidence_id }}</bdi></dd>
-  <dt>بصمة جاهزية النسخة</dt><dd id="approval-fingerprint"><bdi>{{ invoice.readiness_fingerprint }}</bdi></dd>
+  <dt>بصمة الجاهزية النظامية بعد القرار</dt><dd id="approval-fingerprint"><bdi>{{ invoice.readiness_fingerprint }}</bdi></dd>
   {% endif %}
   {% if invoice.posting_receipt_id %}<dt>إيصال الاستحقاق</dt><dd id="review-receipt">{{ invoice.posting_receipt_id }}</dd>{% endif %}
 </dl>
@@ -52,13 +55,18 @@
 <p id="approval-unavailable">تعذّر اعتماد دليل النسخة المعروضة. أعد فتح التفاصيل للتحقق من الإتاحة والنسخة.</p>
 {% if form %}{{ form.non_field_errors }}{% endif %}
 {% elif form %}
-<form method="post">{% csrf_token %}
+<form method="post" id="review-action">{% csrf_token %}
   {{ form.as_p }}
   <button type="submit">{% if command == "prepare" %}تجهيز دليل النسخة المراجعة{% elif command == "approve" %}اعتماد النسخة المعروضة وإثبات الاستحقاق{% elif correcting %}إعادة التقديم{% else %}حفظ قرار المراجعة{% endif %}</button>
+</form>{% endif %}
+{% if return_form %}
+<form method="post" id="return-prepared">{% csrf_token %}
+  {{ return_form.as_p }}
+  <button type="submit">إرجاع النسخة المجهزة للمعِد</button>
 </form>{% endif %}
 {% else %}
 {% if role == "OPERATOR" %}<p><a href="{% url 'invoice_workflow_entry' %}">تقديم فاتورة</a></p>{% endif %}
 <ul>{% for item in items %}<li><a href="{% url 'invoice_workflow_detail' item.invoice %}">{{ item.supplier_reference }}</a></li>
 {% empty %}<li>لا توجد فواتير في التجربة.</li>{% endfor %}</ul>
 {% endif %}
-{% if invoice or entry_form %}<p><a href="{% url 'invoice_workflow_queue' %}">فواتير المراجعة</a></p>{% endif %}
+{% if invoice or entry_form or source_options %}<p><a href="{% url 'invoice_workflow_queue' %}">فواتير المراجعة</a></p>{% endif %}

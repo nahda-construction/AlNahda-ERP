@@ -190,7 +190,7 @@ def run():
     def read_approval_rows(name):
         with connection.cursor() as cursor:
             cursor.execute("""
-                SELECT sequence,state,contract_invoice_id,evidence_id,readiness_fingerprint,posting_receipt_id
+                SELECT sequence,state,contract_invoice_id,evidence_id,readiness_fingerprint,posting_receipt_id,review_fingerprint
                 FROM public.synthetic_invoice_review_event WHERE supplier_reference=%s ORDER BY sequence
             """, [name])
             events = cursor.fetchall()
@@ -201,14 +201,27 @@ def run():
     def approval_rows(name):
         return owner_db(lambda: read_approval_rows(name))()
 
-    def change_evidence(name):
-        invoice = purch.SupplierInvoice.objects.get(supplier_reference=name)
-        prior = purch.InvoiceNetEvidence.objects.get(invoice=invoice, revision=1)
-        changed = purch.InvoiceNetEvidence.objects.create(
-            invoice=invoice, revision=2, reference="SYN-SUPERSEDING-DOC", shape=prior.shape,
-            documented_net=prior.documented_net, prepared_by=operator,
-        )
-        assert changed.pk != prior.pk
+    def allocate_competing(proof):
+        invoice = purch.SupplierInvoice.objects.create(supplier=vendor, project=case.project,
+            currency="EGP", supplier_reference="SYN-COMPETING-ALLOCATION")
+        purch.InvoiceLine.objects.create(invoice=invoice, number=1, purchase_line=proof.purchase_line,
+            item_code=proof.purchase_line.item_code, quantity=1, unit=proof.unit, unit_price=proof.purchase_line.unit_price)
+        assert [outcome.reason for outcome in match_invoice(operator, invoice.pk)] == ["MATCHED"]
+
+    @owner_db
+    def intake_state():
+        return tuple(model.objects.count() for model in (
+            purch.SupplierInvoice, purch.InvoiceLine, purch.InvoiceNetEvidence,
+            purch.MatchDecision, purch.MatchAllocation, purch.SyntheticInvoiceEntry,
+        ))
+
+    def history(name):
+        def read():
+            with connection.cursor() as cursor:
+                cursor.execute("""SELECT to_jsonb(e)::text FROM public.synthetic_invoice_review_event e
+                                  WHERE supplier_reference=%s ORDER BY sequence""", [name])
+                return cursor.fetchall()
+        return owner_db(read)()
 
     @owner_db
     def effects():
@@ -395,44 +408,73 @@ def run():
                         ["60.0000", "60.0000", "60.0000", "بلا تغيير"])
                     expect(reviewer.locator('[data-field="document"] td')).to_have_text(
                         ["DOC-BEFORE", "DOC-BEFORE", revised, "تغيّرت" if revised != "DOC-BEFORE" else "بلا تغيير"])
-                expect(reviewer.get_by_text("مطابق", exact=True)).to_be_visible()
-                reviewer.locator('[name="action"]').select_option("review")
-                reviewer.get_by_role("button", name="حفظ قرار المراجعة").click()
-                expect(reviewer.get_by_role("status")).to_have_text("اكتملت المراجعة الإدارية")
-                maker.reload()
-                maker.get_by_role("button", name="تجهيز دليل النسخة المراجعة").click()
-                expect(maker.get_by_role("status")).to_have_text("دليل النسخة جاهز لقرار الاستحقاق")
-                before, approvals = approval_rows(name)
-                assert approvals == []
-                sequence, state, invoice_id, evidence_id, fingerprint, _ = before[-1]
-                assert state == "PREPARED"
-
-                @owner_db
-                def verify_prepared_evidence():
-                    evidence = purch.InvoiceNetEvidence.objects.get(pk=evidence_id)
-                    assert (evidence.invoice_id, evidence.prepared_by_id, evidence.reference) == (
-                        invoice_id, operator.pk, revised or "DOC-BEFORE",
-                    )
-                    intake = purch.SyntheticInvoiceEntry.objects.get(invoice_id=invoice_id)
-                    assert intake.receipt_line_id == source.pk
-                    assert purch.MatchAllocation.objects.get(
-                        decision__invoice_line__invoice_id=invoice_id,
-                    ).receipt_line_id == source.pk
-
-                verify_prepared_evidence()
-                reviewer.reload()
-                expect(reviewer.locator("#approval-evidence")).to_have_text(str(evidence_id))
-                expect(reviewer.locator("#approval-fingerprint")).to_have_text(fingerprint)
-                assert approval_rows(name) == (before, [])
+                before_intake = intake_state()
                 balance = effects()
                 finalize = "اعتماد النسخة المعروضة وإثبات الاستحقاق"
+
+                def prepare_review():
+                    expect(reviewer.get_by_text("مطابق", exact=True)).to_be_visible()
+                    reviewer.locator('[name="action"]').select_option("review")
+                    reviewer.get_by_role("button", name="حفظ قرار المراجعة").click()
+                    expect(reviewer.get_by_role("status")).to_have_text("اكتملت المراجعة الإدارية")
+                    maker.reload()
+                    maker.get_by_role("button", name="تجهيز دليل النسخة المراجعة").click()
+                    expect(maker.get_by_role("status")).to_have_text("دليل النسخة جاهز لقرار الاستحقاق")
+                    reviewer.reload()
+                    assert reviewer.request.get(reviewer.url + "?attachment=1").body() == pdf
+                    expect(reviewer.locator("#approval-evidence")).to_have_count(0)
+                    assert intake_state() == before_intake and effects() == balance
+                    events, approvals = approval_rows(name)
+                    assert approvals == []
+                    assert events[-1][1:6] == ("PREPARED", None, None, None, None)
+                    expect(reviewer.locator("#review-fingerprint")).to_have_text(events[-1][-1])
+                    return events
+
+                before = prepare_review()
+                if name == "REF-CHANGED":
+                    original_history = history(name)
+                    old_review = reviewer.context.new_page()
+                    old_review.goto(reviewer.url)
+                    expect(old_review.locator("#review-fingerprint")).to_have_text(before[-1][-1])
+                    fill(reviewer.locator("#return-prepared"), {"note": "راجع مرجع النسخة المجهزة"})
+                    reviewer.get_by_role("button", name="إرجاع النسخة المجهزة للمعِد").click()
+                    expect(reviewer.get_by_role("status")).to_have_text("أُعيدت للمعِد")
+                    assert history(name)[:-1] == original_history
+                    assert intake_state() == before_intake and effects() == balance
+
+                    maker.context.close()
+                    maker = login(browser, origin, operator, password, PAGE, use_next=False)
+                    maker.get_by_role("link", name="فواتير المراجعة").click()
+                    maker.get_by_role("link", name=name, exact=True).click()
+                    expect(maker.get_by_role("status")).to_have_text("أُعيدت للمعِد")
+                    fill(maker, {"document": "DOC-FINAL", "correction_reason": "المرجع النهائي للمستند"})
+                    maker.locator('[name="confirm_source"]').check()
+                    maker.get_by_role("button", name="إعادة التقديم").click()
+                    reviewer.reload()
+                    expect(reviewer.locator("#invoice-number")).to_have_text(name)
+                    assert reviewer.url == maker.url == old_review.url
+                    expect(reviewer.locator('[data-field="document"] td')).to_have_text(
+                        ["DOC-BEFORE", "DOC-AFTER", "DOC-FINAL", "تغيّرت"])
+                    old_fingerprint = before[-1][-1]
+                    before = prepare_review()
+                    assert before[-1][-1] != old_fingerprint
+                    with old_review.expect_navigation() as stale_review:
+                        old_review.get_by_role("button", name=finalize).click()
+                    assert stale_review.value.status == 409
+                    assert approval_rows(name) == (before, [])
+                    assert intake_state() == before_intake and effects() == balance
+                    assert history(name)[:len(original_history)] == original_history
+                    old_review.close()
+                    print("REF-CHANGED: returned a displayed prepared version with no intake; older approval refused (409)")
+                sequence, _, _, _, _, _, review_fingerprint = before[-1]
                 if name == "REF-SAME-STALE":
-                    owner_db(lambda: change_evidence(name))()
+                    owner_db(lambda: allocate_competing(source))()
+                    before_intake = intake_state()
                     with reviewer.expect_navigation() as stale_display:
                         reviewer.get_by_role("button", name=finalize).click()
                     assert stale_display.value.status == 409
                     expect(reviewer.locator(".errorlist")).to_contain_text("تغيّرت حالة الفاتورة أو بيانات المصدر")
-                    assert approval_rows(name) == (before, []) and effects() == balance
+                    assert approval_rows(name) == (before, []) and effects() == balance and intake_state() == before_intake
                     reviewer.goto(reviewer.url)
                     expect(reviewer.get_by_role("button", name=finalize)).to_have_count(0)
                     owner_db(lambda: operator.user_permissions.remove(case.permission("acc_prepare")))()
@@ -446,7 +488,7 @@ def run():
                     with reviewer.expect_navigation() as revoked:
                         reviewer.get_by_role("button", name=finalize).click()
                     assert revoked.value.status == 404
-                    assert approval_rows(name) == (before, []) and effects() == balance
+                    assert approval_rows(name) == (before, []) and effects() == balance and intake_state() == before_intake
                     owner_db(lambda: manager.user_permissions.add(case.permission("acc_post")))()
                     reviewer.goto(reviewer.url)
                     print("REF-CHANGED: posting permission revoked in the existing session; no effects")
@@ -454,7 +496,7 @@ def run():
                     with reviewer.expect_navigation() as fault:
                         reviewer.get_by_role("button", name=finalize).click()
                     assert fault.value.status == 409
-                    assert approval_rows(name) == (before, []) and effects() == balance
+                    assert approval_rows(name) == (before, []) and effects() == balance and intake_state() == before_intake
                     refuse_late_off()
                     reviewer.goto(reviewer.url)
                     print("REF-CHANGED: failure after accounting posting computation rolled back the whole transaction")
@@ -465,13 +507,34 @@ def run():
                 receipt_id = reviewer.locator("#review-receipt").inner_text()
                 events, approvals = approval_rows(name)
                 assert events[:-1] == before and len(approvals) == 1
-                assert approvals[0][1:] == (invoice_id, evidence_id, fingerprint, manager.pk, operator.pk)
+                _, invoice_id, evidence_id, fingerprint, approver_id, preparer_id = approvals[0]
+                assert (approver_id, preparer_id) == (manager.pk, operator.pk)
                 assert events[-1][0:5] == (sequence+1, "POSTED", invoice_id, evidence_id, fingerprint)
-                assert str(events[-1][-1]) == receipt_id
+                assert str(events[-1][-2]) == receipt_id and events[-1][-1] == review_fingerprint
+                expect(reviewer.locator("#review-fingerprint")).to_have_text(review_fingerprint)
+                expect(reviewer.locator("#approval-evidence")).to_have_text(str(evidence_id))
+                expect(reviewer.locator("#approval-fingerprint")).to_have_text(fingerprint)
+
+                @owner_db
+                def verify_materialized_evidence():
+                    evidence = purch.InvoiceNetEvidence.objects.get(pk=evidence_id)
+                    document = "DOC-FINAL" if name == "REF-CHANGED" else "DOC-BEFORE"
+                    assert (evidence.invoice_id, evidence.prepared_by_id, evidence.reference) == (
+                        invoice_id, operator.pk, document,
+                    )
+                    intake = purch.SyntheticInvoiceEntry.objects.get(invoice_id=invoice_id)
+                    assert intake.receipt_line_id == source.pk
+                    assert purch.SupplierInvoice.objects.get(pk=invoice_id).supplier_reference == name
+                    assert purch.MatchAllocation.objects.get(
+                        decision__invoice_line__invoice_id=invoice_id,
+                    ).receipt_line_id == source.pk
+
+                verify_materialized_evidence()
                 posted = effects()
+                posted_intake = intake_state()
                 second_tab.get_by_role("button", name=finalize).click()
                 expect(second_tab.locator("#review-receipt")).to_have_text(receipt_id)
-                assert approval_rows(name) == (events, approvals) and effects() == posted
+                assert approval_rows(name) == (events, approvals) and effects() == posted and intake_state() == posted_intake
                 second_tab.close()
                 print(f"{name}: exact #36 evidence={evidence_id}; #44 receipt={receipt_id}; identical replay stable")
 
@@ -485,12 +548,21 @@ def run():
             expected += [(2, "RETURNED", manager.pk, source_id, "DOC-BEFORE", "false", "راجع سعر الوحدة في مستند الشراء", "MANUAL_VALUES"),
                          (3, "SUBMITTED", operator.pk, source_id, revised, "true",
                           "المرجع على المستند المصحح" if revised != "DOC-BEFORE" else "", "SOURCE_CONFIRMED")]
-        tail = [("REVIEWED", manager.pk), ("PREPARED", operator.pk)]
+        document = revised or "DOC-BEFORE"
+        tail = [("REVIEWED", manager.pk, document, ""), ("PREPARED", operator.pk, document, "")]
+        if name == "REF-CHANGED":
+            tail.extend([
+                ("RETURNED", manager.pk, document, "راجع مرجع النسخة المجهزة"),
+                ("SUBMITTED", operator.pk, "DOC-FINAL", "المرجع النهائي للمستند"),
+                ("REVIEWED", manager.pk, "DOC-FINAL", ""),
+                ("PREPARED", operator.pk, "DOC-FINAL", ""),
+            ])
+            document = "DOC-FINAL"
         if name != "REF-SAME-STALE":
-            tail.append(("POSTED", manager.pk))
+            tail.append(("POSTED", manager.pk, document, ""))
         expected.extend(
-            (sequence, state, actor, source_id, revised or "DOC-BEFORE", "true", "", "SOURCE_CONFIRMED")
-            for sequence, (state, actor) in enumerate(tail, start=len(expected) + 1)
+            (sequence, state, actor, source_id, doc, "true", note, "SOURCE_CONFIRMED")
+            for sequence, (state, actor, doc, note) in enumerate(tail, start=len(expected) + 1)
         )
         assert actual == expected, actual
     assert_final_counts()
