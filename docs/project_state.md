@@ -1,12 +1,12 @@
 # حالة مشروع ERP ونقطة الاستئناف
 
-## الحالة المؤكدة في ٩ ديسمبر ٢٠٢٦
+## الحالة المؤكدة في ١٠ ديسمبر ٢٠٢٦
 
 **هدف المشروع:** النظام الكامل بوظائفه وواجهاته وفق الخطة الأصلية، وليس نسخة مصغرة كتسليم مستقل. يستمر التطوير والقبول الميداني بالتوازي؛ يوقف كل مانع العمل الذي يعتمد عليه فقط. راجع [سجل القرارات](decisions_ledger.md) و[الموانع](open_blockers.md) و[أدلة القبول](acceptance_tests.md).
 
-أحدث دمج وظيفي موثق على `main`: [#105](https://github.com/nahda-construction/AlNahda-ERP/pull/105) عند `27b8429d11248cae10a05652d716c56aeebc0c8a`؛ [فحوص ما بعد الدمج](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48097569565) ناجحة (4/4). الدمج وفحوص CI يثبتان الشرائح المحددة، ولا يمثلان قبول المكتب أو إقفال الدورات أو تشغيل FIN/SEC.
+أحدث دمج وظيفي موثق على `main`: [#106](https://github.com/nahda-construction/AlNahda-ERP/pull/106) عند `56419ddc143afd7e7c4746e2fc248dfae1d51310`؛ [فحوص push على main ناجحة 4/4](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48436906884). هذا دليل متابعة الاستلام داخل المشتريات فقط، وليس قبول المكتب أو إغلاق دورة الفاتورة أو تشغيل FIN/SEC.
 
-أساس التنفيذ الموثق: `27b8429d11248cae10a05652d716c56aeebc0c8a`. يطابق هذا الحقل أحدث دمج وظيفي موثق، وليس آخر التزام توثيقي.
+أساس التنفيذ الموثق: `56419ddc143afd7e7c4746e2fc248dfae1d51310`. يطابق هذا الحقل أحدث دمج وظيفي موثق، وليس آخر التزام توثيقي.
 
 | المسار | الحالة المثبتة | نقطة الاستئناف والمانع |
 | --- | --- | --- |
@@ -78,8 +78,9 @@
 | [#103](https://github.com/nahda-construction/AlNahda-ERP/pull/103) | Add guarded navigation to approved invoice sources (default off) | `273c154ffb42c503af17e8527df42110ac1c33f5` | [48088887144](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48088887144) ناجح |
 | [#104](https://github.com/nahda-construction/AlNahda-ERP/pull/104) | Clarify steps and timestamps in technical measurement staging | `4a486734ef6ea97bdb009c2a45f2ab5576ab9e66` | [48094515071](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48094515071) ناجح |
 | [#105](https://github.com/nahda-construction/AlNahda-ERP/pull/105) | Clarify approval and separate publication in staff progress-report views | `27b8429d11248cae10a05652d716c56aeebc0c8a` | [48097569565](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48097569565) ناجح |
+| [#106](https://github.com/nahda-construction/AlNahda-ERP/pull/106) | متابعة استلام المشتريات الداخلية (07.8) | `56419ddc143afd7e7c4746e2fc248dfae1d51310` | [فحوص push على main ناجحة 4/4](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48436906884) |
 
-**نقطة الاستئناف التالية:** [#106](https://github.com/nahda-construction/AlNahda-ERP/pull/106) مسودة متابعة استلام داخلية، غير مدمجة. الرأس `8f50fd917368f86d0de1fa5fc369677e0ab1f7a6`، الشجرة `6f2e5f6aa7533b53fddfd28d0637e07170be2cc8`، [فحوص الرأس](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48347303072) ناجحة (4/4). حُدّث وصف المسودة بأدلة الرأس الحالي بدل الشجرة السابقة. هذا التوثيق ليس إذنًا بالدمج. الخطوة التالية: مراجعة الرأس المصحح وتوثيق أدلته قبل أي إذن دمج. لا اعتماد فاتورة مورد ضمن المسودة ولا توسيع صلاحيات أو أثر مالي حي.
+**نقطة الاستئناف التالية:** [#106](https://github.com/nahda-construction/AlNahda-ERP/pull/106) مدمج ومتحقق منه. ثبت عرض كميات المحضر المنسوبة إليه، وعرض «غير متاح» عندما لا يُثبت المتبقي عبر جميع المحاضر. الرأس المراجع `d5ace6cdd4771a8954c17dc2e4161e60d4e69207`؛ [فحوص الطلب](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48435792961) و[فحوص push على main ناجحة 4/4](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48436906884). التالي استكمال مسار فاتورة المورد المعتاد من مستند المصدر والمطابقة والإرجاع إلى قرار المدير على النسخة نفسها. لا نقل لدليل الشراء إلى المحاسب، ولا صلاحيات أو أثر مالي حي ضمن 07.8.
 
 ## لقطة الاستئناف في ٤ ديسمبر ٢٠٢٦ (تاريخية)
 
