@@ -66,6 +66,9 @@ def projects(request, project_id=None):
         if settings.ROOT_URLCONF == "config.c02a_su_lab_urls":
             from apps.inventory.synthetic_stock_issue.scope import visible
             context["show_su"] = visible(request.user, project_id)
+        if settings.ROOT_URLCONF == "config.c01a_multiline_lab_urls":
+            from apps.purchasing.synthetic_multiline_invoice_review.views import menu
+            context["ml_document"] = menu(request.user, project_id)
     return render(request, "test_transactions/projects.html", context)
 
 
