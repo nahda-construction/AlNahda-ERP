@@ -1,5 +1,9 @@
 # نتائج القبول ومراجع الاختبار
 
+## دليل كمية وقيمة المخزون — C02-03 في المختبر
+
+[#161](https://github.com/nahda-construction/AlNahda-ERP/pull/161) عند `93ceaab7a6fce958f8e941e8f1a9ce6ae2b21b0a`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48992493531)؛ [القبول المستقل](https://github.com/nahda-construction/AlNahda-ERP/pull/161#issuecomment-7654542546). ثبت ٢٠ وحدة بقيمة ٢٢٠٠ ومتوسط ١١٠ قبل النقل وبعده، وانتقلت قطعة محددة بتكلفتها ١٥٠ دون تغيير الملكية. لا تُعرض قيمة مقدّرة إذا غاب سندها؛ ثبت الرجوع الكامل والإعادة بلا أثر ثانٍ. [دليل Staging](evidence/c02-value-stock-baseline.md). شاهد مختبري دون GRNI أو FIN أو نقل ملكية أو اعتماد تشغيل. لا إقفال C02 أو تشغيل C02-04 أو B2.
+
 ## فاتورة من صفَّي محضرين فعليين — C01-12 في المختبر
 
 [#158](https://github.com/nahda-construction/AlNahda-ERP/pull/158) عند `05c541e2c5da1ff8cea214e07a13b34710308857`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48986028443)؛ [القبول المستقل](https://github.com/nahda-construction/AlNahda-ERP/pull/158#issuecomment-7653341525). ثبتت فاتورة واحدة من محضرَي ٤٠ و٦٠ على بند الشراء نفسه، بهوية الصف والإصدار والأصل. حُجبت ٣٩+٦١ رغم تطابق الإجمالي، وقُبل أصل جزئي مستقل ٣٩+٦٠. ثبت حجب السعر والوحدة ثم التصحيح والإرجاع والمراجعة غير المالية مرة واحدة بلا أثر ثانٍ. [دليل Staging](evidence/c01-invoice-from-written-receipts.md). شاهد مختبري B1 فقط؛ لا حجز أو تخصيص أو مخزون أو FIN، ولا إقفال C01 أو UAT‑PR‑02 أو GAP‑19/21 أو صلاحيات تشغيل.
