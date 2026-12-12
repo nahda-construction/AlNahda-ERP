@@ -682,7 +682,13 @@ def exhausted_line(f, db, s):
     fo.status(lead, "REVIEWED")
     history = events(db, s)
     assert [e[1] for e in history] == ["DRAFT", "DRAFT", "SUBMITTED", "REVIEWED"]
-    assert history[-1][5] == history[-2][5] == state
+    assert history[-1][5] == history[-2][5]
+    assert facts(db, s) == state
+    # Django serializes timestamptz in UTC. Compare all fields, including receipt times,
+    # in that same zone without changing either the app or the cluster settings.
+    with db.transaction():
+        db.execute("SET LOCAL TIME ZONE 'UTC'")
+        assert history[-1][5] == facts(db, s)
     assert db.execute("""SELECT i.line::text,i.quantity,i.valid,r.receipt_row::text
         FROM d.item i JOIN d.item_source r USING(revision,position)
         ORDER BY i.quantity""").fetchall() == [
