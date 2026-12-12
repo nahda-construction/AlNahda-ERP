@@ -1,5 +1,9 @@
 # التتبع — مرجع حي
 
+## SRS-023/028 وUAT-PR-02 · سجل أدلة الفاتورة في المختبر
+
+[عقد G3](reference/c01-durable-source-invoice-g3-commissioning.md) · [دليل المختبر](evidence/c01-durable-source-invoice.md) · [#151](https://github.com/nahda-construction/AlNahda-ERP/pull/151) عند `91d1dd61023cad7b7dc118c07488f10ffcbe8d89`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48971391852)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/151#issuecomment-7650974402). مصدر رسمي أو مباشر قائم، أصل ونسخة فحص محفوظان وسقف متاح لكل بند، ومراجعة غير مالية بعد حجب التجاوز. لا إقفال C01 أو #115/#116/#120 أو UAT-PR-02، ولا ترحيل أو صلاحيات تشغيل.
+
 ## SRS-028 / #115 و#120 وUAT-PR-02 · الربط من القائمة المعتادة
 
 [SRS-023/028](reference/handover-v1.6/decisions_ledger.md) ← [عقد G3](reference/c01-ordinary-invoice-staging-g3-commissioning.md) ← [دليل Staging](evidence/c01-ordinary-invoice-staging.md) ← [#148](https://github.com/nahda-construction/AlNahda-ERP/pull/148) عند `58338d4c1512eb99048329431e253b2d2a0e378d`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48953319630)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/148#issuecomment-7648417093). لا تشغيل أو منح فعلية أو تخصيص أو ترحيل؛ لا يغلق C01 أو #115/#116/#120 أو UAT-PR-02.
