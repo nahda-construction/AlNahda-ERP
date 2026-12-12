@@ -1,5 +1,9 @@
 # نتائج القبول ومراجع الاختبار
 
+## C01-ب — شاهد قراءة دليل البضاعة قبل الفاتورة
+
+[#123](https://github.com/nahda-construction/AlNahda-ERP/pull/123) عند `fa4cfeaa3ce7c9875d6ba45c3c89365a57ba0529`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48914393289)، [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/123#issuecomment-7641494721) على الرأس `02c274b3af603cad36c257e9790e1163c10f68a9`. [دليل قراءة المحضر](evidence/c01b-goods-receipt-read.md): أصناف ومحاضر متعددة، أصل نافذ، وقائمة وتفاصيل وملف وفق الحق الفعلي دون كتابة أعمال. الشاهد اصطناعي فقط، لا قبول ميداني أو إقفال C01-ب كاملة.
+
 ## C01-أ — إثبات بندَي خدمة قبل المراجعة غير المالية
 
 [#121](https://github.com/nahda-construction/AlNahda-ERP/pull/121) على `76b936c929d2ddba4eaf31d5badf9f4df36da0a7` ورأس `63c1534fd4c5bcfb1fc40bc9a4bd9a9b7e4e82dd`، [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48907903160) و[إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/121#issuecomment-7640358961). [سجل إثبات البندين](evidence/c01a-multiline-invoice-review.md): مطابقة بندين بأصل واحد، حجب فرق بندي رغم ثبات الإجمالي، والإرجاع لدخول جديد وتصحيح السجل نفسه. لا ترحيل أو قبول مكتب أو تعميم على الفواتير الاعتيادية.

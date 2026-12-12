@@ -1,14 +1,14 @@
 # حالة مشروع ERP ونقطة الاستئناف
 
-## الحالة المؤكدة بعد إثبات فاتورة الخدمة متعددة البنود
+## الحالة المؤكدة بعد إثبات قراءة محضر البضاعة
 
 **هدف المشروع:** النظام الكامل بوظائفه وواجهاته وفق الخطة الأصلية، وليس نسخة مصغرة كتسليم مستقل. يستمر التطوير والقبول الميداني بالتوازي؛ يوقف كل مانع العمل الذي يعتمد عليه فقط. راجع [سجل القرارات](decisions_ledger.md) و[الموانع](open_blockers.md) و[أدلة القبول](acceptance_tests.md).
 
-أحدث دمج وظيفي موثق على `main`: [#121](https://github.com/nahda-construction/AlNahda-ERP/pull/121) عند `76b936c929d2ddba4eaf31d5badf9f4df36da0a7`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48907903160). يثبت مراجعة فاتورة خدمة ببندين في المختبر حتى قرار غير مالي، وحجب الخطأ المانع قبل قائمة المدير؛ [سجل إثبات البندين](evidence/c01a-multiline-invoice-review.md). الصرف SU مثبت سابقًا في [#118](https://github.com/nahda-construction/AlNahda-ERP/pull/118) لصنفين في المختبر، ولا يشمل ST.
+أحدث دمج وظيفي موثق على `main`: [#123](https://github.com/nahda-construction/AlNahda-ERP/pull/123) عند `fa4cfeaa3ce7c9875d6ba45c3c89365a57ba0529`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48914393289). يثبت قراءة المحاسب الاصطناعي لمحضر البضاعة وأصله النافذ قبل الفاتورة، ومجاميع كل بند من كل محاضره، بلا أثر أعمال. [دليل قراءة المحضر](evidence/c01b-goods-receipt-read.md) · [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/123#issuecomment-7641494721). شاهد فاتورة الخدمة متعددة البنود [#121](https://github.com/nahda-construction/AlNahda-ERP/pull/121) وصرف SU [#118](https://github.com/nahda-construction/AlNahda-ERP/pull/118) باقيان في نطاقهما المختبري.
 
-تبقى [#111](https://github.com/nahda-construction/AlNahda-ERP/pull/111) شريحة خدمة بسطر واحد في مسارها السابق. أُغلق دليل [#115](https://github.com/nahda-construction/AlNahda-ERP/issues/115) للمختبر لا للفواتير الاعتيادية متعددة البنود ولا للترحيل أو البضاعة. قراءة أصل محضر البضاعة قبل الفاتورة في C01-ب منفصلة وغير مأذونة بعد.
+تبقى [#111](https://github.com/nahda-construction/AlNahda-ERP/pull/111) شريحة خدمة بسطر واحد في مسارها السابق. [#115](https://github.com/nahda-construction/AlNahda-ERP/issues/115) مثبت مختبريًا لبندين دون تعميم على المسار الاعتيادي أو الترحيل. [#123](https://github.com/nahda-construction/AlNahda-ERP/pull/123) يضيف شاهد قراءة البضاعة قبل الفاتورة، لا اعتماد شراء أو فحص أو منح إتاحة فعلية.
 
-أساس التنفيذ الموثق: `76b936c929d2ddba4eaf31d5badf9f4df36da0a7`. يطابق هذا الحقل أحدث دمج وظيفي موثق، وليس آخر التزام توثيقي.
+أساس التنفيذ الموثق: `fa4cfeaa3ce7c9875d6ba45c3c89365a57ba0529`. يطابق هذا الحقل أحدث دمج وظيفي موثق، وليس آخر التزام توثيقي.
 
 | المسار | الحالة المثبتة | نقطة الاستئناف والمانع |
 | --- | --- | --- |
@@ -84,7 +84,7 @@
 | [#106](https://github.com/nahda-construction/AlNahda-ERP/pull/106) | متابعة استلام المشتريات الداخلية (07.8) | `56419ddc143afd7e7c4746e2fc248dfae1d51310` | [فحوص push على main ناجحة 4/4](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48436906884) |
 | [#111](https://github.com/nahda-construction/AlNahda-ERP/pull/111) | فاتورة خدمة مباشرة حتى قرار المدير (C01-أ، اصطناعي فقط) | `4ce0c7c5b9202bd9893ac59e38f5a91b2be57a93` | [فحوص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48878475286) |
 
-**نقطة الاستئناف التالية:** نتيجة #115 المختبرية مثبتة في [#121](https://github.com/nahda-construction/AlNahda-ERP/pull/121)؛ لا تكرار لها دون فرق. شاهد قراءة C01-ب قبل الفاتورة تالي التنفيذ بعد نفاذ [عقد G3 للشاهد المعزول](reference/c01b-receipt-read-g3-commissioning.md) بالدمج وفحص push المطابق. ST مستقل وغير مأذون. لا تغير حالة بوابات التشغيل والمالية.
+**نقطة الاستئناف التالية:** بعد [#123](https://github.com/nahda-construction/AlNahda-ERP/pull/123)، أقرب عمل مستقل هو [#126](https://github.com/nahda-construction/AlNahda-ERP/issues/126) لإظهار الحصر الكمي المراجع في نفس المسودة الفنية للمهندس المكلّف، دون إدخال ثانٍ. لا يبدأ قبل نفاذ [عقد G3 للحصر الفني](reference/c03a-technical-draft-handoff-g3-commissioning.md) بالدمج وفحص push المطابق. دورة الشراء الكاملة والنقل ST والمالية الحية مفتوحة وفق موانعها.
 
 ## لقطة الاستئناف في ٤ ديسمبر ٢٠٢٦ (تاريخية)
 
