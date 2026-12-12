@@ -1,10 +1,12 @@
 # حالة مشروع ERP ونقطة الاستئناف
 
-## الحالة المؤكدة بعد اختبار بضاعة من شراء مباشر قائم
+## الحالة المؤكدة بعد اختبار الفاتورة اللاحقة على محضرين
 
 **هدف المشروع:** النظام الكامل بوظائفه وواجهاته وفق الخطة الأصلية، وليس نسخة مصغرة كتسليم مستقل. يستمر التطوير والقبول الميداني بالتوازي؛ يوقف كل مانع العمل الذي يعتمد عليه فقط. راجع [سجل القرارات](decisions_ledger.md) و[الموانع](open_blockers.md) و[أدلة القبول](acceptance_tests.md).
 
-أحدث دمج وظيفي موثق على `main`: [#144](https://github.com/nahda-construction/AlNahda-ERP/pull/144) عند `a6dc377facf220b85d367f4eb10636974ee25893`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48944858115)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/144#issuecomment-7646881775). شراء بضاعة قائم ببندين وأصل شراء ومحضر وفاتورة، مع إذن سابق مستقل، وقرار مراجعة واحد غير مالي. ثبت حجب فرق بند رغم الإجمالي الصحيح، وحجب تجاوز المقبول وفقد صف مصدر. [دليل الشراء المباشر](evidence/c01b-direct-goods.md). يبقى اختبار فاتورة لاحقة بعد تخصيص سابق على محضرين، وحسم GAP‑18/19/21 والقبول التشغيلي. لا إقفال C01 أو #116.
+أحدث شاهد مختبري مدمج: [#146](https://github.com/nahda-construction/AlNahda-ERP/pull/146) عند `540145017bb125cde17241f12c3fff5517dd2e57`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48948687654)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/146#issuecomment-7647542283). [دليل الفاتورة اللاحقة](evidence/c01b-repeat-invoice.md). مطابقة سابقة حقيقية في بيانات الاختبار خصصت ٤٥ عبر محضرين، فكان المتاح ٢٠/٦. مرّت فاتورة ٢٠/٦ إلى مراجعة غير مالية واحدة وحُجبت ٢١/٦ قبل المدير. لم تُنشئ واجهة الفاتورة تخصيصًا جديدًا ولم تغيّر المخزون أو المالية. دليل مختبري فقط؛ لا حجز أو مطابقة متزامنة، ولا إقفال لـ C01 أو #116 أو UAT-PR-02.
+
+أحدث دمج وظيفي موثق على `main`: [#144](https://github.com/nahda-construction/AlNahda-ERP/pull/144) عند `a6dc377facf220b85d367f4eb10636974ee25893`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48944858115)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/144#issuecomment-7646881775). شراء بضاعة قائم ببندين وأصل شراء ومحضر وفاتورة، مع إذن سابق مستقل، وقرار مراجعة واحد غير مالي. ثبت حجب فرق بند رغم الإجمالي الصحيح، وحجب تجاوز المقبول وفقد صف مصدر. [دليل الشراء المباشر](evidence/c01b-direct-goods.md). يبقى حسم GAP‑18/19/21 والقبول التشغيلي. لا إقفال C01 أو #116.
 
 شاهد الأمر الرسمي ومحضرين السابق: [#142](https://github.com/nahda-construction/AlNahda-ERP/pull/142) عند `1a0d7c217e57c4213affb31afbe7cb386efc947f`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48940746939)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/142#issuecomment-7646174675). من أمر واحد ومحضرين أصليين مستقلين إلى قرار غير مالي على نفس الفاتورة والأصول الثلاثة. حُجب تجاوز المقبول وفقد مصدر بعد الانتظار رغم كفاية المحضر الأول. [دليل المحضرين](evidence/c01b-two-inspections.md). يبقى إثبات فاتورة لاحقة بعد تخصيص سابق على محضرين، ومسار البضاعة بالشراء المباشر والقبول التشغيلي GAP‑18/19/21 خارج هذا الشاهد. لا إقفال C01 أو #116 ولا عمل مالي.
 
@@ -90,7 +92,7 @@
 | [#106](https://github.com/nahda-construction/AlNahda-ERP/pull/106) | متابعة استلام المشتريات الداخلية (07.8) | `56419ddc143afd7e7c4746e2fc248dfae1d51310` | [فحوص push على main ناجحة 4/4](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48436906884) |
 | [#111](https://github.com/nahda-construction/AlNahda-ERP/pull/111) | فاتورة خدمة مباشرة حتى قرار المدير (C01-أ، اصطناعي فقط) | `4ce0c7c5b9202bd9893ac59e38f5a91b2be57a93` | [فحوص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48878475286) |
 
-**نقطة الاستئناف:** انتهى شاهد شراء مباشر قائم دون تفويض شراء جديد أو عمل مالي في [#144](https://github.com/nahda-construction/AlNahda-ERP/pull/144). اتجه إلى [فاتورة لاحقة بعد تخصيص سابق فعلي على محضرين](reference/c01b-repeat-invoice-g3-commissioning.md) بعد نفاذ إذنها. ابقِ المحضرين والشراء المباشر كما ثُبتا. [الموانع](open_blockers.md).
+**نقطة الاستئناف:** اكتمل [#146](https://github.com/nahda-construction/AlNahda-ERP/pull/146) في المختبر. التالي: تصميم المسار الاعتيادي الموحد من القوائم إلى قرار المدير، باستخدام الأصول وإصداراتها دون إعادة إدخال. حُسم التصميم في [عقد Staging](reference/c01-ordinary-invoice-staging-g3-commissioning.md) بعد [حسم مراجعتين مستقلتين](https://github.com/nahda-construction/AlNahda-ERP/issues/116#issuecomment-7647607404). ثبّت العقد نفسه على `main` مع فحص `push` مطابق ٤/٤، ثم أرسل التكليف صراحة؛ بيانات اصطناعية فقط، دون تشغيل أو سياسة جديدة. [الموانع](open_blockers.md).
 
 ## لقطة الاستئناف في ٤ ديسمبر ٢٠٢٦ (تاريخية)
 
