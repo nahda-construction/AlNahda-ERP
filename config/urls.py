@@ -54,3 +54,8 @@ if getattr(settings,"ERP_STAGING_GOODS_RECEIPT_PREVIEW",False):
 if getattr(settings, "ERP_C01_STAGING", False):
     urlpatterns += [path("employees/projects/<uuid:project_id>/invoice-review/",
                          include("apps.purchasing.synthetic_staging_invoice.urls"))]
+
+
+if getattr(settings, "ERP_DURABLE_INVOICE", False):
+    urlpatterns += [path("employees/projects/<uuid:project_id>/evidence/<uuid:task>/",
+                         include("apps.purchasing.durable_invoice.urls"))]

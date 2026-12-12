@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>فاتورة المورد • {{ state.reference|default:facts.reference }}</title>
+  <style>
+    body{margin:auto;max-width:64rem;padding:1rem;font:1rem/1.7 system-ui;color:#173340;background:#f3f6f7}
+    section,article{background:white;border:1px solid #cbd9dd;border-radius:.6rem;padding:1rem;margin:1rem 0}
+    h1,h2,p{margin:.4rem 0}a{color:#125779}input,button{font:inherit;padding:.35rem;border:1px solid #526b74;border-radius:.3rem;max-width:100%}
+    button{background:#095951;color:white;cursor:pointer;margin:.5rem 0}label{display:inline-block;margin:.3rem}
+    [role=alert]{color:#902b18}main{overflow-wrap:anywhere}nav a{display:block;margin:.3rem 0}
+    ol{padding-inline-start:1.5rem}li{margin:.6rem 0}article input{width:10rem}
+  </style>
+</head>
+<body><main>
+<a href="{% url 'test_transactions:project' project %}">العودة إلى المشروع</a>
+<h1>فاتورة المورد <bdi id="reference">{{ state.reference|default:"" }}</bdi></h1>
+<p>تجربة داخلية • لا تُنشئ المراجعة تخصيصًا أو ذمة أو قيدًا أو سدادًا.</p>
+<strong id="status" data-status="{{ state.status }}">
+  {% if state.status == 'EMPTY' %}لم تُنشأ مسودة بعد{% elif state.status == 'DRAFT' %}مسودة
+  {% elif state.status == 'SUBMITTED' %}بانتظار مراجعة المدير{% elif state.status == 'RETURNED' %}معادة للتصحيح
+  {% elif state.status == 'REVIEWED' %}تمت المراجعة غير المالية{% endif %}
+</strong>
+{% if state.version %}<p>معرّف النسخة <bdi id="version">{{ state.version }}</bdi></p>{% endif %}
+{% if not state.eligible %}
+<p role="alert">تغيّر المصدر أو تعذّر التحقق من أهليته. لا يجوز إرسال النسخة السابقة أو إتمام مراجعتها.
+  {% if edit %}راجع المصدر الحالي أدناه قبل حفظ نسخة جديدة.{% else %}تظهر بيانات النسخة المحفوظة فقط.{% endif %}
+</p>
+{% endif %}
+<section>
+  <h2>مصدر البنود • <bdi>{{ facts.reference }}</bdi></h2>
+  <p>المورد <bdi>{{ facts.supplier }}</bdi> • العملة <bdi>{{ facts.currency }}</bdi></p>
+  <p>قرار المصدر <bdi>{{ facts.authority }}</bdi> • <bdi>{{ facts.permit }}</bdi></p>
+  {% for receipt in facts.receipts %}
+    <p>{{ receipt.reference }} • الإصدار <bdi>R{{ receipt.number }}</bdi> • {{ receipt.note }}</p>
+  {% endfor %}
+  {% if proof %}
+  <nav aria-label="الأصول">
+    {% if state.digest and state.version %}
+      <a id="invoice-pdf" target="_blank" rel="noopener" href="{% url 'dur-invoice-pdf' project task state.version state.digest %}">معاينة أصل الفاتورة PDF</a>
+    {% endif %}
+    {% if not state.eligible %}<p>{% if edit %}أدلة المصدر الحالية للتصحيح{% else %}أدلة المصدر المرتبطة بالنسخة المحفوظة{% endif %}</p>{% endif %}
+    <a class="source-pdf" target="_blank" rel="noopener" href="{% url 'dur-proof' project task event proof.record proof.order_digest %}">إثبات الشراء {{ proof.reference }}</a>
+    {% for receipt in proof.receipts %}
+      <a class="source-pdf" target="_blank" rel="noopener" href="{% url 'dur-proof' project task event receipt.version receipt.digest %}">محضر {{ receipt.reference }} • <bdi>R{{ receipt.number }}</bdi></a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+</section>
+{% if edit %}
+<form id="{{ edit }}" method="post"{% if edit == 'create' %} enctype="multipart/form-data"{% endif %}>
+  {% csrf_token %}<input type="hidden" name="ticket" value="{{ ticket }}">
+  {% if edit == "create" %}
+    <label>رقم الفاتورة كما ورد من المورد <input required name="reference" maxlength="160"></label>
+    <label>أصل الفاتورة الاصطناعي PDF <input required type="file" name="pdf" accept="application/pdf"></label>
+  {% endif %}
+  <p>تُحسب المقارنة عند الحفظ. قبل الحفظ الأول تظهر الكميات المتاحة وأسعار المصدر.</p>
+{% endif %}
+{% for row in rows %}
+<article>
+  <h2>البند {{ forloop.counter }} • {{ row.source.code }} • {{ row.source.unit }}</h2>
+  {% for r in row.source.receipts %}
+    <details><summary>محضر {{ r.reference }} • المقبول {{ r.accepted }} • المستخدم {{ r.used }}</summary>
+      <p>وارد {{ r.received }} • مرفوض {{ r.rejected }} • معلّق {{ r.pending }}</p>
+      <p>معرّف الإصدار <bdi>{{ r.version }}</bdi> • التغطية <bdi>{{ r.coverage }}</bdi></p>
+    </details>
+  {% endfor %}
+  <p>المتاح <bdi class="available">{{ row.source.available }}</bdi> × سعر المصدر {{ row.source.price }}
+     = صافي المتاح <bdi class="original-net" dir="ltr">{{ row.original }}</bdi></p>
+  {% if edit %}
+    <label>كمية الفاتورة <input required dir="ltr" name="q{{ forloop.counter }}" value="{{ row.qty }}"></label>
+    <label>سعر الوحدة <input required dir="ltr" name="p{{ forloop.counter }}" value="{{ row.price }}"></label>
+  {% else %}
+    <p>الإدخال <bdi>{{ row.qty }} × {{ row.price }}</bdi></p>
+  {% endif %}
+  <p>صافي الإدخال <bdi class="entered-net" dir="ltr">{{ row.entered }}</bdi> •
+    فرق القيمة عن المتاح <bdi class="value-diff" dir="ltr">{{ row.difference }}</bdi> {{ facts.currency }}</p>
+  {% if row.blocked %}<p role="alert" class="problem">تحقق من سقف الكمية وسعر الوحدة لهذا البند قبل الإرسال.</p>{% endif %}
+</article>
+{% endfor %}
+<section>
+  <h2>الإجمالي • {{ facts.currency }}</h2>
+  <p>إجمالي المتاح <bdi id="original-total" dir="ltr">{{ original_total }}</bdi>
+    • إجمالي الفاتورة <bdi id="entered-total" dir="ltr">{{ entered_total }}</bdi></p>
+</section>
+{% if edit %}<button name="action" value="{{ edit }}">حفظ المسودة وفحص البنود</button></form>{% endif %}
+{% if 'send' in state.actions %}
+<form method="post" id="send">
+  {% csrf_token %}<input type="hidden" name="ticket" value="{{ ticket }}">
+  <button name="action" value="send">إرسال النسخة المحفوظة للمدير</button>
+</form>
+{% endif %}
+{% if 'review' in state.actions %}
+<form method="post" id="review">
+  {% csrf_token %}<input type="hidden" name="ticket" value="{{ ticket }}">
+  <button name="action" value="review">إتمام المراجعة غير المالية</button>
+</form>
+{% endif %}
+{% if 'return' in state.actions %}
+<form method="post" id="return">
+  {% csrf_token %}<input type="hidden" name="ticket" value="{{ ticket }}">
+  <label>سبب الإرجاع <input required maxlength="240" name="reason"></label>
+  <button name="action" value="return">إرجاع للتصحيح</button>
+</form>
+{% endif %}
+<section>
+  <h2>تاريخ النسخ والقرارات</h2>
+  <ol id="history">
+    {% for e in state.history %}
+      <li>{{ e.created_at }} • {{ e.status }} • الموظف {{ e.actor }} • {{ e.reason }}
+        <details><summary>النسخة <bdi>{{ e.revision }}</bdi></summary>
+          <p>الحدث <bdi>{{ e.id }}</bdi></p>
+          {% for item in e.items %}<p>البند {{ forloop.counter }} • <bdi>{{ item.quantity }} × {{ item.price }}</bdi></p>{% endfor %}
+          {% for r in e.facts.receipts %}<p>{{ r.reference }} • <bdi>R{{ r.number }}</bdi> • <bdi>{{ r.version }}</bdi></p>{% endfor %}
+        </details>
+      </li>
+    {% endfor %}
+  </ol>
+</section>
+</main></body></html>

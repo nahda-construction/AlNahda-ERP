@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مراجعة المصدر • {{ facts.reference }}</title>
+<style>
+body{max-width:64rem;margin:auto;font:1rem/1.8 system-ui;color:#14343b;background:#f3f7f8;padding:1rem}
+article,section{margin:1rem 0;background:white;padding:1rem;border:1px solid #cad9df;border-radius:.5rem}
+button,input{font:inherit;margin:.35rem;padding:.35rem}button{background:#095951;color:white;border:0;border-radius:.3rem}
+a{color:#125779}details{overflow-wrap:anywhere}
+</style></head><body><main>
+<a href="{% url 'test_transactions:project' project %}">العودة للمشروع</a>
+<h1>{% if facts.route == "DIRECT" %}شراء مباشر سابق{% else %}مراجعة أمر رسمي{% endif %} • {{ facts.reference }}</h1>
+<p>تجربة داخلية • {{ facts.kind }} • المورد {{ facts.supplier }} • {{ facts.currency }}</p>
+<section>
+{% if facts.record %}
+<a id="order-pdf" href="{% url 'dur-source-pdf' project task facts.record facts.order_digest %}">أصل دليل الشراء</a>
+<p>مرجع التسجيل {{ facts.order_note }} • إصدار {{ facts.record }}</p>
+{% endif %}
+{% if facts.authority %}<p id="authority">قرار {{ facts.authority }} • {{ facts.permit }}</p>{% endif %}
+{% if order %}
+<form id="{{ order.name }}" method="post" enctype="multipart/form-data">{% csrf_token %}
+<input type="hidden" name="ticket" value="{{ order.ticket }}">
+{% if order.file %}<input type="file" name="pdf" accept="application/pdf" required>{% endif %}
+<label>مرجع الدليل أو القرار <input required name="note" maxlength="240"></label><button>{{ order.label }}</button>
+</form>{% endif %}
+</section>
+<p id="eligibility" data-blocker="{{ facts.blocker }}">{% if facts.eligible %}مؤهل لإعداد فاتورة{% else %}غير متاح للإرسال • {{ facts.blocker }}{% endif %}</p>
+{% for row in facts.rows %}
+<article><h2>{{ row.code }} • {{ row.unit }}</h2>
+<p>المطلوب {{ row.ordered }} • السعر {{ row.price }} • المتاح بعد التخصيص عند الأهلية
+<bdi class="available">{{ row.available|default_if_none:"غير محدد" }}</bdi></p>
+{% for r in row.receipts %}
+<p>{{ r.reference }} • وارد {{ r.received }} • مقبول {{ r.accepted }} • مرفوض {{ r.rejected }} • معلق {{ r.pending }} • مستخدم {{ r.used }}</p>
+{% endfor %}</article>
+{% endfor %}
+{% for r in facts.receipts %}
+<section data-receipt="{{ r.receipt }}" data-state="{{ r.status }}">
+<h2>{{ r.reference }} • {{ r.status }} {% if r.number %}R{{ r.number }}{% endif %}</h2>
+{% if r.version %}<a class="receipt-pdf" href="{% url 'dur-source-pdf' project task r.version r.digest %}">أصل المحضر</a>{% endif %}
+<details><summary>السجل وبصمة الأصل</summary>{{ r.digest|default:"" }}
+{% for e in r.history %}<p>{{ e.time }} • {{ e.actor }} • {{ e.status }} • {{ e.version }} • {{ e.note }}</p>{% endfor %}</details>
+{% for op in r.commands %}
+<form method="post" class="{{ op.name }}" enctype="multipart/form-data">{% csrf_token %}
+<input type="hidden" name="ticket" value="{{ op.ticket }}">
+{% if op.file %}<input name="pdf" type="file" accept="application/pdf" required>{% endif %}
+<label>الوصف أو السبب <input name="note" maxlength="240" required></label><button>{{ op.label }}</button>
+</form>
+{% endfor %}</section>
+{% endfor %}
+</main></body></html>

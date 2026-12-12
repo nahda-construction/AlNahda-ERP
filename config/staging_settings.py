@@ -171,3 +171,12 @@ if ERP_C01_STAGING:
         raise ImproperlyConfigured("C01 requires a dedicated Staging profile.")
     validate(globals())
     MIDDLEWARE = ["apps.purchasing.synthetic_staging_invoice.runtime.Admission", *MIDDLEWARE]
+
+
+ERP_DURABLE_INVOICE = os.environ.get("ERP_DURABLE_INVOICE") == "1"
+if ERP_DURABLE_INVOICE:
+    from apps.purchasing.durable_invoice.runtime import binding
+    if ERP_C01_STAGING or any(v is True for k, v in globals().items() if k.startswith("ERP_STAGING_")):
+        raise ImproperlyConfigured("Dedicated invoice rehearsal required.")
+    binding(globals())
+    MIDDLEWARE = ["apps.purchasing.durable_invoice.runtime.Guard", *MIDDLEWARE]
