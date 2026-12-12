@@ -574,7 +574,6 @@ BEGIN
     SELECT * INTO doc FROM d.draft WHERE id=inv AND task=t;
     IF inv IS NOT NULL AND NOT FOUND THEN RETURN NULL; END IF;
     SELECT version INTO route FROM d.workflow WHERE invoice=inv;
-    IF route IS NOT NULL AND NOT ('original'=ANY(granted)) THEN RETURN NULL; END IF;
     SELECT * INTO current_event FROM d.event e WHERE e.invoice=inv
         AND NOT EXISTS(SELECT FROM d.event next WHERE next.previous=e.id);
     stage := coalesce(current_event.status,'EMPTY');
@@ -624,6 +623,9 @@ BEGIN
         IF stage='SUBMITTED' AND NOT prepared AND current_event.actor<>u AND 'return'=ANY(granted)
         THEN actions := array_append(actions,'return'); END IF;
     END IF;
+    -- On pinned drafts keep only B1's independent return exception without file access.
+    IF route IS NOT NULL AND NOT ('original'=ANY(granted))
+       AND NOT ('return'=ANY(actions)) THEN RETURN NULL; END IF;
     WITH RECURSIVE chain AS (
         SELECT e.*,1 AS seq FROM d.event e WHERE e.invoice=inv AND e.previous IS NULL
         UNION ALL

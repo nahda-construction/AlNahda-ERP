@@ -278,7 +278,56 @@ def separate(f, db, s, page):
     assert not records(db)["bundle"]
     assert fo.post(winner, s.url, requests[index]) == 302 and b1.events(db, s) == after
     print("PASS handoff without re-entry, two eligible senders waiting, one submission, 409 loser, exact replay")
-    return winner, requests[index]
+    return return_without_original(f, db, s, winner, requests[index], (s.sender, "buy")[index])
+
+
+def return_without_original(f, db, s, sender, request, name):
+    manager = b1.visit(f, s, "manager")
+    submitted = b1.events(db, s)
+    current = submitted[-1]
+    review = b1.form_data(manager.locator("#review"))
+    links = manager.locator("#invoice-pdf,.source-pdf").evaluate_all("links => links.map(a => a.href)")
+    assert len(links) == 4
+    assert manager.request.get(f.origin+s.preview).status == 200
+    toggle(db, s, name, "original", False)
+    toggle(db, s, "manager", "original", False)
+    saved = records(db)
+    assert sender.request.get(s.url).status == 404
+    assert fo.post(sender, s.url, request) == 404
+    manager.reload()
+    fo.status(manager, "SUBMITTED")
+    expect(manager.locator("#version")).to_have_text(current[0])
+    expect(manager.locator("form")).to_have_count(1)
+    expect(manager.locator("#invoice-pdf,.source-pdf,#review,a[href*='?workflow=']")).to_have_count(0)
+    for url in [*links, f.origin+s.preview]:
+        assert manager.request.get(url).status == 404
+    assert fo.post(manager, s.url, review) == 404
+    assert records(db) == saved
+    manager.locator("#return input[name=reason]").fill("SYN-RETURN")
+    decision = b1.form_data(manager.locator("#return"))
+    manager.locator("#return button").click()
+    expect(manager).to_have_url(f.origin+s.base)
+    events = b1.events(db, s)
+    assert events[:-1] == submitted
+    assert events[-1][1:] == ("RETURNED", s.users["manager"].pk, current[3], current[0],
+                              current[5], current[6], "SYN-RETURN")
+    saved = records(db)
+    assert manager.request.get(s.url).status == 404
+    assert fo.post(manager, s.url, decision) == 404 and records(db) == saved
+    print("PASS after submission without original: sender hidden, manager files/preview/review denied, "
+          "one exact return, replay denied")
+    toggle(db, s, name, "original", True)
+    toggle(db, s, "manager", "original", True)
+    author = b1.visit(f, s, s.author)
+    fo.status(author, "RETURNED")
+    author.locator("#save-draft").click()
+    fo.status(author, "DRAFT")
+    sender.goto(s.url)
+    resend = b1.form_data(sender.locator("#send"))
+    sender.locator("#send button").click()
+    expect(sender).to_have_url(f.origin+s.base)
+    assert fo.post(manager, s.url, decision) == 409
+    return sender, resend
 
 
 def decide(f, db, s, sender, request):
@@ -301,7 +350,8 @@ def decide(f, db, s, sender, request):
     assert records(db) == saved
     events = b1.events(db, s)
     assert events[0] == s.initial
-    assert [e[1] for e in events] == ["DRAFT"]*3 + ["SUBMITTED", "REVIEWED"]
+    correction = ["SUBMITTED", "RETURNED", "DRAFT"] if s.sender != s.author else []
+    assert [e[1] for e in events] == ["DRAFT"]*3 + correction + ["SUBMITTED", "REVIEWED"]
     assert events[-1][2:4] == (s.users["manager"].pk, events[-2][3])
     assert all(e[6] == s.initial[6] and e[5]["rows"] == s.source["rows"] for e in events)
     assert db.execute("SELECT id::text, body FROM d.draft").fetchall() == [(s.invoice, s.pdf)]
