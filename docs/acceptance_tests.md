@@ -1,5 +1,9 @@
 # نتائج القبول ومراجع الاختبار
 
+## C03-أ: عرض الحصر المراجع في المسودة الفنية
+
+[#130](https://github.com/nahda-construction/AlNahda-ERP/pull/130) على `bc708e8398a4f5c15908af9814d514ed5657357f`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48920132078)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/130#issuecomment-7642424008). [دليل المسودة الفنية](evidence/c03a-technical-draft-handoff.md). تعبئة تلقائية لنفس المسودة الثابتة من زوجين أصليين للقياس والتحقق، واستمرار قراءة المهندس المكلف بعد سحب حق المُعد، دون أثر أعمال من القارئ. وثبت نفس المعرف في ٢٠ ← ٢٠ ← ٣٥ مع عدم تكرار التحقق. لا مستخلص تشغيلي أو اعتماد أو تسعير أو استحقاق مالي أو صلاحية فعلية؛ إنشاء المستخلص وسياسة GAP‑12/13 وقبول التشغيل مفتوحة.
+
 ## C01-ب — شاهد قراءة دليل البضاعة قبل الفاتورة
 
 [#123](https://github.com/nahda-construction/AlNahda-ERP/pull/123) عند `fa4cfeaa3ce7c9875d6ba45c3c89365a57ba0529`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48914393289)، [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/123#issuecomment-7641494721) على الرأس `02c274b3af603cad36c257e9790e1163c10f68a9`. [دليل قراءة المحضر](evidence/c01b-goods-receipt-read.md): أصناف ومحاضر متعددة، أصل نافذ، وقائمة وتفاصيل وملف وفق الحق الفعلي دون كتابة أعمال. الشاهد اصطناعي فقط، لا قبول ميداني أو إقفال C01-ب كاملة.

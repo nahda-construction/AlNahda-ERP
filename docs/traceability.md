@@ -1,5 +1,9 @@
 # التتبع — مرجع حي
 
+## C03-أ: الحصر الفني ومسودته
+
+[عقد اختبار المسودة](reference/c03a-technical-draft-handoff-g3-commissioning.md) ← [دليل المسودة الفنية](evidence/c03a-technical-draft-handoff.md) ← [#130](https://github.com/nahda-construction/AlNahda-ERP/pull/130) على `bc708e8398a4f5c15908af9814d514ed5657357f`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48920132078)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/130#issuecomment-7642424008). تعبئة تلقائية لنفس المسودة الثابتة من زوجين أصليين للقياس والتحقق، واستمرار قراءة المهندس المكلف بعد سحب حق المُعد، دون أثر أعمال من القارئ. لا مستخلص تشغيلي أو اعتماد أو تسعير أو استحقاق مالي أو صلاحية فعلية؛ إنشاء المستخلص وسياسة GAP‑12/13 وقبول التشغيل مفتوحة.
+
 **خريطة الاستئناف للمسارات الحالية:** [حالة المشروع](project_state.md) ← [اعتماد/إذن](decisions_ledger.md) ← [القبول والدليل](acceptance_tests.md) ← [الموانع](open_blockers.md). S2‑01 تُراجع على [بطاقة الميزانية عند G3](https://github.com/nahda-construction/AlNahda-ERP/blob/133c398356cf5b1458f88c7cdbccb23168d2456a/docs/reference/s2-01-budget-versioning.md) و[#25](https://github.com/nahda-construction/AlNahda-ERP/pull/25)؛ مصدر التكلفة في مسودة [#24](https://github.com/nahda-construction/AlNahda-ERP/pull/24)؛ الواجهات من [G2 2A](reference/source/ERP-02_G2_2A_AR.md) و[SRS](reference/handover-v1.6/master_srs.md). لا تغيير لمعرفات التتبع أو شروطها.
 
 ## SRS-023 — قراءة البضاعة قبل الفاتورة
