@@ -1,5 +1,9 @@
 # التتبع — مرجع حي
 
+## SRS-028 / #115 و#120 وUAT-PR-02 · الربط من القائمة المعتادة
+
+[SRS-023/028](reference/handover-v1.6/decisions_ledger.md) ← [عقد G3](reference/c01-ordinary-invoice-staging-g3-commissioning.md) ← [دليل Staging](evidence/c01-ordinary-invoice-staging.md) ← [#148](https://github.com/nahda-construction/AlNahda-ERP/pull/148) عند `58338d4c1512eb99048329431e253b2d2a0e378d`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48953319630)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/148#issuecomment-7648417093). لا تشغيل أو منح فعلية أو تخصيص أو ترحيل؛ لا يغلق C01 أو #115/#116/#120 أو UAT-PR-02.
+
 ## تخصيص سابق عبر محضرين إلى فاتورة لاحقة · C01-ب / UAT-PR-02
 
 [SRS-023/028](reference/handover-v1.6/decisions_ledger.md) ← [عقد الاختبار](reference/c01b-repeat-invoice-g3-commissioning.md) ← [دليل الفاتورة اللاحقة](evidence/c01b-repeat-invoice.md) ← [#146](https://github.com/nahda-construction/AlNahda-ERP/pull/146) عند `540145017bb125cde17241f12c3fff5517dd2e57`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48948687654)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/146#issuecomment-7647542283). دليل مختبري فقط؛ لا حجز أو مطابقة متزامنة، ولا إقفال لـ C01 أو #116 أو UAT-PR-02.
