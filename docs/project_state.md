@@ -1,14 +1,14 @@
 # حالة مشروع ERP ونقطة الاستئناف
 
-## الحالة المؤكدة بعد إثبات الصرف SU
+## الحالة المؤكدة بعد إثبات فاتورة الخدمة متعددة البنود
 
 **هدف المشروع:** النظام الكامل بوظائفه وواجهاته وفق الخطة الأصلية، وليس نسخة مصغرة كتسليم مستقل. يستمر التطوير والقبول الميداني بالتوازي؛ يوقف كل مانع العمل الذي يعتمد عليه فقط. راجع [سجل القرارات](decisions_ledger.md) و[الموانع](open_blockers.md) و[أدلة القبول](acceptance_tests.md).
 
-أحدث دمج وظيفي موثق على `main`: [#118](https://github.com/nahda-construction/AlNahda-ERP/pull/118) عند `7fecd184621f78cfe7102783874eb025ee0cf47c`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48900709236). تثبت SU دورة صرف صنفين من طلب الموظف لاعتماد المدير والرصيد الحالي في المختبر فقط.
+أحدث دمج وظيفي موثق على `main`: [#121](https://github.com/nahda-construction/AlNahda-ERP/pull/121) عند `76b936c929d2ddba4eaf31d5badf9f4df36da0a7`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48907903160). يثبت مراجعة فاتورة خدمة ببندين في المختبر حتى قرار غير مالي، وحجب الخطأ المانع قبل قائمة المدير؛ [سجل إثبات البندين](evidence/c01a-multiline-invoice-review.md). الصرف SU مثبت سابقًا في [#118](https://github.com/nahda-construction/AlNahda-ERP/pull/118) لصنفين في المختبر، ولا يشمل ST.
 
-تبقى [#111](https://github.com/nahda-construction/AlNahda-ERP/pull/111) شريحة فاتورة خدمة بسطر واحد ([الدليل المستقل: ٥٣ اختبارًا والمتصفح](https://github.com/nahda-construction/AlNahda-ERP/pull/111#issuecomment-7635256699))، ولا تكفي لإقفال [#115](https://github.com/nahda-construction/AlNahda-ERP/issues/115).
+تبقى [#111](https://github.com/nahda-construction/AlNahda-ERP/pull/111) شريحة خدمة بسطر واحد في مسارها السابق. أُغلق دليل [#115](https://github.com/nahda-construction/AlNahda-ERP/issues/115) للمختبر لا للفواتير الاعتيادية متعددة البنود ولا للترحيل أو البضاعة. قراءة أصل محضر البضاعة قبل الفاتورة في C01-ب منفصلة وغير مأذونة بعد.
 
-أساس التنفيذ الموثق: `7fecd184621f78cfe7102783874eb025ee0cf47c`. يطابق هذا الحقل أحدث دمج وظيفي موثق، وليس آخر التزام توثيقي.
+أساس التنفيذ الموثق: `76b936c929d2ddba4eaf31d5badf9f4df36da0a7`. يطابق هذا الحقل أحدث دمج وظيفي موثق، وليس آخر التزام توثيقي.
 
 | المسار | الحالة المثبتة | نقطة الاستئناف والمانع |
 | --- | --- | --- |
@@ -84,7 +84,7 @@
 | [#106](https://github.com/nahda-construction/AlNahda-ERP/pull/106) | متابعة استلام المشتريات الداخلية (07.8) | `56419ddc143afd7e7c4746e2fc248dfae1d51310` | [فحوص push على main ناجحة 4/4](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48436906884) |
 | [#111](https://github.com/nahda-construction/AlNahda-ERP/pull/111) | فاتورة خدمة مباشرة حتى قرار المدير (C01-أ، اصطناعي فقط) | `4ce0c7c5b9202bd9893ac59e38f5a91b2be57a93` | [فحوص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48878475286) |
 
-**نقطة الاستئناف التالية:** [#118](https://github.com/nahda-construction/AlNahda-ERP/pull/118) مدمج ومتحقق لصرف SU وحده؛ لا يعاد فتحه بلا فرق. التالي تثبيت عقد [#115](https://github.com/nahda-construction/AlNahda-ERP/issues/115) لعدة بنود وكشف الخطأ قبل الرفع للمدير، غير مالي وبلا برمجة قبل G3 والإذن؛ وبالتوازي تحضير إثبات قراءة البضاعة C01-ب. النقل ST مفتوح ولا ينتقل إليه إذن SU.
+**نقطة الاستئناف التالية:** نتيجة #115 المختبرية مثبتة في [#121](https://github.com/nahda-construction/AlNahda-ERP/pull/121)؛ لا تكرار لها دون فرق. شاهد قراءة C01-ب قبل الفاتورة تالي التنفيذ بعد نفاذ [عقد G3 للشاهد المعزول](reference/c01b-receipt-read-g3-commissioning.md) بالدمج وفحص push المطابق. ST مستقل وغير مأذون. لا تغير حالة بوابات التشغيل والمالية.
 
 ## لقطة الاستئناف في ٤ ديسمبر ٢٠٢٦ (تاريخية)
 
