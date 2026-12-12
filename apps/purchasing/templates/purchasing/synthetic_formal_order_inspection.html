@@ -1,0 +1,127 @@
+{% load l10n %}
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>الشراء الرسمي وفحص البضاعة</title>
+  <style>
+    body {font:1rem/1.8 sans-serif;color:#15354a;background:#f4f7fa;margin:0}
+    main {max-width:54rem;margin:auto;padding:1rem}
+    article,fieldset,form {background:white;border:1px solid #c1ced8;border-radius:.6rem;padding:1rem;margin:.9rem 0}
+    table {width:100%;border-collapse:collapse}
+    th,td {border-bottom:1px solid #c1ced8;padding:.45rem;text-align:start}
+    a {color:#005986} h1 {font-size:1.45rem}
+    legend,strong {font-weight:bold;color:#00574e}
+    input,button {font:inherit;border:1px solid #467089;border-radius:.3rem;padding:.3rem .5rem;max-width:90%}
+    input[type=number] {width:8rem}
+    button {background:#00574e;color:white;cursor:pointer}
+    bdi,code {overflow-wrap:anywhere}
+    [role=alert] {color:#8d1d08}
+  </style>
+</head>
+<body><main>
+  <small>مختبر اصطناعي • لا إرسال إلى المورد أو أثر مالي أو مخزني</small>
+  {% if menu %}
+    <h1>الشراء الرسمي وفحص البضاعة</h1>
+    <a id="project" href="{% url 'fo-project' project %}">{{ data.project_name }} • الطلب والفحص</a>
+  {% else %}
+    <a href="{% url 'fo-menu' %}">المشروعات</a>
+    <h1>{{ data.project_name }} • {{ data.supplier_name }}</h1>
+    {% if error %}
+      <p role="alert">{{ error }}</p>
+      <a href="{% url 'fo-project' project %}">الرجوع إلى السجل الحالي</a>
+    {% endif %}
+    <strong id="status" data-status="{{ data.status }}">
+      {% if data.status == 'EMPTY' %}{% if data.role == 'proposer' %}طلب جديد{% else %}لا توجد معاملة متاحة حاليًا{% endif %}
+      {% elif data.status == 'SUBMITTED' %}مقدّم للمدير
+      {% elif data.status == 'RETURNED' %}أعيد لاستكمال الدليل
+      {% elif data.status == 'APPROVED' %}صدر أمر الشراء
+      {% elif data.status == 'INSPECTED' %}سُجّل محضر الفحص{% endif %}
+    </strong>
+    {% if data.request %}
+      <p>الطلب <bdi id="request">{{ data.request }}</bdi> • الإصدار <bdi id="version">{{ data.version }}</bdi></p>
+    {% endif %}
+    {% if data.status == 'RETURNED' %}<p>سبب الإرجاع <span id="reason">{{ data.reason }}</span></p>{% endif %}
+    {% if data.approval %}
+      <p>قرار المدير <bdi id="approval">{{ data.approval }}</bdi></p>
+      <p>مرجع أمر الشراء <bdi id="order-ref">{{ data.order_ref }}</bdi></p>
+    {% endif %}
+    {% if data.receipt_ref %}<p>رقم المحضر <bdi id="receipt-ref">{{ data.receipt_ref }}</bdi></p>{% endif %}
+    {% if data.request or data.role == 'proposer' %}
+      <article>
+        {% if data.role != 'inspector' %}
+          {% if data.request %}
+            <p>مرجع المقارنة المرفق بالإصدار <bdi id="reference">{{ data.reference|default:"غير مرفق" }}</bdi></p>
+          {% endif %}
+          <p>المقارنة المختبرية <bdi>{{ comparison.reference }}</bdi> • {{ comparison.currency }}</p>
+          <p>بصمة المقارنة <code id="fingerprint" dir="ltr">{{ fingerprint }}</code></p>
+        {% endif %}
+        <table>
+          <thead><tr>
+            <th>الصنف</th><th>الوحدة</th>
+            {% if data.request %}<th>الكمية المطلوبة</th>{% endif %}
+            {% if data.role != 'inspector' %}<th>سعر الوحدة من المقارنة</th>{% endif %}
+          </tr></thead>
+          <tbody>
+          {% for line in comparison.lines %}
+            <tr>
+              <td><bdi>{{ line.code }}</bdi></td><td>{{ line.unit }}</td>
+              {% if data.request %}<td id="q{{ forloop.counter }}">{% if forloop.first %}{{ data.q1 }}{% else %}{{ data.q2 }}{% endif %}</td>{% endif %}
+              {% if data.role != 'inspector' %}<td>{{ line.price }}</td>{% endif %}
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </article>
+    {% endif %}
+
+    {% if submission %}
+      <form id="submit" method="post" action="{% url 'fo-submit' project %}">
+        {% csrf_token %}{{ submission.key }}{{ submission.previous }}
+        {% if data.status == 'RETURNED' %}
+          <input type="hidden" name="q1" value="{{ data.q1 }}">
+          <input type="hidden" name="q2" value="{{ data.q2 }}">
+        {% else %}
+          <p>{{ submission.q1.label_tag }} {{ submission.q1 }}</p>
+          <p>{{ submission.q2.label_tag }} {{ submission.q2 }}</p>
+        {% endif %}
+        <p><label><input type="checkbox" name="reference" value="{{ comparison.reference }}"
+          {% if data.status == 'RETURNED' %}required{% endif %}>إرفاق مرجع المقارنة المثبت</label></p>
+        <button type="submit">{% if data.status == 'RETURNED' %}إعادة تقديم الطلب{% else %}تقديم الطلب{% endif %}</button>
+      </form>
+    {% elif decision %}
+      <form id="decision" method="post" action="{% url 'fo-decision' project %}">
+        {% csrf_token %}{{ decision.key }}{{ decision.version }}{{ decision.fingerprint }}
+        {% if data.reference %}
+          <button type="submit" name="action" value="approve">اعتماد هذا الإصدار وإصدار الأمر</button>
+        {% else %}
+          <p>مرجع المقارنة غير مرفق بهذا الإصدار. يلزم إرجاعه لاستكماله.</p>
+          <p>{{ decision.reason.label_tag }} {{ decision.reason }}</p>
+          <button type="submit" name="action" value="return">إرجاع هذا الإصدار</button>
+        {% endif %}
+      </form>
+    {% elif inspection %}
+      <form id="inspect" method="post" enctype="multipart/form-data" action="{% url 'fo-inspect' project %}">
+        {% csrf_token %}{{ inspection.key }}{{ inspection.version }}
+        <fieldset>
+          <legend>{{ comparison.lines.0.code }} • {{ comparison.lines.0.unit }}</legend>
+          {{ inspection.received1.label_tag }} {{ inspection.received1 }}
+          {{ inspection.accepted1.label_tag }} {{ inspection.accepted1 }}
+          {{ inspection.rejected1.label_tag }} {{ inspection.rejected1 }}
+          <p>{{ inspection.reason1.label_tag }} {{ inspection.reason1 }}</p>
+        </fieldset>
+        <fieldset>
+          <legend>{{ comparison.lines.1.code }} • {{ comparison.lines.1.unit }}</legend>
+          {{ inspection.received2.label_tag }} {{ inspection.received2 }}
+          {{ inspection.accepted2.label_tag }} {{ inspection.accepted2 }}
+          {{ inspection.rejected2.label_tag }} {{ inspection.rejected2 }}
+          <p>{{ inspection.reason2.label_tag }} {{ inspection.reason2 }}</p>
+        </fieldset>
+        <p>سجّل سبب الرفض لكل بند له كمية مرفوضة.</p>
+        <p>{{ inspection.pdf.label_tag }} {{ inspection.pdf }}</p>
+        <button type="submit">حفظ محضر الفحص وأصله</button>
+      </form>
+    {% endif %}
+  {% endif %}
+</main></body></html>
