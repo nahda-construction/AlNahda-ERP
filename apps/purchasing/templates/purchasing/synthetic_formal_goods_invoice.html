@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>فواتير البضاعة • مراجعة داخلية</title>
+  <style>
+    body {font:1rem/1.8 sans-serif; color:#19384a; background:#f5f8fa; margin:0}
+    main {max-width:63rem; margin:auto; padding:1.2rem}
+    header,article,footer,section {border:1px solid #cbd7dd; border-radius:.75rem; background:white; padding:1rem; margin:1rem 0}
+    header {border-inline-start:5px solid #10665d}
+    h1,h2,h3,p {margin:.35rem 0} h1 {font-size:1.6rem} h2 {font-size:1.15rem}
+    small {color:#425f70} a {color:#08527e} nav a {margin-inline-end:1rem}
+    code,bdi {overflow-wrap:anywhere} details {font-size:.9rem; margin-top:.5rem}
+    summary {cursor:pointer} [role=alert] {color:#902b0b; font-weight:bold}
+    .lines {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(25rem,100%),1fr)); gap:1rem}
+    .lines article {margin:0; min-width:0} table {width:100%; border-collapse:collapse}
+    td,th {text-align:start; border-bottom:1px solid #d7e1e6; padding:.4rem}
+    input,button {font:inherit; border-radius:.4rem; padding:.35rem .65rem; margin:.2rem; box-sizing:border-box}
+    input {border:1px solid #6b818c; width:16rem; max-width:94%}
+    input[type=number] {width:100%; margin:0; min-width:0}
+    button {color:white; background:#0a5954; cursor:pointer; border:0}
+    .secondary {background:#334f64} #status {background:#e1f2ee; color:#07453e; border-radius:.3rem; padding:.2rem .5rem}
+  </style>
+</head>
+<body><main>
+  <small>مختبر اصطناعي • مراجعة غير مالية • لا تخصيص أو ترحيل</small>
+  {% if menu %}
+    <h1>فواتير البضاعة</h1>
+    <section>
+      <h2>{{ project_name }}</h2>
+      {% if scope %}
+        <a id="invoice" href="{% url 'gi-document' scope.project scope.invoice %}">فاتورة <bdi>{{ scope.number }}</bdi> • {{ label }}</a>
+      {% else %}
+        <p>لا توجد فاتورة متاحة للمراجعة.</p>
+      {% endif %}
+    </section>
+  {% else %}
+    <nav><a href="{% url 'gi-menu' %}">فواتير البضاعة</a></nav>
+    <header>
+      <small>{{ data.project_name }}</small>
+      <h1>فاتورة المورد <bdi id="number">{{ scope.number }}</bdi></h1>
+      <strong id="status" role="status" data-status="{{ data.status }}">{{ label }}</strong>
+      {% if data.version %}<p>الإصدار <bdi id="version">{{ data.version }}</bdi></p>{% endif %}
+      {% if data.reason %}<p>سبب الإرجاع <span id="reason">{{ data.reason }}</span></p>{% endif %}
+      {% if data.note %}<p>المرجع الداخلي المحفوظ <bdi id="note">{{ data.note }}</bdi></p>{% endif %}
+      {% if data.eligible %}
+        <p>أمر الشراء <bdi id="order-ref">{{ data.order_ref }}</bdi> • محضر الفحص <bdi id="receipt-ref">{{ data.receipt_ref }}</bdi> • R1</p>
+        <nav>
+          <a id="invoice-pdf" target="_blank" rel="noopener" href="{% url 'gi-file' scope.project scope.invoice 'invoice' scope.digest %}">أصل الفاتورة PDF</a>
+          <a id="receipt-pdf" target="_blank" rel="noopener" href="{% url 'gi-file' scope.project scope.invoice 'receipt' scope.source.pdf_digest %}">أصل المحضر PDF</a>
+        </nav>
+        <details>
+          <summary>هوية المستندات وبصماتها</summary>
+          <p>الفاتورة <bdi>{{ scope.invoice }}</bdi> • <code>{{ scope.digest }}</code></p>
+          <p>قرار إصدار الأمر <bdi id="approval">{{ data.approval }}</bdi></p>
+          <p>المحضر <bdi>{{ scope.source.receipt }}</bdi> • <code>{{ scope.source.pdf_digest }}</code></p>
+        </details>
+      {% endif %}
+    </header>
+    {% if data.eligible %}
+      {% if editable %}
+        <form id="save" method="post">
+          {% csrf_token %}<input type="hidden" name="ticket" value="{{ ticket }}">
+      {% endif %}
+      <div class="lines">
+        {% for row in data.rows %}
+          <article>
+            <h2>بند {{ forloop.counter }} • <bdi>{{ row.code }}</bdi> • {{ row.unit }}</h2>
+            <p>الوارد <bdi id="received{{ forloop.counter }}">{{ row.received }}</bdi> • المقبول <bdi id="accepted{{ forloop.counter }}">{{ row.accepted }}</bdi></p>
+            <p><strong>المتاح للفوترة <bdi id="available{{ forloop.counter }}">{{ row.available }}</bdi></strong></p>
+            <table>
+              <thead><tr><th>البيان</th><th>الكمية</th><th>سعر الوحدة</th></tr></thead>
+              <tbody>
+                <tr><th>أمر الشراء</th><td>{{ row.ordered }}</td><td>{{ row.price }}</td></tr>
+                <tr><th>أصل الفاتورة</th><td>{{ row.original.quantity }}</td><td>{{ row.original.price }}</td></tr>
+                {% if editable %}
+                  <tr>
+                    <th>الإدخال</th>
+                    <td><input type="number" required min="0.0001" step="0.0001" dir="ltr" name="q{{ forloop.counter }}" aria-label="كمية البند {{ forloop.counter }}" value="{{ row.qty }}"></td>
+                    <td><input type="number" required min="0" step="0.0001" dir="ltr" name="p{{ forloop.counter }}" aria-label="سعر البند {{ forloop.counter }}" value="{{ row.entered }}"></td>
+                  </tr>
+                {% else %}
+                  <tr><th>الإدخال المحفوظ</th><td>{{ row.qty }}</td><td>{{ row.entered }}</td></tr>
+                {% endif %}
+              </tbody>
+            </table>
+            <p>فرق قيمة البند عن الأصل <bdi class="difference">{{ row.difference }}</bdi></p>
+            {% if row.problem %}<p role="alert" id="problem{{ forloop.counter }}">{{ row.problem }}</p>{% endif %}
+            <details>
+              <summary>مرجع البند والتغطية</summary>
+              <p>التغطية <bdi>{{ row.coverage }}</bdi></p>
+              <p>سطر الأمر <bdi>{{ row.purchase_line }}</bdi></p>
+              <p>سطر الفحص <bdi>{{ row.receipt_line }}</bdi></p>
+              <p>سطر الفاتورة <bdi>{{ row.invoice_line }}</bdi></p>
+            </details>
+          </article>
+        {% endfor %}
+      </div>
+      <footer>
+        <h2>{% if data.status == "EMPTY" %}إجمالي الأصل{% else %}إجمالي الإدخال المحفوظ{% endif %} <bdi id="total">{{ total }}</bdi> {{ scope.source.comparison.currency }}</h2>
+        {% if editable %}
+          <p>الكميات والأسعار المبدئية من أصل الفاتورة الاصطناعي. احفظ التعديلات لتحديث الإجمالي والفروق.</p>
+          <label>المرجع الداخلي <input name="note" maxlength="240" value="{{ data.note|default:'' }}"></label>
+          <button type="submit" name="action" value="save">حفظ المسودة وفحص البندين</button>
+        {% endif %}
+      </footer>
+      {% if editable %}</form>{% endif %}
+      {% if editable and data.status == "DRAFT" %}
+        {% if data.ready %}
+          <form id="send" method="post">
+            {% csrf_token %}<input type="hidden" name="ticket" value="{{ ticket }}">
+            <button type="submit" name="action" value="send">إرسال الإصدار المحفوظ للمدير</button>
+          </form>
+          <script>
+            document.getElementById('save').addEventListener('input', () => {
+              document.getElementById('send').hidden = true;
+            });
+          </script>
+        {% else %}
+          <p role="alert">الإرسال متوقف حتى يجتاز البندان الفحص معًا.</p>
+        {% endif %}
+      {% endif %}
+    {% else %}
+      <p role="alert">تعذر إثبات اكتمال المصدر الحالي. أوقفت إتاحة الأصول وإتمام المراجعة.</p>
+    {% endif %}
+    {% if deciding %}
+      <form method="post" id="decision">
+        {% csrf_token %}<input type="hidden" name="ticket" value="{{ ticket }}">
+        <section>
+          <h2>مراجعة هذا الإصدار</h2>
+          {% if data.eligible and data.ready %}
+            <button type="submit" name="action" value="review">إتمام المراجعة غير المالية</button>
+          {% endif %}
+          <p>
+            <label>سبب الإرجاع <input name="reason" maxlength="240"></label>
+            <button type="submit" class="secondary" name="action" value="return">إرجاع للتصحيح</button>
+          </p>
+        </section>
+      </form>
+    {% endif %}
+  {% endif %}
+</main></body></html>
