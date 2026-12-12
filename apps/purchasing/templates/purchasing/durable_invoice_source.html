@@ -12,6 +12,10 @@ a{color:#125779}details{overflow-wrap:anywhere}
 <h1>{% if facts.route == "DIRECT" %}شراء مباشر سابق{% else %}مراجعة أمر رسمي{% endif %} • {{ facts.reference }}</h1>
 <p>تجربة داخلية • {{ facts.kind }} • المورد {{ facts.supplier }} • {{ facts.currency }}</p>
 <section>
+{% if facts.permit_id %}
+<p>سند سابق {{ facts.permit_ref }} • إصدار {{ facts.permit_version }} • {{ facts.issued_at }} • الموظف {{ facts.issuer }}</p>
+<a id="permit-pdf" href="{% url 'dur-source-pdf' project task facts.permit_id facts.permit_digest %}">أصل الإذن المستقل</a>
+{% elif facts.route == "DIRECT" %}<p>يلزم سند سابق مستقل قبل التسجيل.</p>{% endif %}
 {% if facts.record %}
 <a id="order-pdf" href="{% url 'dur-source-pdf' project task facts.record facts.order_digest %}">أصل دليل الشراء</a>
 <p>مرجع التسجيل {{ facts.order_note }} • إصدار {{ facts.record }}</p>

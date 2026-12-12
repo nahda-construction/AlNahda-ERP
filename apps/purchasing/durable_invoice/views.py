@@ -9,24 +9,20 @@ from .invoice import presentation, submit
 from .runtime import call, endpoint
 
 
-def menu(request, project_id, task):
-    state = call("invoice", task, request.user.pk)
-    if not state:
-        return None
-    facts = state["history"][-1]["facts"] if state["history"] else state["facts"]
-    if str(project_id) == facts["project"]:
-        return state["reference"] or "إعداد فاتورة • " + facts["reference"]
-    return None
+def menu(request, task):
+    actor = request.user.pk
+    return call("invoice", task, actor, None), call("invoices", task, actor)
 
 
 @endpoint
 @require_http_methods(["GET", "POST"])
-def document(request, project_id, task):
+def document(request, project_id, task, invoice=None):
     if request.method == "POST":
-        if submit(request, task) in ("send", "return"):
+        action, saved = submit(request, task, invoice)
+        if action in ("send", "return"):
             return redirect("test_transactions:project", project_id)
-        return redirect("dur-invoice", project_id, task)
-    state = call("invoice", task, request.user.pk)
+        return redirect("dur-draft", project_id, task, saved)
+    state = call("invoice", task, request.user.pk, invoice)
     if not state:
         raise Http404
     return render(request, "purchasing/durable_invoice.html", {

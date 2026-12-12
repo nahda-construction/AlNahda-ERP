@@ -15,7 +15,8 @@ SALT = "durable.source.v1"
 def tasks(request, project_id):
     for task in assigned(request.user, project_id):
         source = call("source", task, request.user.pk)
-        yield task, source and source["reference"], menu(request, project_id, task)
+        new, drafts = menu(request, task)
+        yield task, source and source["reference"], new and new["facts"]["reference"], drafts
 
 
 @endpoint
@@ -45,11 +46,12 @@ def document(request, project_id, task):
             return dict(name=name, label=label, ticket=ticket, file=file)
 
     order = None
-    if not facts["record"]:
-        order = operation("record", "حفظ الدليل للمراجعة", facts["purchase"], file=True)
-    elif not facts["authority"] and actor != facts["recorder"]:
-        label = "إثبات الإذن السابق المستقل" if facts["route"] == "DIRECT" else "اعتماد إصدار الأمر التجريبي"
-        order = operation("approve", label, facts["record"])
+    if facts["route"] == "DIRECT" and not facts["permit_id"]:
+        order = operation("issue", "إصدار سند الإذن السابق", facts["purchase"], file=True)
+    elif not facts["record"]:
+        order = operation("record", "تسجيل الدليل", facts["purchase"], file=True)
+    elif facts["route"] == "FORMAL" and not facts["authority"] and actor != facts["recorder"]:
+        order = operation("approve", "اعتماد إصدار الأمر التجريبي", facts["record"])
     suffix = "_service" if facts["kind"] == "SERVICE" else ""
     for receipt in facts["receipts"]:
         key, version = receipt["receipt"], receipt["version"]

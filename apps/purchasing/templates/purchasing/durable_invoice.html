@@ -41,6 +41,7 @@
       <a id="invoice-pdf" target="_blank" rel="noopener" href="{% url 'dur-invoice-pdf' project task state.version state.digest %}">معاينة أصل الفاتورة PDF</a>
     {% endif %}
     {% if not state.eligible %}<p>{% if edit %}أدلة المصدر الحالية للتصحيح{% else %}أدلة المصدر المرتبطة بالنسخة المحفوظة{% endif %}</p>{% endif %}
+    {% if proof.permit_id %}<a class="source-pdf" href="{% url 'dur-proof' project task event proof.permit_id proof.permit_digest %}">سند الإذن السابق {{ proof.permit_ref }} • إصدار {{ proof.permit_version }}</a>{% endif %}
     <a class="source-pdf" target="_blank" rel="noopener" href="{% url 'dur-proof' project task event proof.record proof.order_digest %}">إثبات الشراء {{ proof.reference }}</a>
     {% for receipt in proof.receipts %}
       <a class="source-pdf" target="_blank" rel="noopener" href="{% url 'dur-proof' project task event receipt.version receipt.digest %}">محضر {{ receipt.reference }} • <bdi>R{{ receipt.number }}</bdi></a>
@@ -55,7 +56,7 @@
     <label>رقم الفاتورة كما ورد من المورد <input required name="reference" maxlength="160"></label>
     <label>أصل الفاتورة الاصطناعي PDF <input required type="file" name="pdf" accept="application/pdf"></label>
   {% endif %}
-  <p>تُحسب المقارنة عند الحفظ. قبل الحفظ الأول تظهر الكميات المتاحة وأسعار المصدر.</p>
+  <p>اختر البنود الواردة في المستند فقط. تُحسب المقارنة والإجماليات للبنود المختارة عند الحفظ. قبل الحفظ الأول تظهر الكميات المتاحة وأسعار المصدر.</p>
 {% endif %}
 {% for row in rows %}
 <article>
@@ -66,16 +67,18 @@
       <p>معرّف الإصدار <bdi>{{ r.version }}</bdi> • التغطية <bdi>{{ r.coverage }}</bdi></p>
     </details>
   {% endfor %}
+  <p>المقبول {{ row.source.accepted }} • المخصص سابقًا <bdi class="consumed">{{ row.source.consumed }}</bdi></p>
   <p>المتاح <bdi class="available">{{ row.source.available }}</bdi> × سعر المصدر {{ row.source.price }}
      = صافي المتاح <bdi class="original-net" dir="ltr">{{ row.original }}</bdi></p>
   {% if edit %}
+    <label><input type="checkbox" name="choose{{ forloop.counter }}" value="{{ row.source.line }}"{% if row.selected %} checked{% endif %}> إدراج هذا البند</label>
     <label>كمية الفاتورة <input required dir="ltr" name="q{{ forloop.counter }}" value="{{ row.qty }}"></label>
     <label>سعر الوحدة <input required dir="ltr" name="p{{ forloop.counter }}" value="{{ row.price }}"></label>
   {% else %}
     <p>الإدخال <bdi>{{ row.qty }} × {{ row.price }}</bdi></p>
   {% endif %}
-  <p>صافي الإدخال <bdi class="entered-net" dir="ltr">{{ row.entered }}</bdi> •
-    فرق القيمة عن المتاح <bdi class="value-diff" dir="ltr">{{ row.difference }}</bdi> {{ facts.currency }}</p>
+  {% if row.selected %}<p>صافي الإدخال <bdi class="entered-net" dir="ltr">{{ row.entered }}</bdi> •
+    فرق القيمة عن المتاح <bdi class="value-diff" dir="ltr">{{ row.difference }}</bdi> {{ facts.currency }}</p>{% else %}<p>خارج النسخة المحفوظة</p>{% endif %}
   {% if row.blocked %}<p role="alert" class="problem">تحقق من سقف الكمية وسعر الوحدة لهذا البند قبل الإرسال.</p>{% endif %}
 </article>
 {% endfor %}
@@ -111,7 +114,7 @@
       <li>{{ e.created_at }} • {{ e.status }} • الموظف {{ e.actor }} • {{ e.reason }}
         <details><summary>النسخة <bdi>{{ e.revision }}</bdi></summary>
           <p>الحدث <bdi>{{ e.id }}</bdi></p>
-          {% for item in e.items %}<p>البند {{ forloop.counter }} • <bdi>{{ item.quantity }} × {{ item.price }}</bdi></p>{% endfor %}
+          {% for item in e.items %}<p>البند <bdi>{{ item.line }}</bdi> • <bdi>{{ item.quantity }} × {{ item.price }}</bdi></p>{% endfor %}
           {% for r in e.facts.receipts %}<p>{{ r.reference }} • <bdi>R{{ r.number }}</bdi> • <bdi>{{ r.version }}</bdi></p>{% endfor %}
         </details>
       </li>

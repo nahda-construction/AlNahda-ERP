@@ -96,7 +96,21 @@ CREATE TRIGGER serial BEFORE INSERT OR UPDATE OR DELETE ON d.assignment
     FOR EACH STATEMENT EXECUTE FUNCTION d.channel_lock();
 -- A: one immutable order version and one independent authority per purchase.
 -- Neither a task assignment nor a buyer's explanation is a decision.
+-- Direct purchases have a prior authorization document, not an order approval.
+CREATE TABLE d.permit (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    task uuid UNIQUE NOT NULL REFERENCES d.task,
+    issuer integer NOT NULL REFERENCES public.auth_user,
+    issued_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    version integer NOT NULL DEFAULT 1 CHECK(version=1),
+    reference text NOT NULL CHECK(reference ~ '[^[:space:]]'),
+    basis jsonb NOT NULL, body bytea NOT NULL,
+    digest text GENERATED ALWAYS AS (encode(sha256(body),'hex')) STORED,
+    UNIQUE(task,id)
+);
 CREATE TABLE d.order_record (
+    permit uuid UNIQUE,
+    FOREIGN KEY(task,permit) REFERENCES d.permit(task,id),
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     task uuid UNIQUE NOT NULL REFERENCES d.task,
     actor integer NOT NULL REFERENCES public.auth_user,
@@ -135,7 +149,7 @@ CREATE TABLE d.receipt_version (
 DO $$
 DECLARE tbl text;
 BEGIN
-    FOREACH tbl IN ARRAY ARRAY['order_record','authority','receipt_record','receipt_version'] LOOP
+    FOREACH tbl IN ARRAY ARRAY['permit','order_record','authority','receipt_record','receipt_version'] LOOP
         EXECUTE format('CREATE TRIGGER frozen BEFORE UPDATE OR DELETE ON d.%I
             FOR EACH ROW EXECUTE FUNCTION public.purch_freeze_source()', tbl);
     END LOOP;
@@ -202,8 +216,12 @@ CREATE FUNCTION d.facts(t uuid) RETURNS jsonb
 LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
 WITH head AS (
     SELECT d.order_basis(t) AS basis,x.purchase,o.id AS submission,o.actor AS buyer,o.note,o.digest,
-           o.basis AS pinned,a.id AS decision,a.actor,a.reference
-    FROM d.task x LEFT JOIN d.order_record o ON o.task=x.id
+           o.basis AS pinned,pr.id AS permit_id,pr.digest AS permit_digest,
+           pr.version AS permit_version,pr.reference AS permit_ref,pr.issued_at,pr.issuer,
+           (pr.id=o.permit AND pr.id=a.id AND pr.basis=d.order_basis(t) AND pr.issued_at<o.recorded_at
+            AND a.decided_at=pr.issued_at AND pr.issuer<>x.buyer AND pr.issuer=a.actor AND pr.reference=a.reference
+            AND pr.digest<>o.digest) AS authorized,a.id AS decision,a.actor,a.reference
+    FROM d.task x LEFT JOIN d.permit pr ON pr.task=x.id LEFT JOIN d.order_record o ON o.task=x.id
     LEFT JOIN d.authority a ON a.submission=o.id WHERE x.id=t
 ), docs AS MATERIALIZED (
     SELECT e.id,e.document_reference,rr.digest,rr.basis,d.receipt_basis(t,e.id) AS native,
@@ -247,6 +265,7 @@ WITH head AS (
 ), result AS (
     SELECT h.*,CASE
         WHEN basis IS NULL THEN 'SCOPE'
+        WHEN basis->>'route'='DIRECT' AND authorized IS NOT TRUE THEN 'PRIOR_PERMIT'
         WHEN decision IS NULL THEN 'AUTHORITY'
         WHEN pinned IS DISTINCT FROM basis THEN 'ORDER_CHANGED'
         WHEN NOT EXISTS(SELECT FROM docs) OR EXISTS(SELECT FROM docs WHERE status IS DISTINCT FROM 'ACCEPTED')
@@ -261,12 +280,14 @@ WITH head AS (
 SELECT (basis-'lines') || jsonb_build_object(
     'eligible',blocker='','blocker',blocker,'record',submission,'order_digest',digest,
     'recorder',buyer,'order_note',note,'authority',decision,'approver',actor,'permit',reference,
+    'permit_id',permit_id,'permit_digest',permit_digest,'permit_version',permit_version,
+    'permit_ref',permit_ref,'issued_at',issued_at,'issuer',issuer,
     'receipts',coalesce((SELECT jsonb_agg(jsonb_build_object('receipt',x.id,'reference',x.document_reference,
         'version',x.version,'digest',x.digest,'status',coalesce(x.status,'EMPTY'),'note',x.note,
         'number',coalesce(x.number,0),'inspector',x.inspector,'history',coalesce(x.history,'[]'))
         ORDER BY x.document_reference,x.id) FROM docs x),'[]'),
     'rows',(SELECT jsonb_agg(l.item || jsonb_build_object(
-        'accepted',trim_scale(q.accepted)::text,'available',trim_scale(q.available)::text,
+        'accepted',trim_scale(q.accepted)::text,'consumed',trim_scale(q.accepted-q.available)::text,'available',trim_scale(q.available)::text,
         'receipts',q.receipts) ORDER BY q.number)
         FROM jsonb_array_elements(basis->'lines') l(item) JOIN totals q ON q.id=(l.item->>'line')::uuid))
 FROM result
@@ -276,13 +297,15 @@ CREATE FUNCTION d.source(t uuid,u integer) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
     SELECT d.facts(t) || jsonb_build_object('seen',encode(sha256(convert_to(d.facts(t)::text,'UTF8')),'hex'),'actions',(
         SELECT coalesce(jsonb_agg(a ORDER BY a),'[]')
-        FROM unnest(ARRAY['record','approve','inspect','inspect_service','accept','accept_service',
+        FROM unnest(ARRAY['issue','record','approve','inspect','inspect_service','accept','accept_service',
                           'describe','suspend']) AS p(a) WHERE d.allowed(t,u,a)))
     WHERE d.allowed(t,u,'source_read') AND d.allowed(t,u,'original')
 $$;
 
 CREATE FUNCTION d.asset(t uuid,version uuid,digest text) RETURNS bytea
 LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
+    SELECT body FROM d.permit p WHERE p.task=$1 AND p.id=$2 AND p.digest=$3
+    UNION ALL
     SELECT body FROM d.order_record o WHERE o.task=$1 AND o.id=$2 AND o.digest=$3
     UNION ALL
     SELECT r.body FROM d.receipt_version v JOIN d.receipt_record r ON r.receipt=v.receipt
@@ -307,7 +330,7 @@ DECLARE
     suffix text;
 BEGIN
     IF current_setting('transaction_isolation')<>'read committed'
-       OR action IS NULL OR action NOT IN ('record','approve','inspect','inspect_service',
+       OR action IS NULL OR action NOT IN ('issue','record','approve','inspect','inspect_service',
                                            'accept','accept_service','describe','suspend')
     THEN RAISE insufficient_privilege; END IF;
     PERFORM d.fence(t);
@@ -316,19 +339,40 @@ BEGIN
     IF seen IS DISTINCT FROM encode(sha256(convert_to(d.facts(t)::text,'UTF8')),'hex')
     THEN RAISE check_violation; END IF;
     IF expected IS NULL OR note IS NULL OR length(note)>240
-       OR (action IN ('record','approve','describe','suspend') AND note !~ '[^[:space:]]')
-       OR (target IS NULL)<>(action IN ('record','approve'))
-       OR (body IS NOT NULL)<>(action IN ('record','inspect','inspect_service'))
+       OR (action IN ('issue','record','approve','describe','suspend') AND note !~ '[^[:space:]]')
+       OR (target IS NULL)<>(action IN ('issue','record','approve'))
+       OR (body IS NOT NULL)<>(action IN ('issue','record','inspect','inspect_service'))
        OR (body IS NOT NULL AND (substring(body FROM 1 FOR 5)<>convert_to('%PDF-','UTF8')
                                    OR octet_length(body)>5242880))
     THEN RAISE check_violation; END IF;
 
+    IF action='issue' THEN
+        IF ctx->>'route'<>'DIRECT' OR expected<>(ctx->>'purchase')::uuid
+           OR ctx->>'record' IS NOT NULL OR ctx->>'permit_id' IS NOT NULL
+           OR NOT EXISTS(SELECT FROM d.task WHERE id=t AND buyer<>u)
+        THEN RAISE check_violation; END IF;
+        INSERT INTO d.permit(task,issuer,reference,basis,body)
+        VALUES(t,u,note,d.order_basis(t),body) RETURNING id INTO result;
+        RETURN result;
+    END IF;
     IF action='record' THEN
         IF expected<>(ctx->>'purchase')::uuid OR ctx->>'record' IS NOT NULL
            OR NOT EXISTS(SELECT FROM d.task x WHERE x.id=t AND x.buyer=u)
         THEN RAISE check_violation; END IF;
-        INSERT INTO d.order_record(task,actor,note,basis,body)
-        VALUES(t,u,note,d.order_basis(t),body) RETURNING id INTO result;
+        IF ctx->>'route'='DIRECT' THEN
+            INSERT INTO d.order_record(task,actor,note,basis,body,permit)
+            SELECT t,u,note,p.basis,$7,p.id FROM d.permit p
+            WHERE p.task=t AND p.id=(ctx->>'permit_id')::uuid AND p.issuer<>u
+              AND p.basis=d.order_basis(t) AND p.issued_at<clock_timestamp()
+              AND p.digest<>encode(sha256($7),'hex') RETURNING id INTO result;
+            IF NOT FOUND THEN RAISE check_violation; END IF;
+            -- Link the already issued decision. The buyer cannot decide or supply its fields.
+            INSERT INTO d.authority(id,submission,actor,reference,decided_at)
+            SELECT id,result,issuer,reference,issued_at FROM d.permit WHERE task=t;
+        ELSE
+            INSERT INTO d.order_record(task,actor,note,basis,body)
+            VALUES(t,u,note,d.order_basis(t),body) RETURNING id INTO result;
+        END IF;
         RETURN result;
     END IF;
 
@@ -337,7 +381,7 @@ BEGIN
     IF action='approve' THEN
         IF expected IS DISTINCT FROM (ctx->>'record')::uuid OR ctx->>'authority' IS NOT NULL
            OR u=(ctx->>'recorder')::integer
-           OR (ctx->>'route'='DIRECT' AND btrim(note)=btrim(ctx->>'order_note'))
+           OR ctx->>'route'<>'FORMAL'
         THEN RAISE check_violation; END IF;
         INSERT INTO d.authority(submission,actor,reference)
         VALUES(expected,u,note) RETURNING id INTO result;
@@ -376,10 +420,10 @@ BEGIN
     RETURN result;
 END $$;
 
--- B1. The task permanently scopes one invoice slot. The supplier key is
+-- B1. A task scopes a source. Drafts have independent identities. The supplier key is
 -- deliberately wider than a project. No public invoice or allocation writes.
 CREATE TABLE d.draft (
-    id uuid PRIMARY KEY REFERENCES d.task,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(), task uuid NOT NULL REFERENCES d.task,
     supplier uuid NOT NULL, reference varchar(160) NOT NULL, currency varchar(3) NOT NULL,
     creator integer NOT NULL, body bytea NOT NULL,
     digest text GENERATED ALWAYS AS (encode(sha256(body),'hex')) STORED,
@@ -427,7 +471,7 @@ BEGIN
     END LOOP;
 END $$;
 
-CREATE FUNCTION d.invoice(t uuid,u integer) RETURNS jsonb
+CREATE FUNCTION d.invoice(t uuid,u integer,inv uuid) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE
     live jsonb;
@@ -446,11 +490,12 @@ BEGIN
     FROM unnest(ARRAY['create','original','prepare','send','return','review']) a
     WHERE d.allowed(t,u,a);
     granted := coalesce(granted,'{}');
-    SELECT * INTO doc FROM d.draft WHERE id=t;
-    SELECT * INTO current_event FROM d.event e WHERE e.invoice=t
+    SELECT * INTO doc FROM d.draft WHERE id=inv AND task=t;
+    IF inv IS NOT NULL AND NOT FOUND THEN RETURN NULL; END IF;
+    SELECT * INTO current_event FROM d.event e WHERE e.invoice=inv
         AND NOT EXISTS(SELECT FROM d.event next WHERE next.previous=e.id);
     stage := coalesce(current_event.status,'EMPTY');
-    SELECT EXISTS(SELECT FROM d.revision WHERE invoice=t AND preparer=u) INTO prepared;
+    SELECT EXISTS(SELECT FROM d.revision WHERE id=current_event.revision AND preparer=u) INTO prepared;
     IF stage IN ('DRAFT','RETURNED') AND granted && ARRAY['review','return']
        AND NOT (prepared OR granted && ARRAY['prepare','send'])
     THEN RETURN NULL; END IF;
@@ -481,7 +526,7 @@ BEGIN
         THEN actions := array_append(actions,'return'); END IF;
     END IF;
     WITH RECURSIVE chain AS (
-        SELECT e.*,1 AS seq FROM d.event e WHERE e.invoice=t AND e.previous IS NULL
+        SELECT e.*,1 AS seq FROM d.event e WHERE e.invoice=inv AND e.previous IS NULL
         UNION ALL
         SELECT e.*,c.seq+1 FROM chain c JOIN d.event e ON e.previous=c.id
     )
@@ -491,21 +536,27 @@ BEGIN
             'quantity',trim_scale(i.quantity)::text,'price',trim_scale(i.price)::text,
             'valid',i.valid) ORDER BY i.position) FROM d.item i WHERE i.revision=e.revision))
         ORDER BY e.seq) INTO history FROM chain e;
-    RETURN jsonb_build_object('status',stage,'version',current_event.id,'actions',actions,
+    RETURN jsonb_build_object('invoice',doc.id,'status',stage,'version',current_event.id,'actions',actions,
         'reference',doc.reference,'digest',doc.digest,'facts',coalesce(live,current_event.facts),'eligible',unchanged,
         'history',coalesce(history,'[]'::jsonb),
         'fingerprint',encode(sha256(convert_to(live::text,'UTF8')),'hex'));
 END $$;
 
+CREATE FUNCTION d.invoices(t uuid,u integer) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+    SELECT coalesce(jsonb_agg(jsonb_build_array(id,reference) ORDER BY reference),'[]')
+    FROM d.draft WHERE task=t AND d.invoice(t,u,id) IS NOT NULL
+$$;
+
 CREATE FUNCTION d.pdf(t uuid,u integer,version uuid,digest text) RETURNS bytea
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
-    WITH scope AS MATERIALIZED (SELECT d.invoice($1,$2) ctx)
-    SELECT doc.body FROM scope JOIN d.draft doc ON doc.id=$1
+    WITH scope AS MATERIALIZED (SELECT d.invoice($1,$2,(SELECT invoice FROM d.event WHERE id=$3)) ctx)
+    SELECT doc.body FROM scope JOIN d.draft doc ON doc.id=(ctx->>'invoice')::uuid
     WHERE (ctx->>'version')::uuid=$3 AND ctx->'actions' ? 'original'
       AND doc.digest=$4 AND encode(sha256(doc.body),'hex')=$4
 $$;
 
-CREATE FUNCTION d.act(t uuid,u integer,action text,k uuid,expected uuid,fingerprint text,
+CREATE FUNCTION d.act(t uuid,u integer,inv uuid,action text,k uuid,expected uuid,fingerprint text,
                       ref text,items jsonb,reason text,body bytea) RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE
@@ -523,7 +574,8 @@ BEGIN
        OR action NOT IN ('create','prepare','send','return','review')
     THEN RAISE invalid_parameter_value; END IF;
     PERFORM d.fence(t);
-    ctx := d.invoice(t,u);
+    IF (inv IS NULL)<>(action='create') THEN RAISE check_violation; END IF;
+    ctx := d.invoice(t,u,inv);
     IF ctx IS NULL OR d.allowed(t,u,action) IS NOT TRUE
        OR (action<>'return' AND d.allowed(t,u,'original') IS NOT TRUE)
     THEN RAISE insufficient_privilege; END IF;
@@ -546,9 +598,10 @@ BEGIN
        OR (live->>'eligible')::boolean IS NOT TRUE) THEN RAISE check_violation; END IF;
     SELECT * INTO prior FROM d.event e WHERE e.request_key=k;
     IF FOUND THEN
-        IF prior.actor<>u OR prior.invoice<>t OR prior.payload<>payload_in
-           OR prior.id IS DISTINCT FROM (ctx->>'version')::uuid THEN RAISE unique_violation; END IF;
-        RETURN prior.id;
+        IF prior.actor<>u OR NOT EXISTS(SELECT FROM d.draft WHERE id=prior.invoice AND task=t)
+           OR (inv IS NOT NULL AND prior.invoice<>inv) OR prior.payload<>payload_in
+           OR prior.id IS DISTINCT FROM (d.invoice(t,u,prior.invoice)->>'version')::uuid THEN RAISE unique_violation; END IF;
+        RETURN prior.invoice;
     END IF;
     IF expected IS DISTINCT FROM (ctx->>'version')::uuid THEN RAISE unique_violation; END IF;
     IF NOT (ctx->'actions' ? action) THEN RAISE check_violation; END IF;
@@ -559,19 +612,22 @@ BEGIN
         IF EXISTS(SELECT FROM public.purchasing_supplierinvoice i
                   WHERE i.supplier_id=(live->>'supplier')::uuid AND btrim(i.supplier_reference)=ref)
         THEN RAISE unique_violation; END IF;
-        INSERT INTO d.draft(id,supplier,reference,currency,creator,body)
-        VALUES(t,(live->>'supplier')::uuid,ref,live->>'currency',u,body);
+        INSERT INTO d.draft(task,supplier,reference,currency,creator,body)
+        VALUES(t,(live->>'supplier')::uuid,ref,live->>'currency',u,body) RETURNING id INTO inv;
     END IF;
     IF action IN ('create','prepare') THEN
         IF jsonb_typeof(items) IS DISTINCT FROM 'array' OR jsonb_array_length(items)=0
-           OR jsonb_array_length(items) IS DISTINCT FROM jsonb_array_length(live->'rows')
+           OR jsonb_array_length(items)>jsonb_array_length(live->'rows')
+           OR (SELECT count(DISTINCT e->>'line') FROM jsonb_array_elements(items) e)<>jsonb_array_length(items)
         THEN RAISE invalid_parameter_value; END IF;
         current_rev := gen_random_uuid();
         INSERT INTO d.revision(id,invoice,preparer,authority,facts)
-        VALUES(current_rev,t,u,(live->>'authority')::uuid,live);
+        VALUES(current_rev,inv,u,(live->>'authority')::uuid,live);
         FOR pos IN 1..jsonb_array_length(items) LOOP
             entry := items->(pos-1);
-            source := live->'rows'->(pos-1);
+            SELECT x INTO source FROM jsonb_array_elements(live->'rows') x
+            WHERE x->>'line'=entry->>'line';
+            IF NOT FOUND THEN RAISE check_violation; END IF;
             IF NOT coalesce((entry->>'quantity') ~ '^[0-9]{1,16}([.][0-9]{1,4})?$'
                         AND (entry->>'price') ~ '^[0-9]{1,16}([.][0-9]{1,4})?$',false)
                OR (entry ? 'line' AND entry->>'line' IS DISTINCT FROM source->>'line')
@@ -587,25 +643,26 @@ BEGIN
         next_status := 'DRAFT';
     ELSE
         IF items IS NOT NULL AND items NOT IN ('null'::jsonb,'[]'::jsonb) THEN RAISE invalid_parameter_value; END IF;
-        SELECT e.revision,e.facts INTO STRICT current_rev,live FROM d.event e WHERE e.id=expected AND e.invoice=t;
+        SELECT e.revision,e.facts INTO STRICT current_rev,live FROM d.event e WHERE e.id=expected AND e.invoice=inv;
         next_status := CASE action WHEN 'send' THEN 'SUBMITTED' WHEN 'return' THEN 'RETURNED' ELSE 'REVIEWED' END;
     END IF;
     INSERT INTO d.event(id,invoice,previous,revision,actor,status,request_key,payload,reason,facts,digest)
-    VALUES(result,t,expected,current_rev,u,next_status,k,payload_in,reason,live,body_digest);
-    RETURN result;
+    VALUES(result,inv,expected,current_rev,u,next_status,k,payload_in,reason,live,body_digest);
+    RETURN inv;
 END $$;
 
 -- A B1 file link must belong to the version visible to this actor.
 CREATE FUNCTION d.proof(t uuid,u integer,event_id uuid,version uuid,digest text) RETURNS bytea
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE ctx jsonb := d.invoice(t,u); evidence jsonb;
+DECLARE ctx jsonb := d.invoice(t,u,(SELECT invoice FROM d.event WHERE id=event_id)); evidence jsonb;
 BEGIN
     IF ctx IS NULL OR NOT (ctx->'actions' ? 'original')
        OR coalesce((ctx->>'version')::uuid,t) IS DISTINCT FROM event_id
     THEN RETURN NULL; END IF;
     evidence := CASE WHEN ctx->>'version' IS NULL OR ctx->'actions' ? 'prepare'
                      THEN ctx->'facts' ELSE ctx#>'{history,-1,facts}' END;
-    IF (evidence->>'record'=version::text AND evidence->>'order_digest'=digest)
+    IF (evidence->>'permit_id'=version::text AND evidence->>'permit_digest'=digest)
+        OR (evidence->>'record'=version::text AND evidence->>'order_digest'=digest)
         OR EXISTS(SELECT FROM jsonb_array_elements(evidence->'receipts') x(r)
                   WHERE r->>'version'=version::text AND r->>'digest'=digest)
     THEN RETURN d.asset(t,version,digest); END IF;
@@ -615,5 +672,5 @@ END $$;
 REVOKE ALL ON ALL TABLES IN SCHEMA d FROM PUBLIC,d_web;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA d FROM PUBLIC,d_web;
 GRANT EXECUTE ON FUNCTION d.ready,d.tasks,d.source,d.source_pdf,d.record,
-    d.invoice,d.pdf,d.proof,d.act TO d_web;
+    d.invoices,d.invoice,d.pdf,d.proof,d.act TO d_web;
 RESET ROLE;

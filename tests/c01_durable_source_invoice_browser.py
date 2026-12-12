@@ -63,21 +63,53 @@ def setup(f):
             receipt = p.ReceiptEvidence.objects.create(purchase=doc, document_reference=f"REC-{label}-{i}")
             sample.receipts.append(str(receipt.pk))
             for line in lines[:1 if i else 2]:
-                qty = 20 if label == "formal" and line.number == 1 else 40
+                qty = 42+i if label == "formal" and line.number == 1 else 40
                 if label == "rejected" and line.number == 2:
                     qty = 0
                 p.ReceiptLine.objects.create(receipt=receipt, purchase_line=line, unit=line.unit,
                     coverage_reference="COV-"+uuid4().hex, received=qty+5, accepted=qty, rejected=3)
         for who in ("buyer", "authority", "inspector", "acceptor", "author", "manager", "sender", "peer"):
-            manager = who in ("authority", "manager", "peer") or (who == "author" and label == "formal")
+            manager = who in ("authority", "manager", "peer") or (who in ("author","sender") and label == "formal")
             if label != "formal" and who in ("peer", "sender"):
                 continue
             user = PurchasingMatchTests.employee(label+"-"+who, project, "MANAGER" if manager else "VIEWER")
             user.set_password(f.password)
             user.save(update_fields=["password"])
             sample.users[who] = user
+    f.prior_operator = PurchasingMatchTests.employee("prior-only", Project.objects.get(code="DEMO-A"))
     connection.close()
     f.scope = dict(database=name, oid=oid, role="d_web", nonce=str(uuid4()))
+
+
+def prior(f, db):
+    """Like #146. Dedicated setup actor, before installing d or starting any server."""
+    from decimal import Decimal
+    from django.db import connection
+    from apps.purchasing.models import PurchaseLine
+    from apps.purchasing.services import match_invoice
+    from tests.test_s2_purchasing_match_01 import PurchasingMatchTests
+
+    before = snapshot(db)
+    s = f.samples["formal"]
+    line = PurchaseLine.objects.get(purchase_id=s.purchase, number=1)
+    fixture = PurchasingMatchTests()
+    fixture.project, fixture.vendor = line.purchase.project, line.purchase.supplier
+    row = fixture.invoice_line(line, quantity=Decimal(45), item_code=line.item_code,
+                               unit=line.unit, unit_price=line.unit_price)
+    result = match_invoice(f.prior_operator, row.invoice_id)
+    assert [(r.invoice_line_id, r.reason) for r in result] == [(row.pk, "MATCHED")]
+    connection.close()
+    after = snapshot(db)
+    delta = {"public.purchasing_"+key: count for key, count in (
+        ("supplierinvoice", 1), ("invoiceline", 1), ("matchdecision", 1), ("matchallocation", 2))}
+    assert {t for t in after if before[t] != after[t]} == delta.keys()
+    assert all(not before[t] and len(after[t]) == count for t, count in delta.items())
+    s.used = db.execute("""SELECT m.receipt_line_id::text, m.id::text, m.decision_id::text, m.quantity
+        FROM purchasing_matchallocation m JOIN purchasing_receiptline r ON r.id=m.receipt_line_id
+        WHERE m.decision_id=%s AND r.purchase_line_id=%s""", [row.pk,line.pk]).fetchall()
+    assert len(s.used)==2 and sum(q for _,_,_,q in s.used)==45
+    print("PASS before A/B1 committed #34", row.pk, "MATCHED", s.used)
+    return after
 
 
 def commission(f, db):
@@ -100,9 +132,11 @@ def commission(f, db):
                           inspector="source_read original inspect"+suffix,
                           acceptor="source_read original describe suspend accept"+suffix,
                           author="read original create prepare send", manager="read original return review")
+            if s.label != "formal":
+                grants["authority"] = "source_read original issue"
             if s.label == "formal":
-                grants.update(author="read original create prepare review", sender="read original send",
-                              peer="read original review return")
+                grants.update(author="read original create prepare review return", sender="read original send review return",
+                              peer="read original prepare review return")
             for who, rights in grants.items():
                 for permission in rights.split():
                     for channel in (["direct", "team"] if who == "manager" and s.label == "formal" else ["direct"]):
@@ -118,7 +152,7 @@ def commission(f, db):
             has_database_privilege(current_database(),'TEMP,CREATE'),
             has_function_privilege('purch_match_invoice(uuid,integer)','EXECUTE'),
             has_function_privilege('d.facts(uuid)','EXECUTE'),
-            has_function_privilege('public','d.invoice(uuid,integer)','EXECUTE')""",
+            has_function_privilege('public','d.invoice(uuid,integer,uuid)','EXECUTE')""",
             [json.dumps(f.scope), json.dumps(f.scope | {"oid": f.scope["oid"]+1})]).fetchone() == (
                 True, False, False, False, False, False, False)
         assert not web.execute("""SELECT relname FROM pg_class WHERE relkind='r' AND
@@ -131,6 +165,8 @@ def visit(f, s, actor, screen="invoice", visible=True):
     page = fo.login(f, f.origin, s.users[actor])
     expect(page).to_have_url(f.origin+"/employees/projects/")
     page.locator(f'a[href="{s.base}"]').click()
+    if screen == "invoice" and hasattr(s, "invoice"):
+        screen += "/" + s.invoice
     link = page.locator(f'a[href="{s.path}{screen}/"]')
     expect(link).to_have_count(int(visible))
     if visible:
@@ -180,13 +216,47 @@ def facts(db, s):
 
 def source(f, db, s):
     buyer = visit(f, s, "buyer", "source")
-    s.files["order"] = pdf(f, s.label+" "+s.purchase+" A 100 EA x 15 / B 100 EA x 10")
-    command(buyer, "#record", "SYN-BUYER-"+s.label, s.files["order"])
-    assert facts(db, s)["blocker"] == "AUTHORITY"
-    visit(f, s, "author", visible=False)
     manager = visit(f, s, "authority", "source")
+    if s.label != "formal":
+        assert facts(db, s)["blocker"] == "PRIOR_PERMIT"
+        expect(buyer.locator("#record,#issue")).to_have_count(0)
+        visit(f, s, "author", visible=False)
+        s.files["permit"] = pdf(f, "Prior authorization "+s.purchase+" A 100 x 15 B 100 x 10 EGP")
+        with runtime_connection(f.db, "d_web", f.env["POSTGRES_PASSWORD"]) as web:
+            actor = s.users["buyer"].pk
+            state = web.execute("SELECT d.source(%s,%s)", [s.task,actor]).fetchone()[0]
+            try:
+                with web.transaction():
+                    web.execute("SELECT d.record(%s,%s,'record',NULL,%s,%s,%s,%s)",
+                                [s.task,actor,s.purchase,"SYN-BUYER",s.files["permit"],state["seen"]])
+            except errors.CheckViolation:
+                pass
+            else:
+                raise AssertionError("Buyer cannot record without a prior authorization")
+        command(manager, "#issue", "SYN-PERMIT-"+s.label, s.files["permit"])
+        buyer.reload()
+        read_file(buyer, buyer.locator("#permit-pdf"), s.files["permit"])
+        assert not facts(db, s)["eligible"]
+    s.files["order"] = pdf(f, s.label+" "+s.purchase+" A 100 EA x 15 / B 100 EA x 10")
+    if s.label != "formal":
+        data = form_data(buyer.locator("#record")) | {"note": "SYN-BUYER"}
+        assert fo.post(buyer, buyer.url, data, s.files["permit"]) == 409
+    command(buyer, "#record", "SYN-BUYER-"+s.label, s.files["order"])
+    manager.reload()
     read_file(manager, manager.locator("#order-pdf"), s.files["order"])
-    command(manager, "#approve", "SYN-AUTH-"+s.label)
+    if s.label == "formal":
+        assert facts(db, s)["blocker"] == "AUTHORITY"
+        visit(f, s, "author", visible=False)
+        command(manager, "#approve", "SYN-AUTH-"+s.label)
+    else:
+        assert db.execute("""SELECT p.id::text,p.digest FROM d.permit p
+            JOIN d.order_record o ON p.id=o.permit JOIN d.authority a ON o.id=a.submission
+            WHERE p.task=%s AND p.issued_at<o.recorded_at AND p.issuer<>o.actor AND p.version=1
+              AND p.basis=o.basis AND p.basis=d.order_basis(p.task) AND a.actor=p.issuer
+              AND p.id=a.id AND p.issuer=%s AND p.issued_at=a.decided_at AND p.digest<>o.digest""",
+            [s.task, s.users["authority"].pk]).fetchone() == (
+                facts(db,s)["permit_id"],sha256(s.files["permit"]).hexdigest())
+        print("PASS independent prior permit", s.label, facts(db,s)["permit_id"])
     assert facts(db, s)["authority"]
     inspector = visit(f, s, "inspector", "source")
     suffix = "_service" if s.label == "service" else ""
@@ -213,7 +283,7 @@ def source(f, db, s):
 
 def events(db, s):
     return db.execute("""SELECT e.id::text,e.status,e.actor,e.revision,e.previous::text,e.facts,e.digest,e.reason
-                         FROM d.event e WHERE invoice=%s ORDER BY created_at""", [s.task]).fetchall()
+                         FROM d.event e WHERE invoice=%s ORDER BY created_at""", [getattr(s,"invoice",None)]).fetchall()
 
 
 def pending(page, selector):
@@ -271,15 +341,18 @@ def create_pair(f, db):
     for i, (s, page) in enumerate(zip(pair, pages, strict=True)):
         fill(f, s, page, " SYN-SHARED " if i else "SYN-SHARED")
     winner = race(db, pages, "#create")
-    assert db.execute("SELECT id::text,reference FROM d.draft WHERE reference='SYN-SHARED'").fetchall() == [(pair[winner].task,"SYN-SHARED")]
+    assert db.execute("SELECT task::text,reference FROM d.draft WHERE reference='SYN-SHARED'").fetchall() == [(pair[winner].task,"SYN-SHARED")]
+    pair[winner].invoice = db.execute("SELECT id::text FROM d.draft WHERE reference='SYN-SHARED'").fetchone()[0]
+    assert db.execute("SELECT count(*) FROM d.draft WHERE task=%s",[pair[1-winner].task]).fetchone()==(0,)
     assert len(events(db, pair[winner])) == 1 and not events(db, pair[1-winner])
     print("PASS cross-project concurrent same supplier/reference, one winner and generic 409")
     loser = pair[1-winner]
     page = pages[1-winner]
     fill(f, loser, page, "SYN-SECOND").locator("button").click()
     fo.status(page, "DRAFT")
-    for s, page in zip(pair, pages, strict=True):
-        page.reload()
+    loser.invoice = page.url.rstrip("/").split("/")[-1]
+    for s in pair:
+        page = visit(f, s, "author")
         fo.status(page, "DRAFT")
         expect(page.locator("#reference")).to_have_text(s.ref)
         originals(s, page)
@@ -303,23 +376,20 @@ def create_pair(f, db):
         fo.status(reviewer, "REVIEWED")
         assert fo.post(reviewer, reviewer.url, replay) == 302
         assert [e[1] for e in events(db, s)].count("REVIEWED") == 1
-        print("PASS B1 pair", s.label, s.task, "one review including replay")
+        print("PASS B1 pair", s.label, s.invoice, "one review including replay")
 
 
-def prior_read_only(db, s):
-    # Exercise the same capacity function without writing a match or allocation.
-    rows = facts(db, s)["rows"][0]["receipts"]
-    assert len(rows) == 2 and all(not r["allocations"] for r in rows)
-    if not hasattr(s, "usage"):
-        decision = str(uuid4())
-        s.usage = {r["row"]: [str(uuid4()), decision, qty] for r, qty in zip(rows, ("8", "7"), strict=True)}
-    for r in rows:
-        r["allocations"] = [s.usage[r["row"]]]
-    for sample, expected in ((rows, 25), (rows[::-1], 25), (rows+rows, None)):
-        assert db.execute("SELECT d.capacity(100,%s)", [json.dumps(sample)]).fetchone() == (expected,)
-    rows[1]["allocations"] = rows[0]["allocations"]
-    assert db.execute("SELECT d.capacity(100,%s)", [json.dumps(rows)]).fetchone() == (None,)
-    print("PASS read-only SQL inputs on two real row IDs: 40-8-7=25, ambiguous rows/usage rejected; no persisted usage")
+def verify_usage(db, s, snapshot):
+    a,b = snapshot["rows"]
+    assert (a["accepted"],a["available"],b["available"]) == ("85","40","40")
+    linked = {(r["row"], alloc, decision, int(qty)) for r in a["receipts"]
+              for alloc, decision, qty in r["allocations"]}
+    assert linked == set(s.used) and not any(r["allocations"] for r in b["receipts"])
+    # Preserve the ambiguity checks without manufacturing allocation data.
+    for rows, expected in [(a["receipts"][::-1],40),(a["receipts"]*2,None)]:
+        assert db.execute("SELECT d.capacity(100,%s)",[json.dumps(rows)]).fetchone()==(expected,)
+    assert db.execute("SELECT count(*) FROM purchasing_matchallocation").fetchone()==(2,)
+    print("PASS A 85-45=40, B 40, same two persisted allocations",snapshot["blocker"] or "eligible")
 
 
 def fail_commit(db, page, form, body):
@@ -347,19 +417,20 @@ def fail_commit(db, page, form, body):
 def transition_blocked(f, s, actor, action):
     with runtime_connection(f.db, "d_web", f.env["POSTGRES_PASSWORD"]) as web:
         who = s.users[actor].pk
-        ctx = web.execute("SELECT d.invoice(%s,%s)", [s.task, who]).fetchone()[0]
+        ctx = web.execute("SELECT d.invoice(%s,%s,%s)", [s.task, who, s.invoice]).fetchone()[0]
         assert action not in ctx["actions"]
         try:
             with web.transaction():
-                web.execute("SELECT d.act(%s,%s,%s,%s,%s,%s,NULL,NULL,NULL,NULL)",
-                            [s.task, who, action, uuid4(), ctx["version"], ctx["fingerprint"]])
+                web.execute("SELECT d.act(%s,%s,%s,%s,%s,%s,%s,NULL,NULL,%s,NULL)",
+                            [s.task, who, s.invoice, action, uuid4(), ctx["version"], ctx["fingerprint"],
+                             "مراجعة البند" if action=="return" else None])
         except errors.CheckViolation:
             return
         raise AssertionError(action)
 
 
 def mismatch(f, db, s):
-    prior_read_only(db, s)
+    verify_usage(db, s, facts(db,s))
     page = visit(f, s, "author")
     form = fill(f, s, page, "SYN-TEAM")
     assert fo.post(page, page.url, form_data(form), b"not a PDF") == 400
@@ -368,6 +439,10 @@ def mismatch(f, db, s):
     form.locator("[name=p2]").fill("9")
     form.locator("button").click()
     fo.status(page, "DRAFT")
+    s.invoice = page.url.rstrip("/").split("/")[-1]
+    assert s.invoice != s.task
+    expect(page.locator(".available")).to_have_text(["40", "40"])
+    expect(page.locator(".consumed")).to_have_text(["45", "0"])
     old_file = originals(s, page)[0]
     expect(page.locator(".original-net")).to_have_text(["600","400"])
     expect(page.locator(".entered-net")).to_have_text(["640","360"])
@@ -391,7 +466,7 @@ def team(f, db, s, old_file):
     assert originals(s, page)[0] == old_file
     sender = visit(f, s, "sender")
     expect(sender.locator("#send")).to_have_count(0)
-    print("PASS restarted with unsent DRAFT, original, same blocked items", s.task)
+    print("PASS restarted with unsent DRAFT, original, same blocked items", s.invoice)
     page.locator("[name=p1]").fill("15")
     page.locator("[name=p2]").fill("10")
     page.locator("#prepare button").click()
@@ -406,6 +481,7 @@ def team(f, db, s, old_file):
     lead = visit(f, s, "manager")
     transition_blocked(f, s, "author", "review")
     first = events(db, s)
+    verify_usage(db, s, first[-1][5])
     old_request = form_data(lead.locator("#review"))
     protected = originals(s, lead)
     actor = visit(f, s, "acceptor", "source")
@@ -431,7 +507,7 @@ def team(f, db, s, old_file):
     assert revised["receipts"][0]["digest"] == initial["receipts"][0]["digest"]
     assert events(db, s) == first
     assert fo.post(lead, lead.url, old_request) == 409
-    prior_read_only(db, s)
+    verify_usage(db, s, facts(db,s))
     db.execute("UPDATE d.assignment SET active=false WHERE task=%s AND actor=%s AND action='original'",
                [s.task, s.users["manager"].pk])
     lead.reload()
@@ -476,7 +552,79 @@ def team(f, db, s, old_file):
     assert end[:3] == first and end[-1][3:6] == (end[-2][3], end[-2][0], end[-2][5])
     assert first[-1][5] != end[-1][5] and first[-1][3] != end[-1][3]
     assert db.execute("SELECT count(*) FROM d.item_source WHERE revision=%s", [end[-1][3]]).fetchone() == (3,)
-    print("PASS B1 team", s.task, "last grant lost under lock 404, two managers one decision", end[-1][0])
+    verify_usage(db, s, end[-1][5])
+    print("PASS B1 team", s.invoice, "last grant lost under lock 404, two managers one decision", end[-1][0])
+
+
+def second_draft(f, db, first):
+    original_events = events(db, first)
+    s = SimpleNamespace(**vars(first))
+    del s.invoice
+    page = visit(f, s, "author")
+    form = fill(f, s, page, "SYN-B-ONLY")
+    s.invoice_pdf = pdf(f, s.ref+" / "+s.purchase+" / B 40 x 10 / 400 EGP")
+    attach(form, s.invoice_pdf)
+    form.locator("[name=choose1]").uncheck()
+    form.locator("[name=choose2]").uncheck()
+    assert fo.post(page, page.url, form_data(form), s.invoice_pdf) == 400
+    form.locator("[name=choose2]").check()
+    form.locator("button").click()
+    fo.status(page, "DRAFT")
+    s.invoice = page.url.rstrip("/").split("/")[-1]
+    assert s.invoice not in (first.invoice, s.task)
+    expect(page.locator("#entered-total")).to_have_text("400")
+    originals(s, page)
+    b = facts(db,s)["rows"][1]
+    with runtime_connection(f.db, "d_web", f.env["POSTGRES_PASSWORD"]) as web:
+        who = s.users["author"].pk
+        ctx = web.execute("SELECT d.invoice(%s,%s,%s)",[s.task,who,s.invoice]).fetchone()[0]
+        item = {"line": b["line"], "quantity": "40", "price": "10"}
+        for items in ([item,item], [item | {"line":str(uuid4())}]):
+            try:
+                with web.transaction():
+                    web.execute("SELECT d.act(%s,%s,%s,'prepare',%s,%s,%s,NULL,%s,NULL,NULL)",
+                                [s.task,who,s.invoice,uuid4(),ctx["version"],ctx["fingerprint"],json.dumps(items)])
+            except (errors.InvalidParameterValue, errors.CheckViolation):
+                continue
+            raise AssertionError("Only distinct source lines may be selected")
+    print("PASS empty, duplicate and unrelated lines denied")
+    for n, preparer in enumerate(("author","peer","peer")):
+        if n:
+            page = visit(f,s,preparer)
+            fo.status(page,"RETURNED")
+            expect(page.locator("[name=choose1]")).not_to_be_checked()
+            page.locator("#prepare button").click()
+            fo.status(page,"DRAFT")
+        sender = visit(f,s,"sender")
+        sender.locator("#send button").click()
+        expect(sender).to_have_url(f.origin+s.base)
+        for actor in (preparer,"sender"):
+            for action in ("review","return"):
+                transition_blocked(f,s,actor,action)
+        who = "author" if n else "manager"
+        manager = visit(f,s,who)
+        expect(manager.locator(".entered-net")).to_have_text(["400"])
+        expect(manager.locator("#review")).to_be_visible()
+        if n < 2:
+            manager.locator("#return [name=reason]").fill("مراجعة البند المختار")
+            manager.locator("#return button").click()
+            expect(manager).to_have_url(f.origin+s.base)
+        else:
+            manager.locator("#review button").click()
+            fo.status(manager,"REVIEWED")
+    history = events(db,s)
+    assert [e[1] for e in history] == ["DRAFT","SUBMITTED","RETURNED"]*2+["DRAFT","SUBMITTED","REVIEWED"]
+    assert history[0][2] == history[5][2] == history[8][2] == s.users["author"].pk
+    assert history[3][2] == history[6][2] == s.users["peer"].pk
+    assert all(e[6] == sha256(s.invoice_pdf).hexdigest() for e in history)
+    for e in history[::3]:
+        assert db.execute("""SELECT i.line::text,r.receipt_row::text FROM d.item i JOIN d.item_source r
+            USING(revision,position) WHERE i.revision=%s""",[e[3]]).fetchall()==[(b["line"],b["receipts"][0]["row"])]
+    assert events(db,first)==original_events
+    assert db.execute("SELECT count(*) FROM d.draft WHERE task=%s",[s.task]).fetchone()==(2,)
+    f.other = s
+    print("PASS same source",s.task,"independent drafts",first.invoice,s.invoice,
+          "B only, current preparer/sender blocked, previous preparer returned then reviewed")
 
 
 def gates(f):
@@ -501,6 +649,7 @@ def suspend(f, db, s):
     expect(first.locator(".describe")).to_have_count(0)
     assert fo.post(page, page.url, old) == 409
     after = facts(db, s)
+    verify_usage(db, s, after)
     assert not after["eligible"] and after["receipts"][0]["status"] == "SUSPENDED"
     assert after["receipts"][0]["history"][:-1] == before["receipts"][0]["history"]
     assert after["receipts"][1] == before["receipts"][1]
@@ -513,7 +662,7 @@ def suspend(f, db, s):
 
 def durable(db):
     return {table: db.execute(sql.SQL("SELECT * FROM d.{} t ORDER BY to_jsonb(t)").format(sql.Identifier(table))).fetchall()
-            for table in ("task","assignment","order_record","authority","receipt_record","receipt_version",
+            for table in ("task","assignment","permit","order_record","authority","receipt_record","receipt_version",
                           "draft","revision","item","item_source","event")}
 
 
@@ -522,10 +671,12 @@ def restart(f, db):
     for context in f.browser.contexts:
         context.close()
     with staging(f.env) as (f.origin, owner):
-        for s in f.samples.values():
+        for s in [*f.samples.values(), f.other]:
             current = facts(db, s)
             a = visit(f, s, "authority", "source")
             expect(a.locator("#authority")).to_contain_text(current["authority"])
+            if "permit" in s.files:
+                read_file(a, a.locator("#permit-pdf"), s.files["permit"])
             read_file(a, a.locator("#order-pdf"), s.files["order"])
             for key in s.receipts:
                 read_file(a, a.locator(f'[data-receipt="{key}"] .receipt-pdf'), s.files[key])
@@ -542,7 +693,7 @@ def restart(f, db):
                 assert a.request.get(f.origin+path).status == 404
                 wrong = f.samples["service" if s.label != "service" else "formal"]
                 assert author.request.get(f.origin+path.replace(s.base, wrong.base)).status == 404
-            print("PASS restart", s.label, current["authority"], s.task, sha256(s.invoice_pdf).hexdigest())
+            print("PASS restart", s.label, current["authority"], s.invoice, sha256(s.invoice_pdf).hexdigest())
     assert durable(db) == saved
     assert not list(f.private.rglob("*.tmp"))
     print("PASS fresh Gunicorn, same database, all A/B1 rows and originals byte-identical",
@@ -555,31 +706,33 @@ def run():
     with TemporaryDirectory() as folder:
         f = SimpleNamespace(private=Path(folder))
         setup(f)
-        with runtime_connection(f.db, f.db["USER"], f.db["PASSWORD"]) as db, sync_playwright() as driver:
+        with runtime_connection(f.db, f.db["USER"], f.db["PASSWORD"]) as db:
             db.autocommit = True
-            before = snapshot(db)
+            before = prior(f, db)
             commission(f, db)
-            f.browser = driver.chromium.launch(executable_path=os.environ["FLOW_CHROMIUM"],
-                args=[f"--host-resolver-rules=MAP {STAFF} 127.0.0.1, MAP {OWNER} 127.0.0.1", "--no-proxy-server"])
-            print("Chromium", f.browser.version)
-            gates(f)
-            with staging(f.env) as (f.origin, owner):
-                for s in f.samples.values():
-                    source(f, db, s)
+            with sync_playwright() as driver:
+                f.browser = driver.chromium.launch(executable_path=os.environ["FLOW_CHROMIUM"],
+                    args=[f"--host-resolver-rules=MAP {STAFF} 127.0.0.1, MAP {OWNER} 127.0.0.1", "--no-proxy-server"])
+                print("Chromium", f.browser.version)
+                gates(f)
+                with staging(f.env) as (f.origin, owner):
+                    for s in f.samples.values():
+                        source(f, db, s)
+                    assert snapshot(db) == before
+                    old_file = mismatch(f, db, f.samples["formal"])
+                    draft_state = durable(db)
+                for context in f.browser.contexts:
+                    context.close()
+                with staging(f.env) as (f.origin, owner):
+                    assert durable(db) == draft_state
+                    team(f, db, f.samples["formal"], old_file)
+                    second_draft(f, db, f.samples["formal"])
+                    create_pair(f, db)
+                    suspend(f, db, f.samples["formal"])
+                restart(f, db)
                 assert snapshot(db) == before
-                old_file = mismatch(f, db, f.samples["formal"])
-                draft_state = durable(db)
-            for context in f.browser.contexts:
-                context.close()
-            with staging(f.env) as (f.origin, owner):
-                assert durable(db) == draft_state
-                team(f, db, f.samples["formal"], old_file)
-                create_pair(f, db)
-                suspend(f, db, f.samples["formal"])
-            restart(f, db)
-            assert snapshot(db) == before
-            print("PASS unchanged baseline", len(before), "business tables")
-            f.browser.close()
+                print("PASS unchanged baseline", len(before), "business tables")
+                f.browser.close()
 
 
 if __name__ == "__main__":

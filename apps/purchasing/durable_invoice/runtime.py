@@ -37,13 +37,13 @@ def binding(config):
 
 
 def call(name, *args):
-    if name not in {"ready", "source", "record", "source_pdf", "invoice", "act", "pdf", "proof"}:
+    if name not in {"ready", "source", "record", "source_pdf", "invoices", "invoice", "act", "pdf", "proof"}:
         raise ValueError
     values = [json.dumps(v) if isinstance(v, (dict, list)) else v for v in args]
     with connection.cursor() as cur:
         cur.execute(f"SELECT d.{name}({','.join(['%s']*len(values))})", values)
         result = cur.fetchone()[0]
-    return json.loads(result) if isinstance(result, str) and name in ("source", "invoice") else result
+    return json.loads(result) if isinstance(result, str) and name in ("source", "invoices", "invoice") else result
 
 
 def assigned(actor, project_id):
@@ -67,7 +67,7 @@ class Guard:
         return self.get_response(request)
 
     def process_view(self, request, view_func, view_args, view_kwargs):
-        if request.method == "POST" and request.resolver_match.url_name in ("dur-source", "dur-invoice"):
+        if request.method == "POST" and request.resolver_match.url_name in ("dur-source", "dur-invoice", "dur-draft"):
             if not request.user.is_authenticated or view_kwargs["task"] not in assigned(
                     request.user, view_kwargs["project_id"]):
                 raise Http404

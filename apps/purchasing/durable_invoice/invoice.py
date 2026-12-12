@@ -13,11 +13,11 @@ SALT = "c01.durable.invoice.version"
 NUMBER = re.compile(r"[0-9]{1,16}(?:[.][0-9]{1,4})?")
 
 
-def amounts(rows, items):
+def amounts(rows, items, editing=False):
     """Compare submitted values to the full available source. No monetary rounding."""
     result = []
     by_line = {item["line"]: item for item in items}
-    if items and (len(by_line) != len(items) or by_line.keys() != {row["line"] for row in rows}):
+    if items and (len(by_line) != len(items) or not by_line.keys() <= {row["line"] for row in rows}):
         raise Http404
     original_total = entered_total = Decimal(0)
     with localcontext() as ctx:
@@ -25,15 +25,19 @@ def amounts(rows, items):
         ctx.prec = 40 + len(str(len(rows)))
         for row in rows:
             item = by_line.get(row["line"])
+            selected = not items or item is not None
+            if not selected and not editing:
+                continue
             qty = item["quantity"] if item else row["available"]
             price = item["price"] if item else row["price"]
             original = Decimal(row["available"]) * Decimal(row["price"])
             entered = Decimal(qty) * Decimal(price)
-            original_total += original
-            entered_total += entered
+            if selected:
+                original_total += original
+                entered_total += entered
             difference = entered - original
             result.append({
-                "source": row, "qty": qty, "price": price,
+                "source": row, "selected": selected, "qty": qty, "price": price,
                 "original": format(original, "f"), "entered": format(entered, "f"),
                 "difference": format(difference, "+f") if difference else "0",
                 "blocked": item is not None and not item["valid"],
@@ -51,24 +55,26 @@ def presentation(task, actor, state):
     edit = next((a for a in ("create", "prepare") if a in state["actions"]), None)
     facts = validate_facts(live if edit else snapshot)
     ticket = signing.dumps({
-        "key": str(uuid4()), "actor": actor, "task": str(task), "expected": state["version"],
+        "key": str(uuid4()), "invoice": state["invoice"], "actor": actor, "task": str(task), "expected": state["version"],
         "fingerprint": state["fingerprint"], "lines": [row["line"] for row in facts["rows"]],
     }, salt=SALT)
     return {
         "state": state, "edit": edit, "facts": facts, "ticket": ticket,
         "proof": facts if "original" in state["actions"] else None,
         "event": state["version"] or task,
-        **amounts(facts["rows"], latest["items"] if latest else []),
+        **amounts(facts["rows"], latest["items"] if latest else [], bool(edit)),
     }
 
 
-def submit(request, task):
+def submit(request, task, invoice):
     post = request.POST
     try:
         ticket = signing.loads(post["ticket"], salt=SALT, max_age=1800)
     except signing.BadSignature:
         raise ValueError from None
     if ticket["actor"] != request.user.pk or ticket["task"] != str(task):
+        raise Http404
+    if ticket["invoice"] != (str(invoice) if invoice else None):
         raise Http404
     action = post["action"]
     allowed = {"action", "ticket", "csrfmiddlewaretoken"}
@@ -80,10 +86,17 @@ def submit(request, task):
         items = []
         for i, line in enumerate(ticket["lines"], 1):
             allowed.update((f"q{i}", f"p{i}"))
+            if f"choose{i}" not in post:
+                continue
+            allowed.add(f"choose{i}")
+            if post[f"choose{i}"] != line:
+                raise ValueError
             qty, price = post[f"q{i}"], post[f"p{i}"]
             if not NUMBER.fullmatch(qty) or not NUMBER.fullmatch(price) or Decimal(qty) <= 0:
                 raise ValueError
             items.append({"quantity": qty, "price": price, "line": line})
+        if not items:
+            raise ValueError
     elif action == "return":
         allowed.add("reason")
         reason = post["reason"].strip()
@@ -97,6 +110,6 @@ def submit(request, task):
         body = upload(request)
     elif request.FILES or getattr(request, "unexpected_file_upload", False):
         raise ValueError
-    call("act", task, request.user.pk, action, ticket["key"], ticket["expected"],
+    saved = call("act", task, request.user.pk, invoice, action, ticket["key"], ticket["expected"],
          ticket["fingerprint"], ref, items, reason, body)
-    return action
+    return action, saved
