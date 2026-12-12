@@ -17,7 +17,13 @@ scratch=$(mktemp -d)
 cleanup() {
     if [[ ${started:-0} == 1 ]]; then
         docker stop "$container" >/dev/null
-        test -z "$(docker ps -aq --filter "name=^/${container}$")"
+        # stop can return while Docker is still removing the --rm container.
+        for ((attempt=0; attempt<30; attempt++)); do
+            remaining=$(docker ps -aq --filter "name=^/${container}$")
+            if [[ -z "$remaining" ]]; then break; fi
+            sleep 1
+        done
+        test -z "$remaining"
         echo "Disposable container and PG tmpfs removed"
     fi
     rm -f "$scratch/pg-loopback"
