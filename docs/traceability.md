@@ -1,5 +1,9 @@
 # التتبع — مرجع حي
 
+## C01-ب: الأمر والفحص من المصدر إلى المحاسب
+
+[SRS-020–023](reference/handover-v1.6/decisions_ledger.md) ← [عقد الأمر والفحص](reference/c01b-formal-order-inspection-g3-commissioning.md) ← [دليل رحلة الأمر والمحضر](evidence/c01b-formal-order-inspection.md) ← [#135](https://github.com/nahda-construction/AlNahda-ERP/pull/135) عند `ef58901b6422aa679e690c565420fb1bdc6a8f88`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48926358832)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/135#issuecomment-7643588911). لا أثر مالي أو مخزني أو شراء فعلي. تبقى صلاحيات التشغيل وقواعد GAP‑18/19/21 منفصلة؛ لا إقفال C01 كاملة.
+
 ## C02-أ: النقل الكمي وأثره المزدوج
 
 [SRS-027 وINV-D01/D05](reference/handover-v1.6/decisions_ledger.md) ← [عقد G3 للنقل](reference/c02a-stock-transfer-g3-commissioning.md) ← [دليل اختبار النقل الكمي](evidence/c02a-stock-transfer.md) ← [#132](https://github.com/nahda-construction/AlNahda-ERP/pull/132) عند `b304a41584de8d78c0b0cff9f73f8a562f5773d4`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48922305631)؛ [تجربة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/132#issuecomment-7642804390). لا إثبات للقيمة أو المتوسط أو الاستلام التشغيلي أو العبور، ولا إقفال UAT-INV-04 أو دورة C02.

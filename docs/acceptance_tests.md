@@ -1,5 +1,9 @@
 # نتائج القبول ومراجع الاختبار
 
+## C01-ب: الأمر الرسمي والفحص وأصل المحضر
+
+[#135](https://github.com/nahda-construction/AlNahda-ERP/pull/135) عند `ef58901b6422aa679e690c565420fb1bdc6a8f88`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48926358832)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/135#issuecomment-7643588911). [دليل رحلة الأمر والمحضر](evidence/c01b-formal-order-inspection.md). قرار مدير مختبري على الإصدار الصحيح ينشئ أمرًا ببندين، ثم يُكتب الفحص ومرفقه مرة واحدة ويظهران من نفس المصدر لقارئ #123 بلا تعديل. ثبت التراجع الكامل عند الفشل وعدم رؤية نتيجة قبل الالتزام، مع حفظ الأثر التاريخي عند سحب التكليف. لا أثر مالي أو مخزني أو شراء فعلي. تبقى صلاحيات التشغيل وقواعد GAP‑18/19/21 منفصلة؛ لا إقفال C01 كاملة.
+
 ## C02-أ: اختبار نقل الخامات الكمي داخل المجموعة
 
 [#132](https://github.com/nahda-construction/AlNahda-ERP/pull/132) عند `b304a41584de8d78c0b0cff9f73f8a562f5773d4`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48922305631)؛ [تجربة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/132#issuecomment-7642804390). [دليل اختبار النقل الكمي](evidence/c02a-stock-transfer.md). سند كمي واحد وحركتا خروج ودخول مرتبطتان بالأرصدة نفسها التي يقرأها SU؛ يحفظ إجمالي الكمية، وبلا أثر جزئي عند العجز أو الفشل. ثبت التنافس بالاتجاهين مع SU من دون تعديل خدمته، وسحب التكليف بلا طمس للتاريخ. لا إثبات للقيمة أو المتوسط أو الاستلام التشغيلي أو العبور، ولا إقفال UAT-INV-04 أو دورة C02.
