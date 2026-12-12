@@ -86,7 +86,7 @@
 | [#106](https://github.com/nahda-construction/AlNahda-ERP/pull/106) | متابعة استلام المشتريات الداخلية (07.8) | `56419ddc143afd7e7c4746e2fc248dfae1d51310` | [فحوص push على main ناجحة 4/4](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48436906884) |
 | [#111](https://github.com/nahda-construction/AlNahda-ERP/pull/111) | فاتورة خدمة مباشرة حتى قرار المدير (C01-أ، اصطناعي فقط) | `4ce0c7c5b9202bd9893ac59e38f5a91b2be57a93` | [فحوص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48878475286) |
 
-**نقطة الاستئناف:** اكتمل [#136](https://github.com/nahda-construction/AlNahda-ERP/issues/136) بنطاق [دليل فاتورة البضاعة](evidence/c01b-formal-goods-invoice.md). لا تكرار لشاهد الأمر والمحضر أو قارئ #123 أو الاختبار المدمج. ما زال التصميم والقبول الأوسع تابعًا [للموانع](open_blockers.md)؛ يبدأ أقرب عمل مستقل بعد تحديد عقده ومراجعته ونفاذ إذنه.
+**نقطة الاستئناف:** اكتمل [#136](https://github.com/nahda-construction/AlNahda-ERP/issues/136) بنطاق [دليل فاتورة البضاعة](evidence/c01b-formal-goods-invoice.md). لا تكرار لشاهد الأمر والمحضر أو قارئ #123 أو الاختبار المدمج. اتجه إلى [عقد محضرين مستقلين للأمر الواحد](reference/c01b-two-inspections-g3-commissioning.md) عند تحقق شرط الإذن في [الطابور](authorized_queue.md). لا يزال القبول الأوسع تابعًا [للموانع](open_blockers.md).
 
 ## لقطة الاستئناف في ٤ ديسمبر ٢٠٢٦ (تاريخية)
 
