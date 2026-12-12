@@ -75,6 +75,9 @@ def projects(request, project_id=None):
         if getattr(settings, "ERP_DURABLE_INVOICE", False):
             from apps.purchasing.durable_invoice.source_views import tasks
             context["durable_tasks"] = tasks(request, project_id)
+        if getattr(settings, "ERP_PROCUREMENT_LAB", False):
+            from apps.purchasing.staging_procurement.views import navigation
+            context.update(navigation(request, project_id))
     return render(request, "test_transactions/projects.html", context)
 
 

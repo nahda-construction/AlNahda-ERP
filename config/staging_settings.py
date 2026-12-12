@@ -180,3 +180,11 @@ if ERP_DURABLE_INVOICE:
         raise ImproperlyConfigured("Dedicated invoice rehearsal required.")
     binding(globals())
     MIDDLEWARE = ["apps.purchasing.durable_invoice.runtime.Guard", *MIDDLEWARE]
+
+
+ERP_PROCUREMENT_LAB = os.environ.get("ERP_PROCUREMENT_LAB") == "1"
+if ERP_PROCUREMENT_LAB:
+    from apps.purchasing.staging_procurement.runtime import writer_database
+
+    DATABASES["procurement"] = writer_database(globals())
+    MIDDLEWARE = ["apps.purchasing.staging_procurement.runtime.Upload", *MIDDLEWARE]

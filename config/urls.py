@@ -59,3 +59,7 @@ if getattr(settings, "ERP_C01_STAGING", False):
 if getattr(settings, "ERP_DURABLE_INVOICE", False):
     urlpatterns += [path("employees/projects/<uuid:project_id>/evidence/<uuid:task>/",
                          include("apps.purchasing.durable_invoice.urls"))]
+
+if getattr(settings, "ERP_PROCUREMENT_LAB", False):
+    urlpatterns += [path("employees/projects/<uuid:project_id>/procurement/",
+                         include("apps.purchasing.staging_procurement.urls"))]
