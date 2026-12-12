@@ -1,5 +1,9 @@
 # التتبع — مرجع حي
 
+## C01-ب: محضران مستقلان للأمر نفسه
+
+[SRS-023 وSRS-028](reference/handover-v1.6/decisions_ledger.md) ← [عقد G3](reference/c01b-two-inspections-g3-commissioning.md) ← [دليل المحضرين](evidence/c01b-two-inspections.md) ← [#142](https://github.com/nahda-construction/AlNahda-ERP/pull/142) عند `1a0d7c217e57c4213affb31afbe7cb386efc947f`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48940746939)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/142#issuecomment-7646174675). إثبات مختبري لقراءة المصدرين وحجب فرق أو فقد مصدر، لا دليل تخصيص سابق عليهما أو إقفال UAT-PR-02.
+
 ## C01-ب: ربط فاتورة البضاعة بمصدرها
 
 [SRS-028](reference/handover-v1.6/decisions_ledger.md) و[SRS-020–023](reference/handover-v1.6/decisions_ledger.md) ← [عقد الفاتورة](reference/c01b-formal-goods-invoice-g3-commissioning.md) ← [دليل فاتورة البضاعة](evidence/c01b-formal-goods-invoice.md) ← [#139](https://github.com/nahda-construction/AlNahda-ERP/pull/139) عند `7eb021fcdae19a36d25b473e7e4928eec2f9f06f`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48931022475)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/139#issuecomment-7644315749). إثبات غير مالي، بلا ترحيل أو قبول تشغيل.
