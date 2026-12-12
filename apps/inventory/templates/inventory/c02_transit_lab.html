@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>نقل خامات المشروع</title>
+  <style>
+    body {font:1rem/1.7 sans-serif;color:#16334a;background:#f6f8fa;margin:0}
+    main {max-width:54rem;margin:auto;padding:1.2rem}
+    h1,h2 {line-height:1.35} h2 {font-size:1.15rem}
+    a {color:#044e77} small {color:#395973} bdi {overflow-wrap:anywhere}
+    article,section,form {background:white;border:1px solid #c2d2dd;border-radius:.6rem;padding:1rem;margin:1rem 0}
+    .balances {display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:1rem}
+    .balances section {margin:0} .moving {background:#fff5dd} output {font-weight:bold}
+    input,button {font:inherit;border:1px solid #457681;padding:.4rem .8rem;border-radius:.35rem;max-width:90%}
+    button {background:#005a56;color:white;cursor:pointer} label {display:block;margin-bottom:.6rem}
+  </style>
+</head>
+<body><main>
+  <small>مختبر اصطناعي • نقل بين موقعين ضمن مجموعة واحدة</small>
+  {% if menu %}
+    <h1>المشروعات</h1>
+    <a id="open-transit" href="{% url 'tr-transfer' project %}">{{ data.project_name }} • نقل بين المواقع</a>
+  {% else %}
+    <nav><a href="{% url 'tr-projects' %}">المشروعات</a></nav>
+    <h1>{{ data.project_name }} • نقل {{ data.material_name }}</h1>
+    <div class="balances">
+      <section>
+        <h2>المصدر • {{ data.source_name }}</h2>
+        المتاح <output id="a">{{ data.a|floatformat:"-4u" }}</output> {{ unit }}
+      </section>
+      <section>
+        <h2>الوجهة • {{ data.destination_name }}</h2>
+        المتاح <output id="b">{{ data.b|floatformat:"-4u" }}</output> {{ unit }}
+      </section>
+      <section class="moving">
+        <h2>في الطريق • غير متاح للصرف</h2>
+        المرسل ناقص المستلم <output id="transit">{{ data.transit|floatformat:"-4u" }}</output> {{ unit }}<br>
+        القيمة <output id="transit-value">{{ data.transit_value|floatformat:"-2u" }}</output> جنيه
+      </section>
+    </div>
+    <p>قيمة المجموعة بما فيها العبور <output id="total">{{ data.total|floatformat:"-2u" }}</output> جنيه
+      • متوسط الوحدة <output id="average">{{ data.average|floatformat:"-4u" }}</output> جنيه</p>
+    {% if data.doc %}
+      <article>
+        <h2>سند النقل <bdi id="doc">{{ data.doc }}</bdi></h2>
+        النسخة <bdi id="version">{{ data.version }}</bdi> • الكمية
+        <bdi id="quantity">{{ data.quantity|floatformat:"-4u" }}</bdi> {{ unit }}
+        {% if not data.legs %}• مسودة دون حركة{% elif not data.transit %}• اكتمل الاستلام{% endif %}
+      </article>
+    {% endif %}
+    {% if tickets.create %}
+      <form id="create" method="post">
+        {% csrf_token %}<input type="hidden" name="ticket" value="{{ tickets.create }}">
+        <label>كمية النقل <input name="qty" type="number" required min="0.0001" step="0.0001"> {{ unit }}</label>
+        <button type="submit">حفظ مسودة النقل دون حركة</button>
+      </form>
+    {% endif %}
+    {% if tickets.send %}
+      <form id="send" method="post">
+        {% csrf_token %}<input type="hidden" name="ticket" value="{{ tickets.send }}">
+        <button type="submit">إرسال الكمية إلى {{ data.destination_name }}</button>
+      </form>
+    {% endif %}
+    {% if tickets.proof %}
+      <form id="proof" method="post">
+        {% csrf_token %}<input type="hidden" name="ticket" value="{{ tickets.proof }}">
+        <label>مرجع مستند التسليم <input name="ref" required maxlength="80" dir="auto"></label>
+        <label>الكمية بالمستند <input name="qty" type="number" required min="0.0001" step="0.0001"> {{ unit }}</label>
+        <button type="submit">تسجيل دليل التسليم دون زيادة المتاح</button>
+      </form>
+    {% endif %}
+    {% for proof in data.proofs %}
+      <article class="proof">
+        <h2>دليل التسليم <bdi>{{ proof.reference }}</bdi></h2>
+        الكمية {{ proof.quantity|floatformat:"-4u" }} {{ unit }}
+        {% if proof.ticket %}
+          <form id="receive-{{ proof.id }}" class="receive" method="post">
+            {% csrf_token %}<input type="hidden" name="ticket" value="{{ proof.ticket }}">
+            <button type="submit">تأكيد الاستلام في {{ data.destination_name }}</button>
+          </form>
+        {% endif %}
+      </article>
+    {% endfor %}
+    {% if data.legs %}<h2>الحركات المثبتة</h2>{% endif %}
+    {% for leg in data.legs %}
+      <article class="leg leg-{{ leg.kind|lower }}" data-id="{{ leg.id }}">
+        <strong>{% if leg.kind == "OUT" %}إرسال{% else %}استلام{% endif %}</strong>
+        <bdi>{{ leg.reference }}</bdi> • {{ leg.quantity|floatformat:"-4u" }} {{ unit }} •
+        {{ leg.amount|floatformat:"-2u" }} جنيه<br>
+        <small>بواسطة <bdi>{{ leg.actor }}</bdi> • <bdi>{{ leg.at }}</bdi> • <bdi>{{ leg.id }}</bdi></small>
+      </article>
+    {% endfor %}
+  {% endif %}
+</main></body></html>
