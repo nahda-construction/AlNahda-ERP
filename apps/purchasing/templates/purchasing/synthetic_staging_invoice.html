@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>مراجعة فاتورة • {{ number }}</title>
+  <style>
+    body{max-width:62rem;margin:auto;padding:1rem;font:1rem/1.7 system-ui;color:#142e38;background:#f4f7f8}
+    section,article{background:white;border:1px solid #cad9df;border-radius:.6rem;padding:1rem;margin:1rem 0}
+    h1,h2,p{margin:.4rem 0} a{color:#125779} input,button{font:inherit;padding:.35rem;border:1px solid #526b74;border-radius:.3rem}
+    input{width:10rem}button{background:#095951;color:white;cursor:pointer;margin:.5rem 0}
+    [role=alert]{color:#912e1e} details{overflow-wrap:anywhere} nav a{display:inline-block;margin-inline-end:1rem}
+  </style>
+</head>
+<body><main>
+<a href="{% url 'test_transactions:project' project %}">العودة إلى المشروع</a>
+<h1>فاتورة <bdi>{{ number }}</bdi> • {{ facts.currency }}</h1>
+<p>تجربة داخلية • المراجعة غير مالية ولا تنشئ تخصيصًا أو قيدًا أو دفعة.</p>
+{% if state.version %}<details><summary>تحديد النسخة</summary><bdi>{{ state.version }}</bdi> • المورد <bdi>{{ facts.supplier }}</bdi></details>{% endif %}
+<strong id="status" data-status="{{ state.status }}">
+{% if state.status == 'EMPTY' %}جاهزة للإعداد{% elif state.status == 'DRAFT' %}مسودة{% elif state.status == 'SUBMITTED' %}بانتظار المراجعة{% elif state.status == 'RETURNED' %}معادة للتصحيح{% else %}تمت المراجعة غير المالية{% endif %}
+</strong>
+{% if not eligible %}<p role="alert">تعذّر التحقق من المصدر أو الأصل الحالي. البيانات التالية تاريخية فقط.</p>{% endif %}
+{% if profile == 'service' %}<p>نسخة القبول مولّدة من سجل الخدمة للاختبار، وليست ملفًا واردًا.</p>{% endif %}
+{% if profile == 'multi' %}<p>بندا خدمة من تهيئة اختبار اصطناعية مستقلة.</p>{% endif %}
+<nav>{% for file in assets %}<a class="original" target="_blank" rel="noopener" href="{% url 'ci-original' project invoice file.id file.digest %}">{{ file.label }}</a>{% endfor %}</nav>
+{% if facts.purchase_ref %}<p>الشراء {{ facts.purchase_ref }} • {{ facts.permit_ref }} {{ facts.approval }}</p>{% endif %}
+{% if edit %}<form method="post" id="save">{% csrf_token %}<input type="hidden" name="ticket" value="{{ ticket }}">{% endif %}
+{% if edit %}<p>تُحسب القيم عند الحفظ. قبل أول حفظ تظهر قيم الأصل.</p>{% endif %}
+{% for row, original, item, amount in rows %}
+<article>
+  <h2>{{ row.code }} • {{ row.unit }}</h2>
+  {% for receipt in row.receipts %}<details><summary>المحضر {{ receipt.reference }} • مقبول {{ receipt.accepted }} • مستخدم {{ receipt.used }}</summary>
+  {{ row.purchase_ref }} • {{ receipt.coverage }} • الإصدار {{ receipt.version }} • {{ receipt.digest }}</details>{% endfor %}
+  <p>المتاح للفوترة <bdi class="available">{{ row.available }}</bdi> • سعر المصدر {{ row.price }}</p>
+  <p>أصل الفاتورة {{ original.quantity }} × {{ original.price }}</p>
+  {% if edit %}
+  <label>الكمية <input required dir="ltr" name="q{{ forloop.counter }}" value="{{ item.quantity }}"></label>
+  <label>السعر <input required dir="ltr" name="p{{ forloop.counter }}" value="{{ item.price }}"></label>
+  {% else %}<p>الإدخال {{ item.quantity }} × {{ item.price }}</p>{% endif %}
+  <p>صافي البند في الأصل <bdi class="original-net" dir="ltr">{{ amount.original }}</bdi>
+    • صافي الإدخال <bdi class="entered-net" dir="ltr">{{ amount.entered }}</bdi> {{ facts.currency }}</p>
+  <p{% if amount.changed %} role="alert"{% endif %}>فرق القيمة (الإدخال − الأصل)
+    <bdi class="value-diff" dir="ltr">{{ amount.difference }}</bdi> {{ facts.currency }}</p>
+  {% if state.history %}<p>فرق الكمية {{ item.qty_diff }} • فرق السعر {{ item.price_diff }}</p>
+  {% if not item.valid %}<p role="alert" class="problem">راجع تطابق الأصل وسعر المصدر وسقف الكمية لهذا البند.</p>{% endif %}{% endif %}
+</article>
+{% endfor %}
+<section>
+  <h2>إجمالي الفاتورة • {{ facts.currency }}</h2>
+  <p>إجمالي الأصل <bdi id="original-total" dir="ltr">{{ original_total }}</bdi>
+    • إجمالي الإدخال <bdi id="entered-total" dir="ltr">{{ entered_total }}</bdi></p>
+</section>
+{% if edit %}<label>مرجع الفهرسة الداخلي <input name="note" maxlength="160" value="{{ note }}"></label>
+<button name="action" value="save">حفظ وفحص البنود</button></form>{% else %}<p>مرجع الفهرسة <bdi id="note">{{ note }}</bdi></p>{% endif %}
+{% if send %}<form method="post" id="send">{% csrf_token %}<input type="hidden" name="ticket" value="{{ ticket }}"><button name="action" value="send">إرسال النسخة المحفوظة</button></form>{% endif %}
+{% if reviewing %}
+{% if eligible %}<form method="post" id="review">{% csrf_token %}<input type="hidden" name="ticket" value="{{ ticket }}"><button name="action" value="review">إتمام مراجعة غير مالية</button></form>{% endif %}
+<form method="post" id="return">{% csrf_token %}<input type="hidden" name="ticket" value="{{ ticket }}"><label>سبب الإرجاع <input required maxlength="240" name="reason"></label> <button name="action" value="return">إرجاع للمعدّ</button></form>
+{% endif %}
+<section><h2>تاريخ النسخ والقرارات</h2>
+<ol>{% for e in state.history %}<li>{{ e.created_at }} • {{ e.status }} • {{ e.note }} • الموظف {{ e.actor }} • {{ e.reason }}
+{% for i in e.items %}<bdi>{{ i.quantity }} × {{ i.price }}</bdi> {% endfor %}</li>{% endfor %}</ol></section>
+</main></body></html>
