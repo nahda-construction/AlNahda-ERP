@@ -297,6 +297,7 @@ BEGIN
         proof := latest;
     ELSIF op='receive' THEN
         IF latest.action NOT IN ('approve','buy','inspect')
+           OR (f.route='DIRECT' AND latest.action<>'buy')
            OR EXISTS(SELECT FROM p11.event e WHERE e.scope=t AND e.action IN ('approve','issue','buy') AND e.actor=u)
            OR (payload->>'received')::numeric + (SELECT coalesce(sum((e.data->>'received')::numeric),0)
                  FROM p11.event e WHERE e.scope=t AND e.action='receive') > (req.data->>'quantity')::numeric

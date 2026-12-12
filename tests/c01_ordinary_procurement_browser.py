@@ -292,7 +292,7 @@ def inspect(f,db,code,n,received,accepted,rejected):
     ref = f"REC-{code}-{n}"
     body = reader.pdf(f,ref+" received "+received+" EA")
     receiver = open_case(f,"receive",code)
-    arrival,_ = execute(receiver,"receive",body,reference=ref,received=received)
+    arrival,arrival_post = execute(receiver,"receive",body,reference=ref,received=received)
     assert current(db,key)==baseline
     assert not db.execute("SELECT 1 FROM purchasing_receiptevidence WHERE id=%s",[arrival]).fetchall()
     if code=="FORMAL":
@@ -319,6 +319,25 @@ def inspect(f,db,code,n,received,accepted,rejected):
     inspection,replay = execute(page,"inspect",**fields)
     assert fo.post(page,page.url,replay)==302
     result = current(db,key)
+    if code=="DIRECT":
+        receiver.reload()
+        expect(receiver.locator("#remaining")).to_have_text("3")
+        expect(receiver.locator("#receive")).to_have_count(0)
+        history = "SELECT id, xmin::text FROM p11.event WHERE scope=%s ORDER BY seq"
+        saved = db.execute(history,[key]).fetchall()
+        denied(f,db,key,"receive",dict(reference="REC-DIRECT-2",received="3"),
+               reader.pdf(f,"REC-DIRECT-2 received 3 EA"))
+        assert fo.post(receiver,receiver.url,arrival_post,body)==302
+        # HTTP redirects. Check the actual UUID returned by the same writer too.
+        request_key,previous = db.execute(
+            "SELECT request_key, previous FROM p11.event WHERE id=%s",[arrival]).fetchone()
+        with runtime_connection(f.db,"p11_web",f.env["ERP_PROCUREMENT_PASSWORD"]) as writer:
+            restored = writer.execute("SELECT p11.act(%s,%s,%s,%s,%s,'receive',%s,%s)",[
+                json.dumps(f.binding),f.people["receive"].pk,key,
+                request_key,previous,json.dumps(dict(reference=ref,received=received)),body]).fetchone()[0]
+        assert str(restored)==arrival
+        assert db.execute(history,[key]).fetchall()==saved and current(db,key)==result
+        print("PASS DIRECT 7/10; no form; second 3 denied; HTTP and writer replay unchanged R0",arrival)
     if accepted=="0":
         assert result==baseline and not result["eligible"]
         assert db.execute("SELECT data->>'reason' FROM p11.event WHERE id=%s",[inspection]).fetchone()==(fields["reason"],)
@@ -349,7 +368,7 @@ def accountant(f,db,code,files,expected):
     panel.locator("a").click()
     expect(page).to_have_url(f.origin+f.base+"evidence/"+key+"/source/")
     expect(page.locator("form")).to_have_count(0)
-    expect(page.locator(".available")).to_have_text("90" if code=="FORMAL" else "10")
+    expect(page.locator(".available")).to_have_text("90" if code=="FORMAL" else "7")
     links = page.locator("#permit-pdf,#order-pdf,.receipt-pdf")
     expect(links).to_have_count(len(files))
     paths = [reader.read_file(page,link,body) for link,body in zip(links.all(),files,strict=True)]
@@ -396,8 +415,8 @@ def journey(f,db):
     two = inspect(f,db,"FORMAL",2,"50","50","0")
     accountant(f,db,"FORMAL",[order,one,two],"وارد 100 • لم يصل 0 • مقبول 90 • مرفوض 5 • تحت الفحص 5 • متاح 90")
     permit,purchase = direct(f,db,"DIRECT")
-    doc = inspect(f,db,"DIRECT",1,"10","10","0")
-    accountant(f,db,"DIRECT",[permit,purchase,doc],"وارد 10 • لم يصل 0 • مقبول 10 • مرفوض 0 • تحت الفحص 0 • متاح 10")
+    doc = inspect(f,db,"DIRECT",1,"7","7","0")
+    accountant(f,db,"DIRECT",[permit,purchase,doc],"وارد 7 • لم يصل 3 • مقبول 7 • مرفوض 0 • تحت الفحص 0 • متاح 7")
     direct(f,db,"EXPIRED")
     direct(f,db,"HELD")
     inspect(f,db,"HELD",1,"10","0","10")

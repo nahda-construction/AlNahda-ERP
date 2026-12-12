@@ -99,7 +99,7 @@ def presentation(doc, actor):
         allow("issue")
     elif last == "issue":
         allow("buy")
-    elif last in ("approve", "buy", "inspect") and remaining > 0:
+    elif (last in ("approve", "buy") or (formal and last == "inspect")) and remaining > 0:
         allow("receive")
     elif last == "receive":
         allow("inspect")
