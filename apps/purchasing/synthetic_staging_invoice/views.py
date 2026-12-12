@@ -1,5 +1,6 @@
 import json
 import re
+from decimal import Decimal, localcontext
 from uuid import uuid4
 
 from django.contrib.auth.decorators import login_required
@@ -77,6 +78,28 @@ def transition(request, project_id, invoice):
     return redirect("ci-document", project_id, invoice)
 
 
+def amount_display(sources, originals, items):
+    """Exact display only. Never use derived amounts for eligibility."""
+    rows = []
+    original_total = entered_total = Decimal(0)
+    with localcontext() as ctx:
+        # Two NUMERIC(20,4) products plus a carry for the two-line sum.
+        ctx.prec = 41
+        for source, original, item in zip(sources, originals, items, strict=True):
+            base = Decimal(original["quantity"]) * Decimal(original["price"])
+            entered = Decimal(item["quantity"]) * Decimal(item["price"])
+            original_total += base
+            entered_total += entered
+            difference = entered - base
+            rows.append((source, original, item, {
+                "original": format(base, "f"), "entered": format(entered, "f"),
+                "difference": format(difference, "+f") if difference else "0",
+                "changed": bool(difference),
+            }))
+    return {"rows": rows, "original_total": format(original_total, "f"),
+            "entered_total": format(entered_total, "f")}
+
+
 @never_cache
 @login_required
 @require_http_methods(["GET", "POST"])
@@ -99,7 +122,7 @@ def document(request, project_id, invoice):
         "project": project_id, "invoice": invoice, "number": s["number"], "state": state,
         "facts": s["facts"], "profile": s["profile"], "eligible": eligible,
         "assets": originals(s) if eligible else [],
-        "rows": list(zip(s["facts"]["rows"], s["lines"], items, strict=True)),
+        **amount_display(s["facts"]["rows"], s["lines"], items),
         "edit": eligible and preparing and state["status"] in ("EMPTY", "DRAFT", "RETURNED"),
         "send": eligible and preparing and state["status"] == "DRAFT" and all(i["valid"] for i in items),
         "reviewing": reviewing, "note": history[-1]["note"] if history else "",

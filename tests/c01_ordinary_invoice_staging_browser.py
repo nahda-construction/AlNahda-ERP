@@ -389,6 +389,24 @@ def guards(f, db):
     print("PASS normal Staging off, wrong settings, role, DB, tenant, OID, supplier or reference closed")
 
 
+def check_amounts(page, stage, *, mismatch=False):
+    expected = {
+        ".original-net": ["600", "400"],
+        ".entered-net": ["640", "360"] if mismatch else ["600", "400"],
+        ".value-diff": ["+40", "-40"] if mismatch else ["0", "0"],
+        "#original-total": ["1000"],
+        "#entered-total": ["1000"],
+    }
+    visible = {}
+    for selector, values in expected.items():
+        fields = page.locator(selector)
+        expect(fields).to_have_text(values)
+        for field in fields.all():
+            expect(field).to_be_visible()
+        visible[selector] = fields.all_inner_texts()
+    print("PASS visible amounts", stage, visible)
+
+
 def exercise(f, db, owner, lost):
     if f.team:
         observer = visit(f, "observer", "EMPTY")
@@ -412,6 +430,7 @@ def exercise(f, db, owner, lost):
         page.locator("[name=p1]").fill("16")
         page.locator("[name=p2]").fill("9")
         gi.save(page)
+        check_amounts(page, "blocked draft", mismatch=True)
         expect(page.locator(".problem")).to_have_count(2)
         expect(page.locator("#send")).to_have_count(0)
         params = gi.values(page, "save", "send")
@@ -423,6 +442,8 @@ def exercise(f, db, owner, lost):
             page.locator(f"[name=p{i}]").fill(item["price"])
     timeline = ["DRAFT"] if f.profile == "multi" else []
     gi.save(page, note="INDEX-A")
+    if f.profile == "multi":
+        check_amounts(page, "corrected draft")
     timeline.append("DRAFT")
     page.locator("#send button").click()
     expect(page).to_have_url(f.origin+f.base)
@@ -430,6 +451,8 @@ def exercise(f, db, owner, lost):
     manager = visit(f, "manager", "SUBMITTED")
     assert files(f, manager) == urls
     expect(manager.locator("#note")).to_have_text("INDEX-A")
+    if f.profile == "multi":
+        check_amounts(manager, "manager submitted")
     stale = gi.values(manager, "review", "review")
     initial = stages(f, db, *timeline)
     if lost:
@@ -497,6 +520,8 @@ def exercise(f, db, owner, lost):
     current = visit(f, "manager", "SUBMITTED")
     assert files(f, current) == urls
     expect(current.locator("#note")).to_have_text("INDEX-B")
+    if f.profile == "multi":
+        check_amounts(current, "manager resubmitted")
     expect(current.locator("ol")).to_contain_text("INDEX-A")
     request = gi.values(current, "review", "review")
     if f.team:
