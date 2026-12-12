@@ -1,5 +1,9 @@
 # نتائج القبول ومراجع الاختبار
 
+## فاتورة من صفَّي محضرين فعليين — C01-12 في المختبر
+
+[#158](https://github.com/nahda-construction/AlNahda-ERP/pull/158) عند `05c541e2c5da1ff8cea214e07a13b34710308857`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48986028443)؛ [القبول المستقل](https://github.com/nahda-construction/AlNahda-ERP/pull/158#issuecomment-7653341525). ثبتت فاتورة واحدة من محضرَي ٤٠ و٦٠ على بند الشراء نفسه، بهوية الصف والإصدار والأصل. حُجبت ٣٩+٦١ رغم تطابق الإجمالي، وقُبل أصل جزئي مستقل ٣٩+٦٠. ثبت حجب السعر والوحدة ثم التصحيح والإرجاع والمراجعة غير المالية مرة واحدة بلا أثر ثانٍ. [دليل Staging](evidence/c01-invoice-from-written-receipts.md). شاهد مختبري B1 فقط؛ لا حجز أو تخصيص أو مخزون أو FIN، ولا إقفال C01 أو UAT‑PR‑02 أو GAP‑19/21 أو صلاحيات تشغيل.
+
 ## طلب الشراء ثم المحضر والفحص — C01-11 في المختبر
 
 [#155](https://github.com/nahda-construction/AlNahda-ERP/pull/155) عند `ce6f740b7735e28acb029f130144e1cfc00f3d4e`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48981639602)؛ [القبول المستقل](https://github.com/nahda-construction/AlNahda-ERP/pull/155#issuecomment-7652650530). ثبت طلب رسمي بمقارنة من القائمة ومحضرين على البند نفسه: ١٠٠ واردة، ٩٠ مقبولة، ٥ مرفوضة و٥ معلقة؛ وشراء مباشر بإذن سابق وأصل مستقل ومحضر واحد بلا تكرار. يقرأ المحاسب أصول المحضرين وإصدارات الفحص من قارئ #151. [أدلة Staging](evidence/c01-ordinary-procurement.md). شاهد مختبري فقط؛ لا فاتورة من المحضرين الفعليين، ولا إقفال UAT-PR-02 أو GAP-18/19/21 أو صلاحيات أو أثر مالي/مخزني فعلي.
