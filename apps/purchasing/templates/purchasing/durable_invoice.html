@@ -70,7 +70,9 @@
   <p>المقبول {{ row.source.accepted }} • المخصص سابقًا <bdi class="consumed">{{ row.source.consumed }}</bdi></p>
   <p>المتاح <bdi class="available">{{ row.source.available }}</bdi> × سعر المصدر {{ row.source.price }}
      = صافي المتاح <bdi class="original-net" dir="ltr">{{ row.original }}</bdi></p>
-  {% if edit %}
+  {% if edit and row.exhausted %}
+    <p class="exhausted">استُنفدت الكمية المقبولة بتخصيص سابق. لا يمكن إدراج هذا البند.</p>
+  {% elif edit %}
     <label><input type="checkbox" name="choose{{ forloop.counter }}" value="{{ row.source.line }}"{% if row.selected %} checked{% endif %}> إدراج هذا البند</label>
     <label>كمية الفاتورة <input required dir="ltr" name="q{{ forloop.counter }}" value="{{ row.qty }}"></label>
     <label>سعر الوحدة <input required dir="ltr" name="p{{ forloop.counter }}" value="{{ row.price }}"></label>
@@ -78,7 +80,7 @@
     <p>الإدخال <bdi>{{ row.qty }} × {{ row.price }}</bdi></p>
   {% endif %}
   {% if row.selected %}<p>صافي الإدخال <bdi class="entered-net" dir="ltr">{{ row.entered }}</bdi> •
-    فرق القيمة عن المتاح <bdi class="value-diff" dir="ltr">{{ row.difference }}</bdi> {{ facts.currency }}</p>{% else %}<p>خارج النسخة المحفوظة</p>{% endif %}
+    فرق القيمة عن المتاح <bdi class="value-diff" dir="ltr">{{ row.difference }}</bdi> {{ facts.currency }}</p>{% elif not row.exhausted %}<p>خارج النسخة المحفوظة</p>{% endif %}
   {% if row.blocked %}<p role="alert" class="problem">تحقق من سقف الكمية وسعر الوحدة لهذا البند قبل الإرسال.</p>{% endif %}
 </article>
 {% endfor %}

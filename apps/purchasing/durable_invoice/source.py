@@ -45,9 +45,11 @@ def validate_facts(facts: Facts) -> Facts:
             raise Http404
         if facts["eligible"]:
             UUID(facts["authority"])
+            if not any(Decimal(row["available"]) > 0 for row in facts["rows"]):
+                raise Http404
             for row in facts["rows"]:
                 UUID(row["line"])
-                if not row["receipts"] or Decimal(row["available"]) <= 0:
+                if not row["receipts"] or Decimal(row["available"]) < 0:
                     raise Http404
                 for source in row["receipts"]:
                     UUID(source["version"])

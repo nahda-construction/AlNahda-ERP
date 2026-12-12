@@ -273,7 +273,8 @@ WITH head AS (
         WHEN EXISTS(SELECT FROM docs WHERE native IS DISTINCT FROM docs.basis OR authority IS DISTINCT FROM docs.decision)
              THEN 'RECEIPT_CHANGED'
         WHEN EXISTS(SELECT FROM totals WHERE valid IS NOT TRUE) THEN 'UNACCEPTED'
-        WHEN EXISTS(SELECT FROM totals WHERE available IS NULL OR available<=0) THEN 'EXHAUSTED'
+        WHEN EXISTS(SELECT FROM totals WHERE available IS NULL OR available<0) THEN 'UNVERIFIED'
+        WHEN NOT EXISTS(SELECT FROM totals WHERE available>0) THEN 'EXHAUSTED'
         ELSE '' END AS blocker
     FROM head h
 )
@@ -626,7 +627,7 @@ BEGIN
         FOR pos IN 1..jsonb_array_length(items) LOOP
             entry := items->(pos-1);
             SELECT x INTO source FROM jsonb_array_elements(live->'rows') x
-            WHERE x->>'line'=entry->>'line';
+            WHERE x->>'line'=entry->>'line' AND (x->>'available')::numeric>0;
             IF NOT FOUND THEN RAISE check_violation; END IF;
             IF NOT coalesce((entry->>'quantity') ~ '^[0-9]{1,16}([.][0-9]{1,4})?$'
                         AND (entry->>'price') ~ '^[0-9]{1,16}([.][0-9]{1,4})?$',false)

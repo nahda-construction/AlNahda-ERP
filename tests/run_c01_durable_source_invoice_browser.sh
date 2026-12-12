@@ -35,9 +35,14 @@ scenario() (
     "$PG_BIN/pg_ctl" -D "$root/data" -l "$root/server.log" -w \
         -o "-h 127.0.0.1 -p 5432 -k $root -c jit=off" start
     PGPASSWORD="$POSTGRES_PASSWORD" "$PG_BIN/createdb" -h "$root" -p 5432 -U "$POSTGRES_USER" "$POSTGRES_DB"
+    if [[ "$label" == exhausted ]]; then
+        "$ERP_PYTHON" -m tests.c01_durable_source_invoice_browser --exhausted
+        return
+    fi
     "$ERP_PYTHON" -m tests.c01_durable_source_invoice_browser
     "$ERP_PYTHON" manage.py test --noinput tests.test_c01_durable_source_invoice \
         tests.test_s1_05_http tests.test_c01_ordinary_invoice_staging tests.test_c01a_multiline_invoice_review \
         tests.test_c01b_direct_goods tests.test_c01b_two_inspections tests.test_c01b_formal_goods_invoice
 )
+scenario exhausted
 scenario durable

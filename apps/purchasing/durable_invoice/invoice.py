@@ -25,7 +25,8 @@ def amounts(rows, items, editing=False):
         ctx.prec = 40 + len(str(len(rows)))
         for row in rows:
             item = by_line.get(row["line"])
-            selected = not items or item is not None
+            exhausted = Decimal(row["available"]) == 0
+            selected = item is not None or (not items and not exhausted)
             if not selected and not editing:
                 continue
             qty = item["quantity"] if item else row["available"]
@@ -37,7 +38,7 @@ def amounts(rows, items, editing=False):
                 entered_total += entered
             difference = entered - original
             result.append({
-                "source": row, "selected": selected, "qty": qty, "price": price,
+                "source": row, "selected": selected, "exhausted": exhausted, "qty": qty, "price": price,
                 "original": format(original, "f"), "entered": format(entered, "f"),
                 "difference": format(difference, "+f") if difference else "0",
                 "blocked": item is not None and not item["valid"],
@@ -85,7 +86,7 @@ def submit(request, task, invoice):
             ref = post["reference"]  # same reference cleanup as entry, in SQL only
         items = []
         for i, line in enumerate(ticket["lines"], 1):
-            allowed.update((f"q{i}", f"p{i}"))
+            allowed.update(key for key in (f"q{i}", f"p{i}") if key in post)
             if f"choose{i}" not in post:
                 continue
             allowed.add(f"choose{i}")

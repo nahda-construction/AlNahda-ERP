@@ -47,7 +47,8 @@ def setup(f):
     call_command("loaddata", "s1_03_demo", verbosity=0)
     supplier = Party.objects.create(code="SYN-D", identity_kind="EXTERNAL", name="Synthetic D")
     f.samples, f.password = {}, token_hex(24)
-    for label in ("formal", "direct", "service", "rejected"):
+    labels = ("formal",) if f.exhausted else ("formal", "direct", "service", "rejected")
+    for label in labels:
         code = "B" if label == "service" else "A"
         project = Project.objects.get(code="DEMO-"+code)
         node = WorkNode.objects.get(project=project, code=code+"-ITEM")
@@ -94,7 +95,8 @@ def prior(f, db):
     line = PurchaseLine.objects.get(purchase_id=s.purchase, number=1)
     fixture = PurchasingMatchTests()
     fixture.project, fixture.vendor = line.purchase.project, line.purchase.supplier
-    row = fixture.invoice_line(line, quantity=Decimal(45), item_code=line.item_code,
+    prior_quantity = 85 if f.exhausted else 45
+    row = fixture.invoice_line(line, quantity=Decimal(prior_quantity), item_code=line.item_code,
                                unit=line.unit, unit_price=line.unit_price)
     result = match_invoice(f.prior_operator, row.invoice_id)
     assert [(r.invoice_line_id, r.reason) for r in result] == [(row.pk, "MATCHED")]
@@ -107,7 +109,7 @@ def prior(f, db):
     s.used = db.execute("""SELECT m.receipt_line_id::text, m.id::text, m.decision_id::text, m.quantity
         FROM purchasing_matchallocation m JOIN purchasing_receiptline r ON r.id=m.receipt_line_id
         WHERE m.decision_id=%s AND r.purchase_line_id=%s""", [row.pk,line.pk]).fetchall()
-    assert len(s.used)==2 and sum(q for _,_,_,q in s.used)==45
+    assert len(s.used)==2 and sum(q for _,_,_,q in s.used)==prior_quantity
     print("PASS before A/B1 committed #34", row.pk, "MATCHED", s.used)
     return after
 
@@ -277,7 +279,7 @@ def source(f, db, s):
         assert current["blocker"] == "UNACCEPTED"
         visit(f, s, "author", visible=False)
     else:
-        assert [row["available"] for row in current["rows"]] == ["40","40"]
+        assert [row["available"] for row in current["rows"]] == ["0" if f.exhausted else "40", "40"]
     print("PASS A", s.label, current["authority"], "R1", len(s.receipts), current["blocker"] or "eligible")
 
 
@@ -627,6 +629,67 @@ def second_draft(f, db, first):
           "B only, current preparer/sender blocked, previous preparer returned then reviewed")
 
 
+def exhausted_line(f, db, s):
+    state = facts(db, s)
+    a, b = state["rows"]
+    assert state["eligible"] and a["accepted"] == a["consumed"] == "85"
+    assert {(r["row"], key, decision, int(qty)) for r in a["receipts"]
+            for key, decision, qty in r["allocations"]} == set(s.used)
+    page = visit(f, s, "author")
+    form = page.locator("#create")
+    expect(form.locator(".available")).to_have_text(["0", "40"])
+    expect(form.locator(".consumed")).to_have_text(["85", "0"])
+    expect(form.locator(".exhausted")).to_be_visible()
+    expect(form.locator("[name=choose1]")).to_have_count(0)
+    expect(form.locator("[name=choose2]")).to_be_checked()
+    expect(form.locator("#entered-total")).to_have_text("400")
+    s.ref = "SYN-REMAINING-B"
+    s.invoice_pdf = pdf(f, s.ref+" / "+s.purchase+" / B 40 x 10 / 400 EGP")
+    form.locator("[name=reference]").fill(s.ref)
+    attach(form, s.invoice_pdf)
+
+    # Check the locked writer too. Even the smallest positive A invalidates the whole request.
+    attempt = form_data(form) | {"choose1": a["line"], "q1": "0.0001", "p1": a["price"]}
+    assert fo.post(page, page.url, attempt, s.invoice_pdf) == 409
+    assert db.execute("SELECT count(*) FROM d.draft").fetchone() == (0,)
+    print("PASS exhausted A 85-85=0, B 40 available; A 0.0001 plus B refused 409, no draft")
+
+    # An over-limit quantity remains correctable but cannot be sent.
+    form.locator("[name=q2]").fill("41")
+    form.locator("button").click()
+    fo.status(page, "DRAFT")
+    s.invoice = page.url.rstrip("/").split("/")[-1]
+    expect(page.locator(".problem")).to_have_count(1)
+    sender = visit(f, s, "sender")
+    expect(sender.locator("#send")).to_have_count(0)
+    transition_blocked(f, s, "sender", "send")
+    visit(f, s, "manager", visible=False)
+    assert [e[1] for e in events(db, s)] == ["DRAFT"]
+    print("PASS B 41/40 rejected by send writer; no manager task")
+
+    page.locator("[name=q2]").fill("40")
+    page.locator("#prepare button").click()
+    expect(page.locator(".problem")).to_have_count(0)
+    sender.reload()
+    sender.locator("#send button").click()
+    expect(sender).to_have_url(f.origin+s.base)
+    lead = visit(f, s, "manager")
+    expect(lead.locator("article")).to_have_count(1)
+    expect(lead.locator("article h2")).to_contain_text(b["code"])
+    expect(lead.locator(".entered-net")).to_have_text(["400"])
+    originals(s, lead)
+    lead.locator("#review button").click()
+    fo.status(lead, "REVIEWED")
+    history = events(db, s)
+    assert [e[1] for e in history] == ["DRAFT", "DRAFT", "SUBMITTED", "REVIEWED"]
+    assert history[-1][5] == history[-2][5] == state
+    assert db.execute("""SELECT i.line::text,i.quantity,i.valid,r.receipt_row::text
+        FROM d.item i JOIN d.item_source r USING(revision,position)
+        ORDER BY i.quantity""").fetchall() == [
+            (b["line"], qty, qty == 40, b["receipts"][0]["row"]) for qty in (40, 41)]
+    print("PASS B only, same draft corrected and reviewed once", s.invoice, history[-1][0])
+
+
 def gates(f):
     s = f.samples["formal"]
     with staging(f.env | {"ERP_DURABLE_INVOICE": "0"}) as (f.origin, _):
@@ -704,7 +767,7 @@ def run():
     assert __debug__
     django.setup()
     with TemporaryDirectory() as folder:
-        f = SimpleNamespace(private=Path(folder))
+        f = SimpleNamespace(private=Path(folder), exhausted=sys.argv[1:] == ["--exhausted"])
         setup(f)
         with runtime_connection(f.db, f.db["USER"], f.db["PASSWORD"]) as db:
             db.autocommit = True
@@ -714,6 +777,15 @@ def run():
                 f.browser = driver.chromium.launch(executable_path=os.environ["FLOW_CHROMIUM"],
                     args=[f"--host-resolver-rules=MAP {STAFF} 127.0.0.1, MAP {OWNER} 127.0.0.1", "--no-proxy-server"])
                 print("Chromium", f.browser.version)
+                if f.exhausted:
+                    with staging(f.env) as (f.origin, _):
+                        s = f.samples["formal"]
+                        source(f, db, s)
+                        exhausted_line(f, db, s)
+                    assert snapshot(db) == before
+                    print("PASS exhausted scenario unchanged baseline", len(before), "business tables")
+                    f.browser.close()
+                    return
                 gates(f)
                 with staging(f.env) as (f.origin, owner):
                     for s in f.samples.values():
