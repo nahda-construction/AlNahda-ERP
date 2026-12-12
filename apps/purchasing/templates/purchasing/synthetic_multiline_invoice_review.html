@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>مراجعة فاتورة خدمة • {{ scope.number }}</title>
+  <style>
+    body {font: 1rem/1.7 sans-serif; max-width: 62rem; margin: auto; padding: 1rem; color: #173147}
+    article {border: 1px solid #b8cad6; padding: 1rem; margin: 1rem 0; border-radius: .5rem}
+    h2 {margin: 0} [role=alert] {color: #953310; font-weight: bold}
+    input,button {font: inherit; padding: .35rem; max-width: 11rem}
+    button {background: #095552; color:white; padding-inline:1rem; cursor:pointer}
+    bdi {overflow-wrap:anywhere} label {display:inline-block; margin:.3rem}
+  </style>
+</head>
+<body><main>
+  <a href="{% url 'test_transactions:project' scope.project %}">قائمة المشروع</a>
+  <h1>فاتورة خدمة <bdi>{{ scope.number }}</bdi></h1>
+  <p>عينة اصطناعية • مراجعة غير مالية • {{ supplier }} • جنيه مصري</p>
+  <p role="status">{{ label }} • الإصدار {{ version }}</p>
+  {% if note %}<p>سبب الإرجاع {{ note }}</p>{% endif %}
+  {% if stale %}<p role="alert">تغيّر الدليل منذ حفظ النسخة. القرار متوقف حتى تصحيحها.</p>{% endif %}
+  {% if not original_ok %}<p role="alert">أصل الفاتورة غير متاح أو تغير.</p>
+  {% else %}<a target="_blank" rel="noopener" href="{% url 'ml-file' scope.project scope.invoice 'original' ticket %}">أصل الفاتورة PDF</a>{% endif %}
+  <form method="post">{% csrf_token %}<input type="hidden" name="ticket" value="{{ ticket }}">
+  {% for row in sources %}
+    <article>
+      <h2>بند {{ forloop.counter }} • <bdi>{{ row.item }}</bdi></h2>
+      <p>شراء <bdi>{{ row.purchase }}</bdi> • قبول <bdi>{{ row.receipt }}</bdi> • تغطية <bdi>{{ row.coverage }}</bdi></p>
+      <p>الوحدة {{ row.unit }} • المقبول {{ row.accepted }} • المتاح {{ row.available }} • سعر الشراء {{ row.price_source }}</p>
+      {% if not row.proof_ok %}<p role="alert">دليل القبول غير متاح أو تغير.</p>
+      {% else %}<a target="_blank" rel="noopener" href="{% url 'ml-file' scope.project scope.invoice forloop.counter ticket %}">{{ row.file }}</a>{% endif %}
+      {% if editing %}
+        <div>
+        <label>الكمية <input required dir="ltr" name="qty_{{ row.line }}" value="{{ row.qty }}"></label>
+        <label>سعر الوحدة <input required dir="ltr" name="price_{{ row.line }}" value="{{ row.price }}"></label>
+        <label>صافي المستند <input required dir="ltr" name="net_{{ row.line }}" value="{{ row.net }}"></label>
+        </div>
+      {% else %}
+        <p>الكمية المغطاة {{ row.qty }} • السعر {{ row.price }} • الصافي {{ row.net }}</p>
+        <p>المتوقع من المصدر {{ row.expected }} • الفرق <bdi class="difference">{{ row.difference }}</bdi></p>
+      {% endif %}
+      {% if row.problem %}<p class="problem" role="alert">{{ row.problem }}</p>{% endif %}
+    </article>
+  {% endfor %}
+  {% if editing %}
+    <button name="command" value="save">حفظ المسودة ومعاينة الفروق</button>
+  {% else %}
+    <p>الإجمالي <bdi id="total">{{ total }}</bdi> • المتوقع <bdi>{{ expected }}</bdi></p>
+    {% if state == "DRAFT" %}
+      <a href="?edit=1">تصحيح المسودة</a>
+      {% if not blocked %}<button name="command" value="send">إرسال للمراجعة</button>{% endif %}
+    {% elif manager and state == "SENT" %}
+      {% if not blocked %}<button name="command" value="review">تأكيد المراجعة غير المالية</button>{% endif %}
+    {% endif %}
+  {% endif %}
+  </form>
+  {% if manager and state == "SENT" %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="ticket" value="{{ ticket }}">
+      <label>سبب الإرجاع <input required maxlength="240" name="note"></label>
+      <button name="command" value="return">إرجاع للتصحيح</button>
+    </form>
+  {% endif %}
+</main></body></html>

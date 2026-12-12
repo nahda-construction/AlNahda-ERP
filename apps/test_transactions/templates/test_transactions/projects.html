@@ -18,6 +18,7 @@
         <p><a href="{% url 'test_transactions:create' project.id %}">إنشاء معاملة تجريبية</a></p>
       {% endif %}
       {% if show_su %}<p><a href="{% url 'su-list' project.id %}">صرف الخامات التجريبي</a></p>{% endif %}
+      {% if ml_document %}<p><a href="{% url 'ml-document' project.id ml_document.invoice %}">{{ ml_document.label }} — {{ ml_document.number }}</a></p>{% endif %}
       <h2>المعاملات التجريبية</h2>
       <ul>
         {% for draft in transactions %}
