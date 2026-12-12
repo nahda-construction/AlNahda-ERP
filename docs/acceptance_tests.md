@@ -1,5 +1,10 @@
 # نتائج القبول ومراجع الاختبار
 
+## C01-أ — إثبات بندَي خدمة قبل المراجعة غير المالية
+
+[#121](https://github.com/nahda-construction/AlNahda-ERP/pull/121) على `76b936c929d2ddba4eaf31d5badf9f4df36da0a7` ورأس `63c1534fd4c5bcfb1fc40bc9a4bd9a9b7e4e82dd`، [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48907903160) و[إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/121#issuecomment-7640358961). [سجل إثبات البندين](evidence/c01a-multiline-invoice-review.md): مطابقة بندين بأصل واحد، حجب فرق بندي رغم ثبات الإجمالي، والإرجاع لدخول جديد وتصحيح السجل نفسه. لا ترحيل أو قبول مكتب أو تعميم على الفواتير الاعتيادية.
+
+
 ## أدلة القبول الحالية
 
 **C02-أ / SU · تحقق مختبري فقط.** [#118](https://github.com/nahda-construction/AlNahda-ERP/pull/118) على الرأس `e9df939d7f2d395db2eab640b23185fc40e5953d`: ٢٩ اختبارًا مستقلًا، ورحلة Chromium 158 وPostgreSQL 18.7. الموظف أنشأ مسودة من القائمة لصنفين؛ المدير اعتمدها بحركتين واعتماد واحد. لا أثر عند العجز أو فقد الصلاحية بعد انتظار القفل؛ الرصيد المعروض حالي. [دليل التكرار](evidence/c02a-su-stock-issue.md) · [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48900709236). لا نقل ST ولا G4 أو صلاحية تشغيلية.
