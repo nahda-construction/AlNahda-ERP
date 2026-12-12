@@ -1,5 +1,9 @@
 # التتبع — مرجع حي
 
+## C02‑07 — BR‑024 وUAT‑INV‑04: شاهد العبور الجزئي
+
+[#180](https://github.com/nahda-construction/AlNahda-ERP/pull/180) عند `565c3f6aaced84d57ebbf1bd43e8d2caf542b748`؛ [فحص الدفع المطابق](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49040832473)؛ [القبول المستقل](https://github.com/nahda-construction/AlNahda-ERP/pull/180#issuecomment-7662071157)؛ [الدليل](evidence/c02-same-group-transit.md). في نفس المجموعة والمالك: أرسل ٨ ثم استلم ٣ و٥ بدليلين. A/B/T من ١٥/٥/٠ إلى ٧/٥/٨ ثم ٧/٨/٥ ثم ٧/١٣/٠. قيمة العبور ٨٨٠ ثم ٥٥٠ ثم صفر؛ ثابت ٢٠/٢٢٠٠/١١٠. SU الأصلي رفض ٨ عند متاح ٧، وثبت الرجوع بعد التحديث وعدم تكرار الوصول. لا تشغيل أو FIN/GRNI أو نقل ملكية. يظل C02‑07 مفتوحًا للأدلة الباقية، منها Specific ID بين المجموعتين وتغيير الملكية بضوابطه؛ لا زيادة في العد.
+
 ## C04‑02 — SRS‑087/088/089: شاهد المتابعة والرد والتصحيح
 
 [#177](https://github.com/nahda-construction/AlNahda-ERP/pull/177) عند `6f21a1077bf51adf07cc23d57954324799c0fecb`؛ [فحص الدفع ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49034350484)؛ [القبول المستقل](https://github.com/nahda-construction/AlNahda-ERP/pull/177#issuecomment-7660990411)؛ [دليل الإعادة](evidence/c04b-owner-followup.md). ملاحظة أصلية واحدة من #80 وإيصال #93، ثم تعيين مسؤول ورد وإغلاق داخلي. ينشر المدير مقتطفًا منفصلًا لصاحب الملاحظة على النسخة السارية فقط. يتصل طلب تغيير حقيقي بـA1 وينشئ A2 باعتماد ونشر مستقلين، دون توريث الرد أو التأشير. يبقى إثبات عزو الرد عند تعدد الملاحظات والملفات المأذونة؛ لا ظهور تاريخ للمالك، ولا SEC أو تشغيل أو أثر مالي من هذا الشاهد.
