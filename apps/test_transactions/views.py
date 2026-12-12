@@ -72,6 +72,9 @@ def projects(request, project_id=None):
         if getattr(settings, "ERP_C01_STAGING", False):
             from apps.purchasing.synthetic_staging_invoice.views import menu
             context["ci_document"] = menu(request, project_id)
+        if getattr(settings, "ERP_DURABLE_INVOICE", False):
+            from apps.purchasing.durable_invoice.source_views import tasks
+            context["durable_tasks"] = tasks(request, project_id)
     return render(request, "test_transactions/projects.html", context)
 
 

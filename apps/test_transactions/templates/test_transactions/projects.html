@@ -20,6 +20,13 @@
       {% if show_su %}<p><a href="{% url 'su-list' project.id %}">صرف الخامات التجريبي</a></p>{% endif %}
       {% if ml_document %}<p><a href="{% url 'ml-document' project.id ml_document.invoice %}">{{ ml_document.label }} — {{ ml_document.number }}</a></p>{% endif %}
       {% if ci_document %}<p><a id="ci-link" href="{% url 'ci-document' project.id ci_document.invoice %}">مراجعة فاتورة تجريبية — {{ ci_document.number }}</a></p>{% endif %}
+      {% for task, source, invoice, drafts in durable_tasks %}
+        {% if source %}<p><a class="dur-source" href="{% url 'dur-source' project.id task %}">سلطة المصدر والمحاضر • {{ source }}</a></p>{% endif %}
+        {% if invoice %}<p><a class="dur-invoice" href="{% url 'dur-invoice' project.id task %}">إعداد فاتورة جديدة • {{ invoice }}</a></p>{% endif %}
+        {% for identifier, reference in drafts %}
+          <p><a class="dur-draft" href="{% url 'dur-draft' project.id task identifier %}">فاتورة تجريبية • {{ reference }}</a></p>
+        {% endfor %}
+      {% endfor %}
       <h2>المعاملات التجريبية</h2>
       <ul>
         {% for draft in transactions %}
