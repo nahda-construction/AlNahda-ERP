@@ -1,5 +1,9 @@
 # التتبع — مرجع حي
 
+## C01-ب: بضاعة شراء مباشر قائم إلى مراجعة فاتورة
+
+[SRS-022/023/028](reference/handover-v1.6/decisions_ledger.md) ← [عقد الشراء المباشر](reference/c01b-direct-goods-g3-commissioning.md) ← [دليل الشراء المباشر](evidence/c01b-direct-goods.md) ← [#144](https://github.com/nahda-construction/AlNahda-ERP/pull/144) عند `a6dc377facf220b85d367f4eb10636974ee25893`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48944858115)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/144#issuecomment-7646881775). تسجيل واقعة قائمة وأصلي الشراء والفحص من المصدر، لا تفويض شراء أو قبول تشغيل أو FIN.
+
 ## C01-ب: محضران مستقلان للأمر نفسه
 
 [SRS-023 وSRS-028](reference/handover-v1.6/decisions_ledger.md) ← [عقد G3](reference/c01b-two-inspections-g3-commissioning.md) ← [دليل المحضرين](evidence/c01b-two-inspections.md) ← [#142](https://github.com/nahda-construction/AlNahda-ERP/pull/142) عند `1a0d7c217e57c4213affb31afbe7cb386efc947f`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48940746939)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/142#issuecomment-7646174675). إثبات مختبري لقراءة المصدرين وحجب فرق أو فقد مصدر، لا دليل تخصيص سابق عليهما أو إقفال UAT-PR-02.
