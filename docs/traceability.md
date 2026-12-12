@@ -1,5 +1,9 @@
 # التتبع — مرجع حي
 
+## تخصيص سابق عبر محضرين إلى فاتورة لاحقة · C01-ب / UAT-PR-02
+
+[SRS-023/028](reference/handover-v1.6/decisions_ledger.md) ← [عقد الاختبار](reference/c01b-repeat-invoice-g3-commissioning.md) ← [دليل الفاتورة اللاحقة](evidence/c01b-repeat-invoice.md) ← [#146](https://github.com/nahda-construction/AlNahda-ERP/pull/146) عند `540145017bb125cde17241f12c3fff5517dd2e57`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48948687654)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/146#issuecomment-7647542283). دليل مختبري فقط؛ لا حجز أو مطابقة متزامنة، ولا إقفال لـ C01 أو #116 أو UAT-PR-02.
+
 ## C01-ب: بضاعة شراء مباشر قائم إلى مراجعة فاتورة
 
 [SRS-022/023/028](reference/handover-v1.6/decisions_ledger.md) ← [عقد الشراء المباشر](reference/c01b-direct-goods-g3-commissioning.md) ← [دليل الشراء المباشر](evidence/c01b-direct-goods.md) ← [#144](https://github.com/nahda-construction/AlNahda-ERP/pull/144) عند `a6dc377facf220b85d367f4eb10636974ee25893`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48944858115)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/144#issuecomment-7646881775). تسجيل واقعة قائمة وأصلي الشراء والفحص من المصدر، لا تفويض شراء أو قبول تشغيل أو FIN.
