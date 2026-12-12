@@ -2,6 +2,10 @@
 
 **خريطة الاستئناف للمسارات الحالية:** [حالة المشروع](project_state.md) ← [اعتماد/إذن](decisions_ledger.md) ← [القبول والدليل](acceptance_tests.md) ← [الموانع](open_blockers.md). S2‑01 تُراجع على [بطاقة الميزانية عند G3](https://github.com/nahda-construction/AlNahda-ERP/blob/133c398356cf5b1458f88c7cdbccb23168d2456a/docs/reference/s2-01-budget-versioning.md) و[#25](https://github.com/nahda-construction/AlNahda-ERP/pull/25)؛ مصدر التكلفة في مسودة [#24](https://github.com/nahda-construction/AlNahda-ERP/pull/24)؛ الواجهات من [G2 2A](reference/source/ERP-02_G2_2A_AR.md) و[SRS](reference/handover-v1.6/master_srs.md). لا تغيير لمعرفات التتبع أو شروطها.
 
+## SRS-023 — قراءة البضاعة قبل الفاتورة
+
+[#123](https://github.com/nahda-construction/AlNahda-ERP/pull/123) عند `fa4cfeaa3ce7c9875d6ba45c3c89365a57ba0529`، [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48914393289)؛ [دليل قراءة المحضر](evidence/c01b-goods-receipt-read.md) و[إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/123#issuecomment-7641494721). يثبت مجموع الصنف من لقطة كل محاضره، الأصل النافذ ورفض النسخة القديمة وسحب التكليف في الجلسة نفسها، بلا كتابة أعمال. لا يثبت اعتماد شراء أو صلاحية تشغيلية.
+
 ## SRS-028 — تعدد بنود فاتورة الخدمة
 
 ثبت الشاهد في [#121](https://github.com/nahda-construction/AlNahda-ERP/pull/121) و[سجل إثبات البندين](evidence/c01a-multiline-invoice-review.md) و[فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48907903160) بمراجعة غير مالية فقط. اختبار الخدمة ببندين لا يثبت بضاعة أو مطابقة/ترحيل متعدد البنود في التشغيل العادي. معيار قابلية العمل بفريق من حسابين أو أكثر وعدم تكرار الإجراء عند تداخل المنح: [#120](https://github.com/nahda-construction/AlNahda-ERP/issues/120) ضمن C10-أ ثم C11.
