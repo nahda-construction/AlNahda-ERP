@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>مسودات الحصر الفني</title>
+  <style>
+    body {font:1rem/1.8 sans-serif;max-width:55rem;margin:auto;padding:1rem;color:#183047}
+    article {padding:1rem;border:1px solid #b5c8d3;border-radius:.5rem;margin-block:1rem}
+    dt {font-weight:bold} dd {margin:0 0 .75rem} bdi,time {overflow-wrap:anywhere}
+    output {font-size:1.4rem;font-weight:bold;color:#064d45} a {color:#075a64}
+  </style>
+</head>
+<body><main>
+  <p>مختبر اصطناعي • اطلاع فني فقط</p>
+  {% if not project %}
+    <h1>المشروعات</h1>
+    <a href="{% url 'td-project' scope.project %}">{{ data.name }}</a>
+  {% elif not draft %}
+    <a href="{% url 'td-menu' %}">المشروعات</a>
+    <h1>{{ data.name }}</h1>
+    {% if data.pairs %}
+      <a id="draft" href="{% url 'td-draft' project scope.draft %}">مسودة الحصر الفني • {{ data.code }}</a>
+    {% else %}
+      <p>لا توجد مسودة مدعومة بحصر مراجع.</p>
+    {% endif %}
+  {% elif source %}
+    <a href="{% url 'td-draft' project draft %}">العودة إلى المسودة</a>
+    <h1>مرجع القياس الفني</h1>
+    <dl>
+      <dt>مرجع المستند النصي</dt><dd id="reference">{{ source.source }}</dd>
+      <dt>هوية القياس</dt><dd><bdi id="measurement">{{ source.measurement }}</bdi></dd>
+      <dt>وقت التسجيل</dt><dd><time dir="ltr" id="recorded">{{ source.recorded }}</time></dd>
+      <dt>تاريخ التنفيذ الوارد في المستند</dt><dd id="execution">{{ source.execution|default:"غير مثبت" }}</dd>
+      <dt>هوية التحقق</dt><dd id="check">{{ source.check|stringformat:"d" }}</dd>
+      <dt>وقت التحقق</dt><dd><time dir="ltr" id="checked">{{ source.checked }}</time></dd>
+      <dt>الكمية المراجعة</dt><dd><bdi>{{ source.quantity }} {{ scope.unit }}</bdi></dd>
+    </dl>
+  {% else %}
+    <a href="{% url 'td-project' project %}">{{ data.name }}</a>
+    <h1>مسودة حصر فنية للمراجعة</h1>
+    <p>معرّف المسودة <bdi id="identity">{{ draft }}</bdi></p>
+    <p>عقد مقاول اصطناعي <bdi>{{ scope.subcontract }}</bdi> • المراجعة {{ scope.revision }} • المكوّن {{ scope.component }}</p>
+    <p>بند التنفيذ {{ data.code }} — {{ data.item }} • تكليف القياس {{ scope.reference }}</p>
+    <p>إجمالي الحصر المتحقق منه <output dir="ltr">{{ total }} {{ scope.unit }}</output></p>
+    {% for row in data.pairs %}
+      <article>
+        <a href="{% url 'td-source' project draft row.measurement row.check %}">{{ row.source }}</a>
+        • <bdi>{{ row.quantity }} {{ scope.unit }}</bdi>
+        <p>تم التحقق في <time dir="ltr">{{ row.checked }}</time></p>
+      </article>
+    {% endfor %}
+  {% endif %}
+</main></body></html>
