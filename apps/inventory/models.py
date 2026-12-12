@@ -180,11 +180,15 @@ class StockMovement(models.Model):
     class EventKind(models.TextChoices):
         OPENING = "OPENING", "Opening"
         ISSUE = "ISSUE", "Issue"
+        RECEIPT = "RECEIPT", "Receipt"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     balance = models.ForeignKey(StockLocationBalance, on_delete=models.PROTECT, related_name="movements")
     issue_line = models.ForeignKey(
         StockIssueLine, on_delete=models.PROTECT, null=True, blank=True, related_name="movements",
+    )
+    receipt_line = models.ForeignKey(
+        "purchasing.ReceiptLine", on_delete=models.PROTECT, null=True, blank=True, related_name="movements",
     )
     event_kind = models.CharField(max_length=7, choices=EventKind)
     signed_qty = models.DecimalField(max_digits=14, decimal_places=4)
@@ -205,10 +209,16 @@ class StockMovement(models.Model):
                 condition=Q(event_kind="ISSUE"),
                 name="uq_stock_movement_issue_line",
             ),
+            models.UniqueConstraint(
+                fields=("receipt_line",),
+                condition=Q(event_kind="RECEIPT"),
+                name="uq_stock_movement_receipt_line",
+            ),
             models.CheckConstraint(
                 condition=(
-                    Q(event_kind="OPENING", issue_line__isnull=True, signed_qty__gt=0)
-                    | Q(event_kind="ISSUE", issue_line__isnull=False, signed_qty__lt=0)
+                    Q(event_kind="OPENING", issue_line__isnull=True, receipt_line__isnull=True, signed_qty__gt=0)
+                    | Q(event_kind="ISSUE", issue_line__isnull=False, receipt_line__isnull=True, signed_qty__lt=0)
+                    | Q(event_kind="RECEIPT", issue_line__isnull=True, receipt_line__isnull=False, signed_qty__gt=0)
                 ),
                 name="stock_movement_source_sign_valid",
             ),
