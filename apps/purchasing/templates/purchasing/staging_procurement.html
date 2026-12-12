@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>طلبات الشراء • {{ doc.code }}</title>
+<style>
+body{background:#f1f6f7;color:#163143;max-width:62rem;margin:auto;padding:1rem;font:1rem/1.8 system-ui}
+section,form{background:white;border:1px solid #cddade;border-radius:.65rem;margin:1rem 0;padding:1rem}
+a{color:#065d84}input,button,select{font:inherit;padding:.35rem;max-width:95%;border:1px solid #6c8595;border-radius:.3rem}
+label{display:block;margin:.6rem 0}button{background:#00624e;color:white;padding:.45rem 1rem;cursor:pointer}
+td,th{text-align:start;border-bottom:1px solid #ccdadd;padding:.5rem}table{width:100%}
+section{overflow:auto}li{margin-block:1rem;overflow-wrap:anywhere}h1,h2{margin:0}
+</style></head><body><main>
+<a href="{% url 'test_transactions:project' project %}">العودة إلى المشروع</a>
+<h1>طلب شراء {% if formal %}رسمي{% else %}مباشر{% endif %}</h1>
+<p>مختبر داخلي • {{ doc.code }} • الوحدة {{ doc.unit }} • {{ doc.currency }}</p>
+{% if not formal %}<p>المورد {{ doc.vendor1 }} • يلزم إذن مستقل قبل تسجيل الواقعة.</p>{% endif %}
+{% if order %}
+<section><h2>{{ order.reference }}</h2>
+المطلوب {{ order.quantity }} • لم يصل <bdi id="remaining">{{ remaining }}</bdi>
+{% if order.price %} • سعر الوحدة {{ order.price }}{% endif %}
+</section>
+{% endif %}
+{% if commands.submit %}
+<form method="post" id="submit">{% csrf_token %}<input type="hidden" name="ticket" value="{{ commands.submit }}">
+<label>مرجع الطلب <input name="reference" required></label>
+<label>الكمية <input name="quantity" inputmode="decimal" required></label>
+{% if not formal %}<label>سعر الوحدة <input name="price" inputmode="decimal" required></label>{% endif %}
+<button>تقديم الطلب</button></form>
+{% endif %}
+{% if formal and order %}
+<section><h2>مقارنة عروض الإصدار الحالي</h2>
+{% if offers|length < 2 %}<p>يلزم عرضان مختلفان قبل إصدار الأمر.</p>{% endif %}
+<table id="offers"><thead><tr><th>المورد</th><th>المرجع</th><th>سعر الوحدة</th><th>الإجمالي</th><th>الأصل</th></tr></thead>
+<tbody>{% for offer in offers %}<tr><td>{{ offer.vendor }}</td><td>{{ offer.data.reference }}</td>
+<td>{{ offer.data.price }}</td><td>{{ offer.total }}</td>
+<td><a href="{% url 'proc-pdf' project doc.id offer.id offer.digest %}">فتح العرض</a></td></tr>{% endfor %}</tbody></table></section>
+{% endif %}
+{% if commands.quote %}
+<form method="post" enctype="multipart/form-data" id="quote">{% csrf_token %}<input type="hidden" name="ticket" value="{{ commands.quote }}">
+<label>المورد <select name="supplier">
+{% if doc.supplier1 not in quoted %}<option value="{{ doc.supplier1 }}">{{ doc.vendor1 }}</option>{% endif %}
+{% if doc.supplier2 not in quoted %}<option value="{{ doc.supplier2 }}">{{ doc.vendor2 }}</option>{% endif %}</select></label>
+<label>مرجع العرض <input name="reference" required></label><label>سعر الوحدة <input name="price" required inputmode="decimal"></label>
+<label>أصل العرض <input type="file" accept="application/pdf" name="pdf" required></label><button>إضافة العرض</button></form>
+{% endif %}
+{% if commands.approve %}
+<form method="post" id="approve">{% csrf_token %}<input type="hidden" name="ticket" value="{{ commands.approve }}">
+<label>العرض المختار <select name="supplier" required><option value="">اختر العرض بعد المراجعة</option>
+{% for offer in offers %}<option value="{{ offer.data.supplier }}">{{ offer.vendor }} • {{ offer.data.reference }}</option>{% endfor %}</select></label>
+<label>مرجع الأمر <input name="reference" required></label><button>اعتماد وإصدار أمر الشراء</button></form>
+{% endif %}
+{% if commands.return %}
+<form method="post" id="return">{% csrf_token %}<input type="hidden" name="ticket" value="{{ commands.return }}">
+<label>سبب الإرجاع <input name="reason" required></label><button>إرجاع الطلب</button></form>
+{% endif %}
+{% if commands.issue %}
+<form method="post" enctype="multipart/form-data" id="issue">{% csrf_token %}<input type="hidden" name="ticket" value="{{ commands.issue }}">
+<label>مرجع الإذن <input name="reference" required></label>
+<label>انتهاء الإذن مع فرق التوقيت <input name="expires" dir="ltr" placeholder="YYYY-MM-DDThh:mm:ss+02:00" required></label>
+<label>أصل السند المكتوب <input type="file" name="pdf" required accept="application/pdf"></label>
+<button>إصدار إذن الشراء المباشر</button></form>
+{% endif %}
+{% if commands.buy %}
+<form method="post" enctype="multipart/form-data" id="buy">{% csrf_token %}<input type="hidden" name="ticket" value="{{ commands.buy }}">
+<label>مرجع الشراء المباشر <input name="reference" required></label><label>مبرر الشراء <input name="reason" required></label>
+<label>أصل الواقعة <input type="file" name="pdf" required accept="application/pdf"></label><button>تسجيل الشراء وفق الإذن</button></form>
+{% endif %}
+{% if commands.receive %}
+<form method="post" enctype="multipart/form-data" id="receive">{% csrf_token %}<input type="hidden" name="ticket" value="{{ commands.receive }}">
+<label>مرجع المحضر <input name="reference" required></label>
+<label>الوارد في هذا المحضر <input name="received" inputmode="decimal" required></label>
+<label>أصل المحضر <input type="file" name="pdf" required accept="application/pdf"></label>
+<button>تسجيل المحضر للفحص</button></form>
+{% endif %}
+{% if commands.inspect %}
+<form method="post" id="inspect">{% csrf_token %}<input type="hidden" name="ticket" value="{{ commands.inspect }}">
+{% with receipt=doc.events|last %}<p>المحضر {{ receipt.data.reference }} • الوارد {{ receipt.data.received }} •
+<a href="{% url 'proc-pdf' project doc.id receipt.id receipt.digest %}">معاينة أصل المحضر</a></p>{% endwith %}
+<label>المقبول <input name="accepted" inputmode="decimal" required></label>
+<label>المرفوض <input name="rejected" inputmode="decimal" required></label>
+<p>ما تبقى من الوارد يظل تحت الفحص.</p><label>ملاحظات الفحص <input name="reason" required></label><button>تثبيت نتيجة الفحص</button></form>
+{% endif %}
+<section><h2>سجل الطلب وأصوله</h2><ol id="history">
+{% for event in doc.events %}
+<li data-action="{{ event.action }}" data-id="{{ event.id }}">
+<strong>{{ event.label }}</strong> • {{ event.data.reference }} {{ event.vendor }} {{ event.data.reason }}
+{% if event.data.expires %} • الانتهاء {{ event.data.expires }}{% endif %}
+{% if event.data.quantity %} • الكمية {{ event.data.quantity }}{% endif %}
+{% if event.data.received %} • الوارد {{ event.data.received }}{% endif %}
+{% if event.data.accepted %} • المقبول {{ event.data.accepted }} • المرفوض {{ event.data.rejected }} • تحت الفحص {{ event.pending }}{% endif %}
+{% if event.digest %}<a href="{% url 'proc-pdf' project doc.id event.id event.digest %}">فتح الأصل</a>{% endif %}
+<details><summary>بيانات الإصدار</summary>{{ event.id }} • {{ event.time }} • الموظف {{ event.actor }}</details>
+</li>{% endfor %}</ol></section>
+</main></body></html>
