@@ -1,5 +1,9 @@
 # التتبع — مرجع حي
 
+## C04‑02 — SRS‑087/088/089: شاهد المتابعة والرد والتصحيح
+
+[#177](https://github.com/nahda-construction/AlNahda-ERP/pull/177) عند `6f21a1077bf51adf07cc23d57954324799c0fecb`؛ [فحص الدفع ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49034350484)؛ [القبول المستقل](https://github.com/nahda-construction/AlNahda-ERP/pull/177#issuecomment-7660990411)؛ [دليل الإعادة](evidence/c04b-owner-followup.md). ملاحظة أصلية واحدة من #80 وإيصال #93، ثم تعيين مسؤول ورد وإغلاق داخلي. ينشر المدير مقتطفًا منفصلًا لصاحب الملاحظة على النسخة السارية فقط. يتصل طلب تغيير حقيقي بـA1 وينشئ A2 باعتماد ونشر مستقلين، دون توريث الرد أو التأشير. يبقى إثبات عزو الرد عند تعدد الملاحظات والملفات المأذونة؛ لا ظهور تاريخ للمالك، ولا SEC أو تشغيل أو أثر مالي من هذا الشاهد.
+
 ## C04-01 — شاهد أصلين وتأشير استلام في المختبر
 
 [SRS‑087/088](reference/handover-v1.6/decisions_ledger.md) ← [عقد G3](reference/c04a-owner-two-origins-g3-commissioning.md) ← [#175](https://github.com/nahda-construction/AlNahda-ERP/pull/175) عند `c34590776b0fed9594f475f3b5a202fbfe344d25`؛ [فحص الدفع المطابق](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49028246330)؛ [القبول المستقل](https://github.com/nahda-construction/AlNahda-ERP/pull/175#issuecomment-7660072597)؛ [دليل المختبر](evidence/c04a-owner-two-origins.md). تقريران أصليان A1 وB1 في مشروع واحد؛ الاعتماد الداخلي لا ينشر. ثُبت تأشير واحد على A1، ثم الاستبدال النصي إلى A2 من طلب تعديل حقيقي لا يرث التأشير. سحب A2 لا يرجع A1 ولا يغير B1، مع حفظ التاريخ داخليًا. اجتاز الشاهد والانحدار وbackfill مستقلًا على PostgreSQL 18.7 وChromium 158. شاهد لمنظومة النشر والتأشير في المختبر؛ لا إقفال C04‑01 كاملًا دون الأدلة المؤهلة، ولا رد أو مرفقات أو إتاحة تشغيلية أو SEC أو أثر مالي. تأشير الاستلام ليس موافقة على المحتوى أو اعتمادًا ماليًا.
