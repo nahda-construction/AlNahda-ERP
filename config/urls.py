@@ -49,3 +49,8 @@ if getattr(settings,"ERP_STAGING_GOODS_RECEIPT_PREVIEW",False):
     from apps.purchasing.goods_receipt_preview import show_goods_receipt
     urlpatterns += [path("employees/purchasing/goods-receipt-preview/",show_goods_receipt,
                          name="goods_receipt_preview")]
+
+
+if getattr(settings, "ERP_C01_STAGING", False):
+    urlpatterns += [path("employees/projects/<uuid:project_id>/invoice-review/",
+                         include("apps.purchasing.synthetic_staging_invoice.urls"))]

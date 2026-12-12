@@ -162,3 +162,12 @@ if ERP_STAGING_GOODS_RECEIPT_PREVIEW:
             raise ValueError
     except (KeyError,TypeError,ValueError,signing.BadSignature) as exc:
         raise ImproperlyConfigured("Use only the signed synthetic GOODS receiving preview.") from exc
+
+
+ERP_C01_STAGING = os.environ.get("ERP_C01_STAGING") == "1"
+if ERP_C01_STAGING:
+    from apps.purchasing.synthetic_staging_invoice.runtime import validate
+    if any(value is True for name, value in globals().items() if name.startswith("ERP_STAGING_")):
+        raise ImproperlyConfigured("C01 requires a dedicated Staging profile.")
+    validate(globals())
+    MIDDLEWARE = ["apps.purchasing.synthetic_staging_invoice.runtime.Admission", *MIDDLEWARE]
