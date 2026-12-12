@@ -59,11 +59,16 @@
   <p>اختر البنود الواردة في المستند فقط. تُحسب المقارنة والإجماليات للبنود المختارة عند الحفظ. قبل الحفظ الأول تظهر الكميات المتاحة وأسعار المصدر.</p>
 {% endif %}
 {% for row in rows %}
-<article>
+<article{% if by_row %} data-line="{{ row.source.line }}" data-row="{{ row.source.row }}" data-receipt="{{ row.source.receipts.0.receipt }}" data-version="{{ row.source.receipts.0.version }}" data-digest="{{ row.source.receipts.0.digest }}"{% endif %}>
   <h2>البند {{ forloop.counter }} • {{ row.source.code }} • {{ row.source.unit }}</h2>
+  {% if by_row %}
+    <p>محضر <bdi>{{ row.source.receipts.0.reference }}</bdi> • وحدة المصدر <bdi class="source-unit">{{ row.source.unit }}</bdi>
+      • سقف بند الشراء المشترك {{ row.source.line_available }}</p>
+  {% endif %}
   {% for r in row.source.receipts %}
     <details><summary>محضر {{ r.reference }} • المقبول {{ r.accepted }} • المستخدم {{ r.used }}</summary>
       <p>وارد {{ r.received }} • مرفوض {{ r.rejected }} • معلّق {{ r.pending }}</p>
+      {% if by_row %}<p>بند الشراء <bdi>{{ row.source.line }}</bdi> • صف الاستلام <bdi>{{ r.row }}</bdi></p>{% endif %}
       <p>معرّف الإصدار <bdi>{{ r.version }}</bdi> • التغطية <bdi>{{ r.coverage }}</bdi></p>
     </details>
   {% endfor %}
@@ -73,15 +78,23 @@
   {% if edit and row.exhausted %}
     <p class="exhausted">استُنفدت الكمية المقبولة بتخصيص سابق. لا يمكن إدراج هذا البند.</p>
   {% elif edit %}
-    <label><input type="checkbox" name="choose{{ forloop.counter }}" value="{{ row.source.line }}"{% if row.selected %} checked{% endif %}> إدراج هذا البند</label>
+    <label><input type="checkbox" name="choose{{ forloop.counter }}" value="{{ row.choice }}"{% if row.selected %} checked{% endif %}> إدراج هذا البند</label>
     <label>كمية الفاتورة <input required dir="ltr" name="q{{ forloop.counter }}" value="{{ row.qty }}"></label>
+    {% if by_row %}<label>وحدة الفاتورة <input required maxlength="40" name="u{{ forloop.counter }}" value="{{ row.unit }}"></label>{% endif %}
     <label>سعر الوحدة <input required dir="ltr" name="p{{ forloop.counter }}" value="{{ row.price }}"></label>
   {% else %}
     <p>الإدخال <bdi>{{ row.qty }} × {{ row.price }}</bdi></p>
   {% endif %}
   {% if row.selected %}<p>صافي الإدخال <bdi class="entered-net" dir="ltr">{{ row.entered }}</bdi> •
     فرق القيمة عن المتاح <bdi class="value-diff" dir="ltr">{{ row.difference }}</bdi> {{ facts.currency }}</p>{% elif not row.exhausted %}<p>خارج النسخة المحفوظة</p>{% endif %}
-  {% if row.blocked %}<p role="alert" class="problem">تحقق من سقف الكمية وسعر الوحدة لهذا البند قبل الإرسال.</p>{% endif %}
+  {% if by_row and row.selected %}
+    <p>وحدة الفاتورة <bdi class="unit">{{ row.unit }}</bdi> • فرق الكمية عن المتاح <bdi dir="ltr">{{ row.quantity_diff }}</bdi></p>
+    {% if row.blocked %}<p role="alert" class="problem">
+      {% if row.over %}الكمية تتجاوز متاح صف الاستلام.{% endif %}
+      {% if row.price_diff %}سعر الفاتورة يختلف عن سعر المصدر.{% endif %}
+      {% if row.unit != row.source.unit %}وحدة الفاتورة تختلف عن وحدة المصدر.{% endif %}
+    </p>{% endif %}
+  {% elif row.blocked %}<p role="alert" class="problem">تحقق من سقف الكمية وسعر الوحدة لهذا البند قبل الإرسال.</p>{% endif %}
 </article>
 {% endfor %}
 <section>
@@ -116,7 +129,8 @@
       <li>{{ e.created_at }} • {{ e.status }} • الموظف {{ e.actor }} • {{ e.reason }}
         <details><summary>النسخة <bdi>{{ e.revision }}</bdi></summary>
           <p>الحدث <bdi>{{ e.id }}</bdi></p>
-          {% for item in e.items %}<p>البند <bdi>{{ item.line }}</bdi> • <bdi>{{ item.quantity }} × {{ item.price }}</bdi></p>{% endfor %}
+          {% for item in e.items %}<p>البند <bdi>{{ item.line }}</bdi> • <bdi>{{ item.quantity }} × {{ item.price }}</bdi>
+            {% if item.row %} • صف الاستلام <bdi>{{ item.row }}</bdi> • وحدة الفاتورة {{ item.unit }} • وحدة المصدر {{ item.source_unit }}{% endif %}</p>{% endfor %}
           {% for r in e.facts.receipts %}<p>{{ r.reference }} • <bdi>R{{ r.number }}</bdi> • <bdi>{{ r.version }}</bdi></p>{% endfor %}
         </details>
       </li>
