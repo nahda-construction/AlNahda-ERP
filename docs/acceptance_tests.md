@@ -1,5 +1,9 @@
 # نتائج القبول ومراجع الاختبار
 
+## C02-أ: اختبار نقل الخامات الكمي داخل المجموعة
+
+[#132](https://github.com/nahda-construction/AlNahda-ERP/pull/132) عند `b304a41584de8d78c0b0cff9f73f8a562f5773d4`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48922305631)؛ [تجربة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/132#issuecomment-7642804390). [دليل اختبار النقل الكمي](evidence/c02a-stock-transfer.md). سند كمي واحد وحركتا خروج ودخول مرتبطتان بالأرصدة نفسها التي يقرأها SU؛ يحفظ إجمالي الكمية، وبلا أثر جزئي عند العجز أو الفشل. ثبت التنافس بالاتجاهين مع SU من دون تعديل خدمته، وسحب التكليف بلا طمس للتاريخ. لا إثبات للقيمة أو المتوسط أو الاستلام التشغيلي أو العبور، ولا إقفال UAT-INV-04 أو دورة C02.
+
 ## C03-أ: عرض الحصر المراجع في المسودة الفنية
 
 [#130](https://github.com/nahda-construction/AlNahda-ERP/pull/130) على `bc708e8398a4f5c15908af9814d514ed5657357f`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48920132078)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/130#issuecomment-7642424008). [دليل المسودة الفنية](evidence/c03a-technical-draft-handoff.md). تعبئة تلقائية لنفس المسودة الثابتة من زوجين أصليين للقياس والتحقق، واستمرار قراءة المهندس المكلف بعد سحب حق المُعد، دون أثر أعمال من القارئ. وثبت نفس المعرف في ٢٠ ← ٢٠ ← ٣٥ مع عدم تكرار التحقق. لا مستخلص تشغيلي أو اعتماد أو تسعير أو استحقاق مالي أو صلاحية فعلية؛ إنشاء المستخلص وسياسة GAP‑12/13 وقبول التشغيل مفتوحة.
