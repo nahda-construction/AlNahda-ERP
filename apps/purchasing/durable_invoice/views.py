@@ -1,6 +1,7 @@
 """Employee-only durable rehearsal. No financial approval or match calls."""
 from hashlib import sha256
 
+from django.db import DatabaseError, transaction
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET, require_http_methods
@@ -18,8 +19,19 @@ def menu(request, task):
 @require_http_methods(["GET", "POST"])
 def document(request, project_id, task, invoice=None):
     if request.method == "POST":
-        action, saved = submit(request, task, invoice)
-        if action in ("send", "return"):
+        try:
+            if request.POST.get("action") == "prepare_send":
+                with transaction.atomic():
+                    action, saved = submit(request, task, invoice)
+            else:
+                action, saved = submit(request, task, invoice)
+        except DatabaseError as exc:
+            # The savepoint has rolled back both actions before this response.
+            if request.POST.get("action") == "prepare_send" and getattr(exc.__cause__, "sqlstate", "") == "23514":
+                return HttpResponse("لم يُحفظ تعديل ولم تُرسل نسخة. راجع الكمية والسعر والوحدة وإصدار المصدر. "
+                                    "يمكن حفظ مسودة منفصلة لفحص الفروق.", status=409)
+            raise
+        if action in ("send", "return", "prepare_send"):
             return redirect("test_transactions:project", project_id)
         return redirect("dur-draft", project_id, task, saved)
     state = call("invoice", task, request.user.pk, invoice)

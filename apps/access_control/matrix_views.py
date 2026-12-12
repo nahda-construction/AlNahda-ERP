@@ -1,6 +1,13 @@
+import json
+from uuid import UUID
+
 from django import forms
+from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.db import connection
+from django.http import Http404
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
@@ -39,10 +46,67 @@ def _display_row(row):
     return row | {"action_label": ACTION_LABELS.get(row["action"], row["action"])}
 
 
+WORKFLOW_STEPS = (("prepare", "تجهيز الفاتورة"), ("send", "الإرسال"), ("review", "المراجعة غير المالية"))
+
+
+def _workflow(request):
+    """Preview only. The fixture checks its own manager, task and live rights."""
+    if not (getattr(settings, "ERP_ADAPTIVE_INVOICE", False) and getattr(settings, "ERP_DURABLE_INVOICE", False)):
+        raise Http404
+    query = request.GET
+    if set(query) - {"workflow", "invoice", "prepare", "send", "review", "note"} or any(
+        len(values) != 1 for _, values in query.lists()
+    ):
+        raise Http404
+    try:
+        task, invoice = UUID(query["workflow"]), UUID(query["invoice"])
+    except (KeyError, ValueError):
+        raise Http404 from None
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT d.workflow_preview(%s,%s,%s)::text", [task, request.user.pk, invoice])
+        raw = cursor.fetchone()[0]
+    if not raw:
+        raise Http404
+    flow = json.loads(raw)
+    people = flow["people"]
+    names = dict(get_user_model().objects.filter(pk__in=[p["id"] for p in people]).values_list("pk", "username"))
+    for person in people:
+        person["name"] = names[person["id"]]
+    steps = []
+    selected = {}
+    reasons = []
+    for action, label in WORKFLOW_STEPS:
+        candidates = [p for p in people if p[action]]
+        eligible = [p for p in candidates if p["original"]]
+        default = str(eligible[0]["id"]) if eligible else ""
+        choice = query.get(action, default)
+        actor = next((p for p in candidates if str(p["id"]) == choice), None)
+        if not actor or not actor["original"]:
+            reasons.append(label + " — لا يوجد شخص مؤهل للاختيار الحالي")
+        else:
+            selected[action] = actor["id"]
+        steps.append({"action": action, "label": label, "candidates": candidates, "choice": choice,
+                      "active": [p for p in people if action in p["now"]]})
+    reviewer = selected.get("review")
+    if reviewer and reviewer in (selected.get("prepare"), selected.get("send")):
+        reasons.append("يجب فصل المراجع عن مُعد الإصدار ومرسله.")
+    if reviewer and flow["status"] == "SUBMITTED" and not any(
+        p["id"] == reviewer and "review" in p["now"] for p in people
+    ):
+        reasons.append("المراجع المختار لا يستطيع مراجعة الإصدار المُرسل.")
+    return render(request, "access_control/permission_matrix.html", {
+        "workflow": flow, "task": task, "invoice": invoice, "steps": steps,
+        "together": "prepare" in selected and selected["prepare"] == selected.get("send"),
+        "note": query.get("note") == "1", "reasons": reasons,
+    })
+
+
 @login_required
 @never_cache
 @require_http_methods(["GET", "HEAD", "POST"])
 def matrix(request):
+    if request.method == "GET" and "workflow" in request.GET and getattr(settings, "ERP_DURABLE_INVOICE", False):
+        return _workflow(request)
     mode = "action" if request.GET.get("by") == "action" else "employee"
     rows = sorted(
         map(_display_row, permission_matrix.matrix_for(request.user)),

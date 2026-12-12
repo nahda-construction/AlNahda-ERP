@@ -3,6 +3,7 @@ from decimal import Decimal, localcontext
 import re
 from uuid import uuid4
 
+from django.conf import settings
 from django.core import signing
 from django.http import Http404
 
@@ -64,7 +65,9 @@ def presentation(task, actor, state):
     rows = facts["receipt_rows"] if by_row else facts["rows"]
     if by_row and (not rows or len({r["row"] for r in rows}) != len(rows)):
         raise Http404
+    flow = state.get("workflow") if getattr(settings, "ERP_ADAPTIVE_INVOICE", False) else None
     ticket = signing.dumps({
+        "workflow": flow,
         "key": str(uuid4()), "invoice": state["invoice"], "actor": actor, "task": str(task), "expected": state["version"],
         "fingerprint": state["fingerprint"], "lines": [r["line"] for r in rows],
         "receipts": [r["row"] for r in rows] if by_row else None,
@@ -73,7 +76,8 @@ def presentation(task, actor, state):
         "state": state, "edit": edit, "facts": facts, "ticket": ticket,
         "proof": facts if "original" in state["actions"] else None,
         "event": state["version"] or task,
-        "by_row": by_row,
+        "by_row": by_row, "workflow": flow,
+        "combine": bool(flow and "prepare_send" in state["actions"]),
         **amounts(rows, latest["items"] if latest else [], bool(edit), key="row" if by_row else "line"),
     }
 
@@ -91,7 +95,11 @@ def submit(request, task, invoice):
     action = post["action"]
     allowed = {"action", "ticket", "csrfmiddlewaretoken"}
     items = ref = body = reason = None
-    if action in ("create", "prepare"):
+    if action == "prepare_send" and not (
+        invoice and ticket.get("workflow") and getattr(settings, "ERP_ADAPTIVE_INVOICE", False)
+    ):
+        raise Http404
+    if action in ("create", "prepare", "prepare_send"):
         if action == "create":
             allowed.add("reference")
             ref = post["reference"]  # same reference cleanup as entry, in SQL only

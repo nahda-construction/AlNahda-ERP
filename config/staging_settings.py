@@ -188,3 +188,8 @@ if ERP_PROCUREMENT_LAB:
 
     DATABASES["procurement"] = writer_database(globals())
     MIDDLEWARE = ["apps.purchasing.staging_procurement.runtime.Upload", *MIDDLEWARE]
+
+
+ERP_ADAPTIVE_INVOICE = os.environ.get("ERP_ADAPTIVE_INVOICE") == "1"
+if ERP_ADAPTIVE_INVOICE and not ERP_DURABLE_INVOICE:
+    raise ImproperlyConfigured("Adaptive invoice requires the isolated durable invoice profile.")
