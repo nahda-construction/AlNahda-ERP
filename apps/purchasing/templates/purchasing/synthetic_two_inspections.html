@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>فواتير البضاعة • مراجعة داخلية</title>
+  <style>
+    body {font:1rem/1.8 sans-serif; color:#19384a; background:#f5f8fa; margin:0}
+    main {max-width:63rem; margin:auto; padding:1.2rem}
+    header,article,footer,section {border:1px solid #cbd7dd; border-radius:.75rem; background:white; padding:1rem; margin:1rem 0}
+    header {border-inline-start:5px solid #10665d}
+    h1,h2,h3,p {margin:.35rem 0} h1 {font-size:1.6rem} h2 {font-size:1.15rem}
+    small {color:#425f70} a {color:#08527e} nav a {margin-inline-end:1rem}
+    code,bdi {overflow-wrap:anywhere} details {font-size:.9rem; margin-top:.5rem}
+    summary {cursor:pointer} [role=alert] {color:#902b0b; font-weight:bold}
+    .lines {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(25rem,100%),1fr)); gap:1rem}
+    .lines article {margin:0; min-width:0} table {width:100%; border-collapse:collapse}
+    td,th {text-align:start; border-bottom:1px solid #d7e1e6; padding:.4rem}
+    input,button {font:inherit; border-radius:.4rem; padding:.35rem .65rem; margin:.2rem; box-sizing:border-box}
+    input {border:1px solid #6b818c; width:16rem; max-width:94%}
+    td input[type=number] {width:100%; margin:0; min-width:0}
+    #inspect label {display:inline-block; width:15rem}
+    .source {border-inline-start:3px solid #86bab3; padding-inline-start:.8rem; margin:.6rem 0}
+    button {color:white; background:#0a5954; cursor:pointer; border:0}
+    .secondary {background:#334f64} #status {background:#e1f2ee; color:#07453e; border-radius:.3rem; padding:.2rem .5rem}
+  </style>
+</head>
+<body><main>
+  <small>مختبر اصطناعي • مراجعة غير مالية • لا تخصيص أو ترحيل</small>
+  {% if menu %}
+    <h1>{% if inspector %}محاضر فحص البضاعة{% else %}فواتير البضاعة{% endif %}</h1>
+    <section>
+      <h2>{{ project_name }}</h2>
+      {% if inspector %}
+        <a id="inspect-link" href="{% url 'ti-inspect' project %}">{{ label }}</a>
+      {% elif scope %}
+        <a id="invoice" href="{% url 'ti-document' scope.project scope.invoice %}">فاتورة <bdi>{{ scope.number }}</bdi> • {{ label }}</a>
+      {% else %}
+        <p>لا توجد فاتورة متاحة للمراجعة.</p>
+      {% endif %}
+    </section>
+  {% elif inspector %}
+    <nav><a href="{% url 'ti-menu' %}">محاضر فحص البضاعة</a></nav>
+    <header>
+      <small>{{ data.project_name }}</small>
+      <h1>فحص إضافي • <bdi id="order-ref">{{ data.order_ref }}</bdi></h1>
+      <strong id="status" role="status" data-status="{{ data.status }}">{{ label }}</strong>
+      <p>قرار إصدار الأمر <bdi id="approval">{{ data.approval }}</bdi></p>
+      <p>المحضر الأول <bdi id="receipt-ref">{{ data.receipt_ref }}</bdi></p>
+    </header>
+    <section>
+      <h2>البند <bdi>{{ line.code }}</bdi> • <bdi>{{ line.unit }}</bdi></h2>
+      {% if form %}
+        <p>أدخل كميات الشحنة الإضافية فقط. يُحفظ المحضر الأول كما هو، وتبقى الكمية التي لم تُقبل أو تُرفض معلقة.</p>
+        <form id="inspect" method="post" enctype="multipart/form-data">
+          {% csrf_token %}<input type="hidden" name="ticket" value="{{ ticket }}">
+          {{ form.as_p }}
+          <button type="submit">إيداع المحضر الثاني</button>
+        </form>
+      {% elif data.status == "INSPECTED" %}
+        <p>مرجع المحضر الثاني <bdi id="second-ref">{{ data.second_ref }}</bdi></p>
+      {% else %}
+        <p role="alert">تعذر التحقق من مصدر الفحص.</p>
+      {% endif %}
+    </section>
+  {% else %}
+    <nav><a href="{% url 'ti-menu' %}">فواتير البضاعة</a></nav>
+    <header>
+      <small>{{ data.project_name }}</small>
+      <h1>فاتورة المورد <bdi id="number">{{ scope.number }}</bdi></h1>
+      <strong id="status" role="status" data-status="{{ data.status }}">{{ label }}</strong>
+      {% if data.version %}<p>الإصدار <bdi id="version">{{ data.version }}</bdi></p>{% endif %}
+      {% if data.reason %}<p>سبب الإرجاع <span id="reason">{{ data.reason }}</span></p>{% endif %}
+      {% if data.note %}<p>المرجع الداخلي المحفوظ <bdi id="note">{{ data.note }}</bdi></p>{% endif %}
+      {% if data.eligible %}
+        <p>أمر الشراء <bdi id="order-ref">{{ data.order_ref }}</bdi> • المحضر الأول <bdi id="receipt-ref">{{ data.receipt_ref }}</bdi>
+          • المحضر الثاني <bdi id="second-ref">{{ data.second_ref }}</bdi></p>
+        <nav>
+          <a id="invoice-pdf" target="_blank" rel="noopener" href="{% url 'ti-file' scope.project scope.invoice 'invoice' scope.digest %}">أصل الفاتورة PDF</a>
+          <a id="receipt-pdf" target="_blank" rel="noopener" href="{% url 'ti-file' scope.project scope.invoice 'receipt' scope.source.pdf_digest %}">أصل المحضر الأول PDF</a>
+          <a id="second-pdf" target="_blank" rel="noopener" href="{% url 'ti-file' scope.project scope.invoice 'second' data.second_digest %}">أصل المحضر الثاني PDF</a>
+        </nav>
+        <details>
+          <summary>هوية المستندات وبصماتها</summary>
+          <p>الفاتورة <bdi>{{ scope.invoice }}</bdi> • <code>{{ scope.digest }}</code></p>
+          <p>قرار إصدار الأمر <bdi id="approval">{{ data.approval }}</bdi></p>
+          <p>المحضر الأول <bdi>{{ scope.source.receipt }}</bdi> • <code>{{ scope.source.pdf_digest }}</code></p>
+          <p>المحضر الثاني <bdi>{{ data.second_id }}</bdi> • <code>{{ data.second_digest }}</code></p>
+        </details>
+      {% endif %}
+    </header>
+    {% if data.eligible %}
+      {% if editable %}
+        <form id="save" method="post">
+          {% csrf_token %}<input type="hidden" name="ticket" value="{{ ticket }}">
+      {% endif %}
+      <div class="lines">
+        {% for row in data.rows %}
+          <article>
+            <h2>بند {{ forloop.counter }} • <bdi>{{ row.code }}</bdi> • {{ row.unit }}</h2>
+            <p>الوارد <bdi id="received{{ forloop.counter }}">{{ row.received }}</bdi> • المقبول <bdi id="accepted{{ forloop.counter }}">{{ row.accepted }}</bdi></p>
+            <p>المرفوض <bdi id="rejected{{ forloop.counter }}">{{ row.rejected }}</bdi>
+              • المعلق <bdi id="pending{{ forloop.counter }}">{{ row.pending }}</bdi>
+              • غير الوارد <bdi id="unreceived{{ forloop.counter }}">{{ row.unreceived }}</bdi></p>
+            <div id="sources{{ forloop.counter }}">
+              {% for source in row.sources %}
+                <div class="source" data-receipt="{{ source.receipt_id }}">
+                  <strong><bdi>{% if source.receipt_id == data.second_id %}{{ data.second_ref }}{% else %}{{ data.receipt_ref }}{% endif %}</bdi></strong>
+                  <small>تاريخ الإيداع <bdi>{{ source.recorded_on }}</bdi></small>
+                  <p>وارد {{ source.received }} • مقبول {{ source.accepted }} • مرفوض {{ source.rejected }} • معلق {{ source.pending }}</p>
+                  <details>
+                    <summary>سطر المحضر والتغطية</summary>
+                    <p>سطر الفحص <bdi>{{ source.receipt_line }}</bdi></p>
+                    <p>التغطية <bdi>{{ source.coverage }}</bdi></p>
+                    <p>الإصدار <bdi>{{ source.version }}</bdi> • <code>{{ source.digest }}</code></p>
+                  </details>
+                </div>
+              {% endfor %}
+            </div>
+            <p><strong>المتاح للفوترة <bdi id="available{{ forloop.counter }}">{{ row.available }}</bdi></strong></p>
+            <table>
+              <thead><tr><th>البيان</th><th>الكمية</th><th>سعر الوحدة</th></tr></thead>
+              <tbody>
+                <tr><th>أمر الشراء</th><td>{{ row.ordered }}</td><td>{{ row.price }}</td></tr>
+                <tr><th>أصل الفاتورة</th><td>{{ row.original.quantity }}</td><td>{{ row.original.price }}</td></tr>
+                {% if editable %}
+                  <tr>
+                    <th>الإدخال</th>
+                    <td><input type="number" required min="0.0001" step="0.0001" dir="ltr" name="q{{ forloop.counter }}" aria-label="كمية البند {{ forloop.counter }}" value="{{ row.qty }}"></td>
+                    <td><input type="number" required min="0" step="0.0001" dir="ltr" name="p{{ forloop.counter }}" aria-label="سعر البند {{ forloop.counter }}" value="{{ row.entered }}"></td>
+                  </tr>
+                {% else %}
+                  <tr><th>الإدخال المحفوظ</th><td>{{ row.qty }}</td><td>{{ row.entered }}</td></tr>
+                {% endif %}
+              </tbody>
+            </table>
+            <p>فرق قيمة البند عن الأصل <bdi class="difference">{{ row.difference }}</bdi></p>
+            {% if row.problem %}<p role="alert" id="problem{{ forloop.counter }}">{{ row.problem }}</p>{% endif %}
+            <details>
+              <summary>مرجع البند</summary>
+              <p>سطر الأمر <bdi>{{ row.purchase_line }}</bdi></p>
+              <p>سطر الفاتورة <bdi>{{ row.invoice_line }}</bdi></p>
+            </details>
+          </article>
+        {% endfor %}
+      </div>
+      <footer>
+        <h2>{% if data.status == "EMPTY" %}إجمالي الأصل{% else %}إجمالي الإدخال المحفوظ{% endif %} <bdi id="total">{{ total }}</bdi> {{ scope.source.comparison.currency }}</h2>
+        {% if editable %}
+          <p>الكميات والأسعار المبدئية من أصل الفاتورة الاصطناعي. احفظ التعديلات لتحديث الإجمالي والفروق.</p>
+          <label>المرجع الداخلي <input name="note" maxlength="240" value="{{ data.note|default:'' }}"></label>
+          <button type="submit" name="action" value="save">حفظ المسودة وفحص البندين</button>
+        {% endif %}
+      </footer>
+      {% if editable %}</form>{% endif %}
+      {% if editable and data.status == "DRAFT" %}
+        {% if data.ready %}
+          <form id="send" method="post">
+            {% csrf_token %}<input type="hidden" name="ticket" value="{{ ticket }}">
+            <button type="submit" name="action" value="send">إرسال الإصدار المحفوظ للمدير</button>
+          </form>
+          <script>
+            document.getElementById('save').addEventListener('input', () => {
+              document.getElementById('send').hidden = true;
+            });
+          </script>
+        {% else %}
+          <p role="alert">الإرسال متوقف حتى يجتاز البندان الفحص معًا.</p>
+        {% endif %}
+      {% endif %}
+    {% else %}
+      <p role="alert">تعذر إثبات اكتمال المصدر الحالي. أوقفت إتاحة الأصول وإتمام المراجعة.</p>
+    {% endif %}
+    {% if deciding %}
+      <form method="post" id="decision">
+        {% csrf_token %}<input type="hidden" name="ticket" value="{{ ticket }}">
+        <section>
+          <h2>مراجعة هذا الإصدار</h2>
+          {% if data.eligible and data.ready %}
+            <button type="submit" name="action" value="review">إتمام المراجعة غير المالية</button>
+          {% endif %}
+          <p>
+            <label>سبب الإرجاع <input name="reason" maxlength="240"></label>
+            <button type="submit" class="secondary" name="action" value="return">إرجاع للتصحيح</button>
+          </p>
+        </section>
+      </form>
+    {% endif %}
+  {% endif %}
+</main></body></html>
