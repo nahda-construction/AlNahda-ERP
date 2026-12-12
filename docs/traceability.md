@@ -1,5 +1,9 @@
 # التتبع — مرجع حي
 
+## C02-07: تخصيص نفس المالك وصرف SU في المختبر
+
+[UAT‑INV‑03/17](reference/handover-v1.6/acceptance_tests.md) وDM‑D01/INV‑D05/BR‑024 ← [عقد الاختبار](reference/c02-same-owner-allocation-g3-commissioning.md) ← [#169](https://github.com/nahda-construction/AlNahda-ERP/pull/169) عند `f647b67aa3c79aa44164f09165290ea5d827cddb`؛ [فحص الدفع المطابق على main](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49013834349)؛ [القبول المستقل](https://github.com/nahda-construction/AlNahda-ERP/pull/169#issuecomment-7657971998). ثبت في المختبر تخصيص ٣٠ وحدة بقيمة ٦٠٠٠ داخل ملكية الشركة؛ العام ٧٠/١٤٠٠٠ والمشروع ٨٠/١٨٠٠٠. ثم صرف SU الأصلي ١٠ من المشروع بقيمة ٢٢٥٠ بحارس مؤجل يربط حركة ISSUE والسند واعتماد المدير والتدقيق والخصم في معاملة واحدة، أو يرجعها كلها. إجمالي المخزون بعد الصرف ٢٩٧٥٠؛ المخزون مع قيمة الصرف يظل ٣٢٠٠٠. [الدليل](evidence/c02-same-owner-allocation.md). لا نقل ملكية أو أثر مالي أو صلاحيات تشغيل. العبور والاستلام الجزئي وSpecific ID بين المجموعات والنقل بين ملاك مختلفين خارج الشاهد؛ لا إقفال C02-07.
+
 ## SRS-023/028 وUAT-PR-02 · سجل أدلة الفاتورة في المختبر
 
 [عقد G3](reference/c01-durable-source-invoice-g3-commissioning.md) · [دليل المختبر](evidence/c01-durable-source-invoice.md) · [#151](https://github.com/nahda-construction/AlNahda-ERP/pull/151) عند `91d1dd61023cad7b7dc118c07488f10ffcbe8d89`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48971391852)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/151#issuecomment-7650974402). مصدر رسمي أو مباشر قائم، أصل ونسخة فحص محفوظان وسقف متاح لكل بند، ومراجعة غير مالية بعد حجب التجاوز. لا إقفال C01 أو #115/#116/#120 أو UAT-PR-02، ولا ترحيل أو صلاحيات تشغيل.
