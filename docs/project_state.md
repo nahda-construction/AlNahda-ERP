@@ -94,7 +94,7 @@
 | [#106](https://github.com/nahda-construction/AlNahda-ERP/pull/106) | متابعة استلام المشتريات الداخلية (07.8) | `56419ddc143afd7e7c4746e2fc248dfae1d51310` | [فحوص push على main ناجحة 4/4](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48436906884) |
 | [#111](https://github.com/nahda-construction/AlNahda-ERP/pull/111) | فاتورة خدمة مباشرة حتى قرار المدير (C01-أ، اصطناعي فقط) | `4ce0c7c5b9202bd9893ac59e38f5a91b2be57a93` | [فحوص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48878475286) |
 
-**نقطة الاستئناف:** اختُبرت فاتورة متعددة البنود من القوائم المعتادة في Staging المعزول في [#148](https://github.com/nahda-construction/AlNahda-ERP/pull/148). التالي تصميم ربط المسار الاعتيادي بسجل إصدار دائم وصلاحيات التشغيل في حدود القرارات النافذة، وتحديد تبعيات GAP‑18/19/21 وFIN ثم القبول الميداني. هذا الصف لا يمنح إذن برمجة أو تشغيل. [الموانع](open_blockers.md).
+**نقطة الاستئناف:** اختُبرت فاتورة متعددة البنود من القوائم المعتادة في Staging المعزول في [#148](https://github.com/nahda-construction/AlNahda-ERP/pull/148). التالي [عقد G3 المقيد](reference/c01-durable-source-invoice-g3-commissioning.md) لسجل سلطة المصدر الدائم ومسودة الفاتورة من القوائم المعتادة ومراجعتها غير المالية. لا تشغيل أو صلاحيات حقيقية أو آثار مالية. [الموانع](open_blockers.md).
 
 ## لقطة الاستئناف في ٤ ديسمبر ٢٠٢٦ (تاريخية)
 
