@@ -24,12 +24,17 @@
   {% else %}
     <a href="{% url 'tw-menu' %}">المشروعات</a>
     {% if draft %} / <a href="{% url 'tw-project' project %}">مسودات المشروع</a>{% endif %}
+    {% if two %}
+      <h1>{{ data.name }} • حصر بنود الإسناد</h1>
+      <p>المقاول {{ data.party }}</p>
+    {% else %}
     <h1>{{ data.name }} • {{ data.item }} <bdi>{{ data.code }}</bdi></h1>
     <p>المقاول {{ data.party }} • نطاق الإسناد حتى <bdi>{{ data.limit }} {{ data.unit }}</bdi></p>
+    {% endif %}
     <p>مرجع إذن الإسناد السابق <bdi>{{ data.authority }}</bdi></p>
     <details><summary>معرّفات النطاق</summary>
       <p>المشروع <bdi>{{ project }}</bdi></p>
-      <p>بند التنفيذ <bdi>{{ item_id }}</bdi></p>
+      {% if not two %}<p>بند التنفيذ <bdi>{{ item_id }}</bdi></p>{% endif %}
       <p>طرف الإسناد <bdi>{{ party_id }}</bdi></p>
     </details>
     {% if data.origin %}
@@ -38,17 +43,54 @@
         <p>عقد المقاول <bdi id="contract">{{ data.origin.contract }}</bdi></p>
         <p>إصدار السند <bdi id="origin-id">{{ data.origin.id }}</bdi></p>
         <p>أصدره الموظف <bdi>{{ data.origin.actor }}</bdi> في <time dir="ltr">{{ data.origin.issued }}</time></p>
-        <p>تكليف الحصر <bdi id="assignment">{{ data.origin.assignment }}</bdi></p>
+        {% if not two %}<p>تكليف الحصر <bdi id="assignment">{{ data.origin.assignment }}</bdi></p>{% endif %}
         <details><summary>بصمة السند</summary><bdi id="digest">{{ data.origin.digest }}</bdi></details>
       </section>
     {% elif tickets.issue %}
       <form method="post" id="issue">
         {% csrf_token %}<input type="hidden" name="ticket" value="{{ tickets.issue }}">
         <label>مرجع سند الإسناد <input required name="reference" maxlength="80"></label>
-        <button>إصدار عقد المقاول وسند الإسناد</button>
+        <button>{% if two %}إصدار أمر الإسناد بالبندين{% else %}إصدار عقد المقاول وسند الإسناد{% endif %}</button>
       </form>
     {% else %}
       <p>لم يصدر سند الإسناد بعد.</p>
+    {% endif %}
+    {% if two and data.role != "reviewer" %}
+      <section id="lines">
+        {% if data.pending_sample %}<p>في هذه العينة يتاح التحقق من البند الثاني بعد حفظ الإصدار الأول. أعد فتح الصفحة بعد الحفظ.</p>{% endif %}
+        <h2>بنود الإسناد{% if data.origin and data.role != "issuer" %} والقياس الحالي{% endif %}</h2>
+        {% for row in data.lines %}
+          <div class="pair" data-line="{{ row.id|default:'' }}" data-measurement="{{ row.measurement|default:'' }}" data-check="{{ row.verification|default:'' }}">
+            <h3>{{ row.name }} • <bdi class="unit">{{ row.unit }}</bdi></h3>
+            <p>بند التنفيذ <bdi>{{ row.item }}</bdi></p>
+            {% if row.id %}<p>سطر الإسناد <bdi>{{ row.id }}</bdi></p>{% endif %}
+            {% if row.measurement %}
+              <p>المرجع <bdi class="source">{{ row.reference }}</bdi> • <output class="quantity">{{ row.quantity }}</output> {{ row.unit }}</p>
+              <p>القياس <bdi>{{ row.measurement }}</bdi></p>
+              {% if row.verification %}
+                <p>التحقق <bdi>{{ row.verification }}</bdi></p>
+              {% else %}
+                <p class="pending">معلّق حتى التحقق الفني</p>
+              {% endif %}
+            {% elif data.origin and data.role != "issuer" %}
+              <p>لم يسجّل قياس بعد.</p>
+            {% endif %}
+            {% if row.record %}
+              <form method="post" id="record-{{ forloop.counter }}">
+                {% csrf_token %}<input type="hidden" name="ticket" value="{{ row.record }}">
+                <label>مرجع القياس <input required name="reference" maxlength="80"></label>
+                <label>الكمية ({{ row.unit }}) <input required name="quantity" dir="ltr" inputmode="decimal"></label>
+                <button>تسجيل قياس {{ row.name }}</button>
+              </form>
+            {% elif row.check %}
+              <form method="post" id="check-{{ forloop.counter }}">
+                {% csrf_token %}<input type="hidden" name="ticket" value="{{ row.check }}">
+                <button>تثبيت التحقق الفني لقياس {{ row.name }}</button>
+              </form>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </section>
     {% endif %}
     {% if not draft and data.draft and data.role != "issuer" %}
       <a id="draft" href="{% url 'tw-draft' project data.draft %}">فتح المسودة الفنية <bdi>{{ data.draft }}</bdi></a>
@@ -66,6 +108,20 @@
               <p>الموظف <bdi>{{ e.actor }}</bdi> • <time dir="ltr">{{ e.at }}</time></p>
               <p>الحدث <bdi>{{ e.id }}</bdi></p>
               {% if e.reason %}<p>سبب الإرجاع <strong class="reason">{{ e.reason }}</strong></p>{% endif %}
+              {% if two %}
+                {% for row in e.lines %}
+                  <div class="pair" data-line="{{ row.id }}" data-measurement="{{ row.measurement }}" data-check="{{ row.verification|default:'' }}">
+                    <h4>{{ row.name }} • <output class="quantity">{{ row.quantity }}</output> <bdi class="unit">{{ row.unit }}</bdi></h4>
+                    <p>سطر الإسناد <bdi>{{ row.id }}</bdi> • بند التنفيذ <bdi>{{ row.item }}</bdi></p>
+                    <p>المرجع <bdi class="source">{{ row.reference }}</bdi> • القياس <bdi>{{ row.measurement }}</bdi></p>
+                    {% if row.verification %}
+                      <p>التحقق <bdi>{{ row.verification }}</bdi></p>
+                    {% else %}
+                      <p class="pending">معلّق في هذا الإصدار • غير جاهز للمراجعة</p>
+                    {% endif %}
+                  </div>
+                {% endfor %}
+              {% else %}
               <p>إجمالي الإصدار <output class="total" dir="ltr">{{ e.total|floatformat:"-4u" }}</output> {{ data.unit }}</p>
               {% for pair in e.pairs %}
                 <div class="pair" data-measurement="{{ pair.measurement }}" data-check="{{ pair.check }}">
@@ -75,11 +131,12 @@
                   <p>التحقق <bdi>{{ pair.check }}</bdi> • <time dir="ltr">{{ pair.checked }}</time></p>
                 </div>
               {% endfor %}
+              {% endif %}
             </article>
           {% endfor %}
         </div>
       {% endif %}
-      {% if data.role == "preparer" and data.origin %}
+      {% if not two and data.role == "preparer" and data.origin %}
         <section id="pairs">
           <h2>مصادر القياس المتحقق منها حاليًا</h2>
           {% for pair in data.pairs %}
@@ -96,7 +153,7 @@
       {% if tickets.prepare %}
         <form method="post" id="prepare">
           {% csrf_token %}<input type="hidden" name="ticket" value="{{ tickets.prepare }}">
-          <button>{% if draft %}حفظ إصدار جديد للمسودة{% else %}إنشاء المسودة من الحصر المتحقق منه{% endif %}</button>
+          <button>{% if draft %}حفظ إصدار جديد للمسودة{% elif two %}حفظ المسودة بحالة البندين الحالية{% else %}إنشاء المسودة من الحصر المتحقق منه{% endif %}</button>
         </form>
       {% endif %}
       {% if tickets.send %}

@@ -37,6 +37,7 @@ scenario() (
     PGPASSWORD="$POSTGRES_PASSWORD" "$PG_BIN/createdb" -h "$scratch" -p 5432 -U "$POSTGRES_USER" "$POSTGRES_DB"
 
     case "$label" in
+        two) "$ERP_PYTHON" -m tests.c03c_technical_two_item_browser ;;
         writer) "$ERP_PYTHON" -m tests.c03b_technical_draft_writer_browser ;;
         save|concurrent)
             "$ERP_PYTHON" manage.py migrate --noinput --verbosity 0
@@ -48,6 +49,7 @@ scenario() (
 )
 case "${1:-}" in
     "") scenario writer ;;
+    --two-items) scenario two ;;
     --regressions) scenario save; scenario concurrent; scenario handoff ;;
     *) exit 2 ;;
 esac
