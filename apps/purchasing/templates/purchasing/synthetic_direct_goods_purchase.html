@@ -1,0 +1,45 @@
+{% extends "purchasing/synthetic_direct_goods_invoice.html" %}
+{% block content %}
+  <nav><a href="{% url 'dg-menu' %}">مستندات الشراء المباشر</a></nav>
+  <header>
+    <small>{{ data.project_name }}</small>
+    <h1>توثيق واقعة شراء مباشر</h1>
+    <strong id="status" role="status" data-status="{{ data.status }}">{{ label }}</strong>
+    <p>إثبات الإذن السابق <bdi id="permit-ref">{{ permit_ref }}</bdi></p>
+    <details><summary>بصمة الإذن</summary><code>{{ permit_digest }}</code></details>
+    {% if data.status == "RECORDED" %}
+      <p>سند الشراء <bdi id="purchase-ref">{{ data.purchase_ref }}</bdi></p>
+      <p>مبرر القناة <bdi id="channel-reason">{{ data.channel_reason }}</bdi></p>
+    {% endif %}
+  </header>
+  {% if form %}
+    <form id="record" class="entry" method="post" enctype="multipart/form-data">
+      {% csrf_token %}<input type="hidden" name="ticket" value="{{ ticket }}">
+      <section>
+        <label>مرجع سند الشراء {{ form.reference }}</label>
+        <label>مبرر قناة الشراء المباشر {{ form.reason }}</label>
+        <small>المبرر يشرح اختيار القناة. الإذن السابق مثبت بصورة مستقلة.</small>
+      </section>
+  {% endif %}
+  <div class="lines">
+    {% for row in lines %}
+      <article>
+        <h2><bdi>{{ row.code }}</bdi> • {{ row.unit }}</h2>
+        {% if form %}
+          <label>الكمية {% if forloop.first %}{{ form.q1 }}{% else %}{{ form.q2 }}{% endif %}</label>
+          <label>سعر الوحدة بالجنيه المصري {% if forloop.first %}{{ form.p1 }}{% else %}{{ form.p2 }}{% endif %}</label>
+        {% else %}
+          <p>الكمية <bdi id="ordered{{ forloop.counter }}">{{ row.ordered }}</bdi></p>
+          <p>سعر الوحدة <bdi id="price{{ forloop.counter }}">{{ row.price }}</bdi> جنيه مصري</p>
+        {% endif %}
+      </article>
+    {% endfor %}
+  </div>
+  {% if form %}
+      <footer>
+        <label>أصل سند الشراء PDF {{ form.pdf }}</label>
+        <button type="submit">حفظ واقعة الشراء</button>
+      </footer>
+    </form>
+  {% endif %}
+{% endblock %}

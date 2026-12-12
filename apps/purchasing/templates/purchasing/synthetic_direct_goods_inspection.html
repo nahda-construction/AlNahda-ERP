@@ -1,0 +1,47 @@
+{% extends "purchasing/synthetic_direct_goods_invoice.html" %}
+{% block content %}
+  <nav><a href="{% url 'dg-menu' %}">مستندات الشراء المباشر</a></nav>
+  <header>
+    <small>{{ data.project_name }}</small>
+    <h1>فحص بضاعة شراء مباشر</h1>
+    <strong id="status" role="status" data-status="{{ data.status }}">{{ label }}</strong>
+    <p>سند الشراء <bdi id="purchase-ref">{{ data.purchase_ref }}</bdi></p>
+    {% if data.status == "INSPECTED" %}
+      <p>محضر الفحص <bdi id="receipt-ref">{{ data.receipt_ref }}</bdi></p>
+    {% endif %}
+  </header>
+  {% if form %}
+    <form id="inspect" class="entry" method="post" enctype="multipart/form-data">
+      {% csrf_token %}<input type="hidden" name="ticket" value="{{ ticket }}">
+      <section>
+        <label>مرجع محضر الفحص {{ form.reference }}</label>
+        <small>أدخل سبب الرفض لكل بند فيه مرفوض. يبقى ما لم يُقبل أو يُرفض من الوارد معلقًا.</small>
+      </section>
+  {% endif %}
+  <div class="lines">
+    {% for row in lines %}
+      <article>
+        <h2><bdi>{{ row.code }}</bdi> • {{ row.unit }}</h2>
+        <p>كمية الشراء <bdi id="ordered{{ forloop.counter }}">{{ row.ordered }}</bdi></p>
+        {% if form %}
+          <label>الوارد {% if forloop.first %}{{ form.received1 }}{% else %}{{ form.received2 }}{% endif %}</label>
+          <label>المقبول {% if forloop.first %}{{ form.accepted1 }}{% else %}{{ form.accepted2 }}{% endif %}</label>
+          <label>المرفوض {% if forloop.first %}{{ form.rejected1 }}{% else %}{{ form.rejected2 }}{% endif %}</label>
+          <label>سبب الرفض {% if forloop.first %}{{ form.reason1 }}{% else %}{{ form.reason2 }}{% endif %}</label>
+        {% else %}
+          <p>الوارد <bdi id="received{{ forloop.counter }}">{{ row.received }}</bdi>
+            • المقبول <bdi id="accepted{{ forloop.counter }}">{{ row.accepted }}</bdi></p>
+          <p>المرفوض <bdi id="rejected{{ forloop.counter }}">{{ row.rejected }}</bdi>
+            • المعلق <bdi id="pending{{ forloop.counter }}">{{ row.pending }}</bdi></p>
+        {% endif %}
+      </article>
+    {% endfor %}
+  </div>
+  {% if form %}
+      <footer>
+        <label>أصل محضر الفحص PDF {{ form.pdf }}</label>
+        <button type="submit">إيداع المحضر</button>
+      </footer>
+    </form>
+  {% endif %}
+{% endblock %}
