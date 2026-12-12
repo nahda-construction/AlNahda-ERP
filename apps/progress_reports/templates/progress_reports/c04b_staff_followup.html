@@ -1,0 +1,69 @@
+{% if links %}
+<nav aria-label="متابعة الملاحظات">
+  <h2>متابعة الملاحظات</h2>
+  <ul>{% for link in links %}
+    <li><a class="followup" data-note="{{ link.note }}" href="{% url 'progress_reports:follow' link.draft link.note %}">فتح متابعة الإيصال <bdi>{{ link.note }}</bdi></a></li>
+  {% endfor %}</ul>
+</nav>
+{% else %}
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>متابعة ملاحظة المالك</title>
+<main>
+<a href="{% url 'progress_reports:my_drafts' %}">العودة إلى مسوداتي</a>
+<h1>متابعة ملاحظة المالك</h1>
+<p>رقم الإيصال <bdi id="note-id">{{ case.note.id }}</bdi></p>
+<p>وقت الاستلام <time dir="ltr">{{ case.note.received_at }}</time></p>
+<p id="note-text">{{ case.note.text|linebreaksbr }}</p>
+<p>المسؤول المخوّل <bdi id="responsible">{{ case.responsible }}</bdi></p>
+<section>
+  <h2>السجل الداخلي</h2>
+  {% for event in case.events %}
+    <article data-action="{{ event.action }}">
+      <h3>{% if event.action == 'assign' %}تعيين المسؤول{% elif event.action == 'reply' %}الرد الداخلي{% elif event.action == 'close' %}إغلاق المتابعة{% elif event.action == 'publish' %}نشر مقتطف{% elif event.action == 'change' %}طلب تصحيح التقرير{% endif %}</h3>
+      <p><bdi>{{ event.actor }}</bdi> · <time dir="ltr">{{ event.at }}</time></p>
+      {% if event.body %}<p>{{ event.body|linebreaksbr }}</p>{% endif %}
+    </article>
+  {% empty %}<p>لم يُسجّل إجراء بعد.</p>{% endfor %}
+</section>
+{% if 'assign' in case.actions %}
+<form id="assign" method="post">{% csrf_token %}
+  <input type="hidden" name="action" value="assign">
+  <button type="submit">تعيين المسؤول المخوّل</button>
+</form>
+{% endif %}
+{% if 'reply' in case.actions %}
+<form id="reply" method="post">{% csrf_token %}
+  <input type="hidden" name="action" value="reply">
+  <label>الرد الداخلي، لا يظهر للمالك <textarea name="body" required maxlength="240"></textarea></label>
+  <button type="submit">حفظ الرد الداخلي</button>
+</form>
+{% endif %}
+{% if 'close' in case.actions %}
+<form id="close" method="post">{% csrf_token %}
+  <input type="hidden" name="action" value="close">
+  <button type="submit">إغلاق المتابعة دون نشر الرد</button>
+</form>
+{% endif %}
+{% if 'publish' in case.actions %}
+<form id="publish" method="post">{% csrf_token %}
+  <input type="hidden" name="action" value="publish">
+  <label>مقتطف لصاحب الملاحظة على هذه النسخة السارية فقط
+    <select name="body" required>
+      <option value="">اختر النص المسموح بعرضه</option>
+      <option>تمت مراجعة الملاحظة وسيصحح وصف البند.</option>
+    </select>
+  </label>
+  <button type="submit">نشر المقتطف المختار</button>
+</form>
+{% endif %}
+{% if 'change' in case.actions %}
+<form id="change" method="post">{% csrf_token %}
+  <input type="hidden" name="action" value="change">
+  <label>سبب طلب التصحيح <textarea name="body" required maxlength="240"></textarea></label>
+  <button type="submit">طلب تعديل التقرير</button>
+</form>
+{% endif %}
+</main></html>
+{% endif %}
