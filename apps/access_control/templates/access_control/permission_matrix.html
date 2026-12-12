@@ -1,6 +1,62 @@
 {% extends "accounting/base.html" %}
-{% block title %}مصفوفة الصلاحيات{% endblock %}
+{% block title %}{% if workflow %}معاينة مسار الفاتورة{% else %}مصفوفة الصلاحيات{% endif %}{% endblock %}
 {% block content %}
+{% if workflow %}
+<h1>معاينة مسار الفاتورة</h1>
+<p>عرض تجريبي للقراءة فقط. لا تتغير الصلاحيات أو الفاتورة ولا تُرسل إشعارات.</p>
+<section id="current">
+  <h2>المسار الساري</h2>
+  <p>إصدار المسار <bdi>{{ workflow.version }}</bdi> • حالة النسخة <bdi>{{ workflow.status }}</bdi></p>
+  <table>
+    <thead><tr><th>الخطوة المطلوبة</th><th>المكلّفون</th><th>المتاح الآن على النسخة</th></tr></thead>
+    <tbody>
+      {% for step in steps %}
+        <tr data-step="{{ step.action }}">
+          <th scope="row">{{ step.label }}</th>
+          <td>{% for person in step.candidates %}
+            <div data-actor="{{ person.id }}"><bdi>{{ person.name }}</bdi>{% if not person.original %} — حق الأصل ناقص{% endif %}</div>
+          {% empty %}لا يوجد شخص مؤهل{% endfor %}</td>
+          <td>{% for person in step.active %}<bdi>{{ person.name }}</bdi>
+            {% if "prepare_send" in person.now %}
+              {% if step.action == "prepare" %} • حفظ وإرسال بعد فحص القيم{% elif step.action == "send" %} • ضمن زر التجهيز نفسه{% endif %}
+            {% endif %}
+          {% empty %}غير متاحة الآن{% endfor %}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+<section id="proposal">
+  <h2>تجربة توزيع مقترح</h2>
+  <p>التجهيز والإرسال والمراجعة خطوات محمية لا يمكن إسقاطها. لا يغيّر المقترح تكليف النسخة الحالية.</p>
+  <form id="preview-plan" method="get">
+    <input type="hidden" name="workflow" value="{{ task }}">
+    <input type="hidden" name="invoice" value="{{ invoice }}">
+    {% for step in steps %}
+      <label>{{ step.label }}
+        <select name="{{ step.action }}">
+          <option value="">دون اختيار</option>
+          {% for person in step.candidates %}
+            <option value="{{ person.id }}"{% if step.choice == person.id|stringformat:"s" %} selected{% endif %}>{{ person.name }}{% if not person.original %} — حق الأصل ناقص{% endif %}</option>
+          {% endfor %}
+        </select>
+      </label>
+    {% endfor %}
+    <label><input type="checkbox" name="note" value="1"{% if note %} checked{% endif %}>إظهار ملاحظة اختيارية</label>
+    <button>معاينة التوزيع</button>
+  </form>
+  <div id="plan-status" data-ready="{{ reasons|yesno:'false,true' }}">
+    {% for reason in reasons %}<p role="alert">{{ reason }}</p>{% empty %}
+      <p>التوزيع مستوفٍ للحقوق الحالية. يظل إرسال المستند مشروطًا بفحص البنود والإصدار.</p>
+      <ol>
+        {% if together %}<li>حفظ وإرسال</li>{% else %}<li>حفظ المسودة</li><li>تسليم إلى المرسل</li>{% endif %}
+        {% if note %}<li>تذكير داخلي بمراجعة الأصل • وصف فقط</li>{% endif %}
+        <li>مراجعة مستقلة غير مالية</li>
+      </ol>
+    {% endfor %}
+  </div>
+</section>
+{% else %}
 <h1>مصفوفة الصلاحيات</h1>
 <nav aria-label="طريقة عرض الصلاحيات">
     <a href="?by=employee"{% if mode == 'employee' %} aria-current="page"{% endif %}>حسب الموظف</a>
@@ -52,4 +108,5 @@
         <button type="submit">معاينة التغيير</button>
     </form>
 </section>
+{% endif %}
 {% endblock %}

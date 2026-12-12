@@ -17,6 +17,13 @@
 <a href="{% url 'test_transactions:project' project %}">العودة إلى المشروع</a>
 <h1>فاتورة المورد <bdi id="reference">{{ state.reference|default:"" }}</bdi></h1>
 <p>تجربة داخلية • لا تُنشئ المراجعة تخصيصًا أو ذمة أو قيدًا أو سدادًا.</p>
+{% if workflow %}
+<p>مسار الفاتورة التجريبي • إصدار <bdi id="workflow-version">{{ workflow }}</bdi></p>
+{% if combine %}<p>«حفظ وإرسال» يفحص البنود ويرسلها للمراجعة في خطوة واحدة. عند التعذر تبقى المسودة السابقة.</p>
+{% elif 'send' in state.actions %}<p>المسودة جاهزة للإرسال. راجع الأصل والبنود المحفوظة دون إعادة إدخالها.</p>
+{% elif edit %}<p>احفظ المسودة ليتولى الموظف المخوّل إرسالها بعد اجتياز الفحص.</p>
+{% elif 'review' in state.actions %}<a href="{% url 'permission_matrix:index' %}?workflow={{ task }}&amp;invoice={{ state.invoice }}">معاينة مسار الفاتورة</a>{% endif %}
+{% endif %}
 <strong id="status" data-status="{{ state.status }}">
   {% if state.status == 'EMPTY' %}لم تُنشأ مسودة بعد{% elif state.status == 'DRAFT' %}مسودة
   {% elif state.status == 'SUBMITTED' %}بانتظار مراجعة المدير{% elif state.status == 'RETURNED' %}معادة للتصحيح
@@ -102,8 +109,12 @@
   <p>إجمالي المتاح <bdi id="original-total" dir="ltr">{{ original_total }}</bdi>
     • إجمالي الفاتورة <bdi id="entered-total" dir="ltr">{{ entered_total }}</bdi></p>
 </section>
-{% if edit %}<button name="action" value="{{ edit }}">حفظ المسودة وفحص البنود</button></form>{% endif %}
-{% if 'send' in state.actions %}
+{% if edit %}
+  {% if combine %}<button id="combine" name="action" value="prepare_send">حفظ وإرسال</button>{% endif %}
+  <button id="save-draft" name="action" value="{{ edit }}">{% if workflow %}حفظ مسودة دون إرسال{% else %}حفظ المسودة وفحص البنود{% endif %}</button>
+</form>
+{% endif %}
+{% if 'send' in state.actions and not combine %}
 <form method="post" id="send">
   {% csrf_token %}<input type="hidden" name="ticket" value="{{ ticket }}">
   <button name="action" value="send">إرسال النسخة المحفوظة للمدير</button>

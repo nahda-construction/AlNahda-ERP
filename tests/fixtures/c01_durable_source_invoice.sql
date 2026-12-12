@@ -515,6 +515,41 @@ BEGIN
     END LOOP;
 END $$;
 
+-- C10-02 is opt-in per existing #158 draft, never an assignment or a
+-- replacement for the application permission matrix. Only the fixture
+-- operator can install a route. Its version never freezes anyone's rights.
+CREATE TABLE d.workflow (
+    invoice uuid PRIMARY KEY REFERENCES d.draft,
+    manager integer NOT NULL REFERENCES public.auth_user,
+    version uuid UNIQUE NOT NULL DEFAULT gen_random_uuid(),
+    start_event uuid NOT NULL REFERENCES d.event,
+    UNIQUE(invoice,version)
+);
+CREATE FUNCTION d.pin_flow() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+DECLARE t uuid;
+BEGIN
+    SELECT a.task INTO STRICT t FROM d.draft a JOIN d.receipt_mode r ON r.task=a.task
+        WHERE a.id=NEW.invoice;
+    PERFORM d.fence(t);
+    SELECT id INTO STRICT NEW.start_event FROM d.event e WHERE e.invoice=NEW.invoice
+        AND e.status='DRAFT' AND e.previous IS NULL
+        AND NOT EXISTS(SELECT FROM d.event n WHERE n.previous=e.id);
+    RETURN NEW;
+END $$;
+CREATE TRIGGER pin_flow BEFORE INSERT ON d.workflow FOR EACH ROW EXECUTE FUNCTION d.pin_flow();
+
+CREATE TABLE d.bundle (
+    request_key uuid PRIMARY KEY REFERENCES d.event(request_key),
+    invoice uuid NOT NULL,
+    version uuid NOT NULL,
+    final_event uuid UNIQUE NOT NULL,
+    payload jsonb NOT NULL,
+    FOREIGN KEY(invoice,version) REFERENCES d.workflow(invoice,version),
+    FOREIGN KEY(final_event,invoice) REFERENCES d.event(id,invoice)
+);
+CREATE TRIGGER frozen BEFORE UPDATE OR DELETE ON d.workflow FOR EACH ROW EXECUTE FUNCTION public.purch_freeze_source();
+CREATE TRIGGER frozen BEFORE UPDATE OR DELETE ON d.bundle FOR EACH ROW EXECUTE FUNCTION public.purch_freeze_source();
+
 CREATE FUNCTION d.invoice(t uuid,u integer,inv uuid) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE
@@ -529,6 +564,7 @@ DECLARE
     actions text[] := '{}';
     prepared boolean;
     within_limits boolean;
+    route uuid;
 BEGIN
     IF d.allowed(t,u,'read') IS NOT TRUE THEN RETURN NULL; END IF;
     SELECT array_agg(a) INTO granted
@@ -537,6 +573,7 @@ BEGIN
     granted := coalesce(granted,'{}');
     SELECT * INTO doc FROM d.draft WHERE id=inv AND task=t;
     IF inv IS NOT NULL AND NOT FOUND THEN RETURN NULL; END IF;
+    SELECT version INTO route FROM d.workflow WHERE invoice=inv;
     SELECT * INTO current_event FROM d.event e WHERE e.invoice=inv
         AND NOT EXISTS(SELECT FROM d.event next WHERE next.previous=e.id);
     stage := coalesce(current_event.status,'EMPTY');
@@ -572,6 +609,9 @@ BEGIN
             actions := array_append(actions,'original');
             IF stage IN ('DRAFT','RETURNED') AND eligible AND 'prepare'=ANY(granted) THEN
                 actions := array_append(actions,'prepare');
+                IF route IS NOT NULL AND 'send'=ANY(granted) THEN
+                    actions := array_append(actions,'prepare_send');
+                END IF;
             END IF;
             IF stage='DRAFT' AND unchanged AND within_limits AND 'send'=ANY(granted)
             THEN actions := array_append(actions,'send'); END IF;
@@ -583,6 +623,9 @@ BEGIN
         IF stage='SUBMITTED' AND NOT prepared AND current_event.actor<>u AND 'return'=ANY(granted)
         THEN actions := array_append(actions,'return'); END IF;
     END IF;
+    -- On pinned drafts keep only B1's independent return exception without file access.
+    IF route IS NOT NULL AND NOT ('original'=ANY(granted))
+       AND NOT ('return'=ANY(actions)) THEN RETURN NULL; END IF;
     WITH RECURSIVE chain AS (
         SELECT e.*,1 AS seq FROM d.event e WHERE e.invoice=inv AND e.previous IS NULL
         UNION ALL
@@ -596,10 +639,44 @@ BEGIN
                 ELSE jsonb_build_object('row',i.receipt_row,'unit',i.unit,'source_unit',i.source_unit) END
             ORDER BY i.position) FROM d.item i WHERE i.revision=e.revision))
         ORDER BY e.seq) INTO history FROM chain e;
-    RETURN jsonb_build_object('invoice',doc.id,'status',stage,'version',current_event.id,'actions',actions,
+    RETURN (CASE WHEN route IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('workflow',route) END)
+        || jsonb_build_object('invoice',doc.id,'status',stage,'version',current_event.id,'actions',actions,
         'reference',doc.reference,'digest',doc.digest,'facts',coalesce(live,current_event.facts),'eligible',unchanged,
         'history',coalesce(history,'[]'::jsonb),
-        'fingerprint',encode(sha256(convert_to(live::text,'UTF8')),'hex'));
+        'fingerprint',encode(sha256(convert_to(
+            CASE WHEN route IS NULL THEN live::text ELSE jsonb_build_array(route,live)::text END,'UTF8')),'hex'));
+END $$;
+
+-- Only action availability and the version of the pinned route leave this
+-- projection. No reference, PDF, amounts or saved draft contents.
+CREATE FUNCTION d.workflow_preview(t uuid,u integer,inv uuid) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE
+    route d.workflow;
+    current_event d.event;
+    people jsonb;
+BEGIN
+    SELECT w.* INTO route FROM d.workflow w JOIN d.draft a ON a.id=w.invoice
+        WHERE a.task=t AND w.invoice=inv AND w.manager=u;
+    IF NOT FOUND OR NOT (d.allowed(t,u,'read') AND d.allowed(t,u,'original') AND d.allowed(t,u,'review'))
+    THEN RETURN NULL; END IF;
+    SELECT * INTO STRICT current_event FROM d.event e WHERE e.invoice=inv
+        AND NOT EXISTS(SELECT FROM d.event n WHERE n.previous=e.id);
+    WITH candidates AS MATERIALIZED (
+        SELECT DISTINCT actor FROM d.assignment WHERE task=t AND active
+          AND action IN ('prepare','send','review') AND d.allowed(t,actor,'read')
+    ), rights AS MATERIALIZED (
+        SELECT actor,d.allowed(t,actor,'original') AS original,
+            d.allowed(t,actor,'prepare') AS prep,d.allowed(t,actor,'send') AS send,
+            d.allowed(t,actor,'review') AS review,
+            coalesce(d.invoice(t,actor,inv)->'actions','[]'::jsonb) AS available
+        FROM candidates
+    )
+    SELECT jsonb_agg(jsonb_build_object('id',actor,'original',original,
+        'prepare',prep,'send',send,'review',review,'now',available) ORDER BY actor)
+        INTO people FROM rights WHERE prep OR send OR review;
+    RETURN jsonb_build_object('version',route.version,'status',current_event.status,
+        'people',coalesce(people,'[]'::jsonb));
 END $$;
 
 CREATE FUNCTION d.invoices(t uuid,u integer) RETURNS jsonb
@@ -623,6 +700,7 @@ DECLARE
     ctx jsonb; live jsonb; payload_in jsonb;
     prior d.event;
     current_rev uuid;
+    prepared_id uuid;
     result uuid := gen_random_uuid();
     next_status text;
     body_digest text;
@@ -633,11 +711,42 @@ DECLARE
     pos integer;
 BEGIN
     IF current_setting('transaction_isolation')<>'read committed' OR k IS NULL OR action IS NULL
-       OR action NOT IN ('create','prepare','send','return','review')
+       OR action NOT IN ('create','prepare','send','return','review','prepare_send')
     THEN RAISE invalid_parameter_value; END IF;
     PERFORM d.fence(t);
     IF (inv IS NULL)<>(action='create') THEN RAISE check_violation; END IF;
     ctx := d.invoice(t,u,inv);
+    IF action='prepare_send' THEN
+        IF ctx IS NULL OR ctx->>'workflow' IS NULL OR NOT d.allowed(t,u,'original')
+           OR NOT d.allowed(t,u,'prepare') OR NOT d.allowed(t,u,'send')
+        THEN RAISE insufficient_privilege; END IF;
+        IF body IS NOT NULL OR ref IS NOT NULL OR reason IS NOT NULL OR expected IS NULL
+           OR ctx->>'fingerprint' IS DISTINCT FROM fingerprint
+        THEN RAISE check_violation; END IF;
+        payload_in := jsonb_build_array(t,u,inv,expected,fingerprint,items,ctx->>'digest',ctx->>'workflow');
+        SELECT * INTO prior FROM d.event WHERE request_key=k;
+        IF FOUND THEN
+            IF prior.id IS DISTINCT FROM (ctx->>'version')::uuid OR prior.actor<>u
+               OR prior.invoice<>inv OR prior.status<>'SUBMITTED' OR NOT EXISTS (
+                   SELECT FROM d.bundle b WHERE b.request_key=k AND b.final_event=prior.id
+                       AND b.invoice=inv AND b.payload=payload_in)
+            THEN RAISE unique_violation; END IF;
+            RETURN prior.invoice;
+        END IF;
+        IF (ctx->>'version')::uuid IS DISTINCT FROM expected OR NOT (ctx->'actions' ? 'prepare_send')
+        THEN RAISE check_violation; END IF;
+
+        -- Both calls run behind the same authorization and task fences.
+        -- Never expose or reuse the intermediate command as the replay key.
+        PERFORM d.act(t,u,inv,'prepare',gen_random_uuid(),expected,fingerprint,NULL,items,NULL,NULL);
+        SELECT id INTO STRICT prepared_id FROM d.event WHERE invoice=inv AND previous=expected AND status='DRAFT';
+        PERFORM d.act(t,u,inv,'send',k,prepared_id,fingerprint,NULL,NULL,NULL,NULL);
+        SELECT id INTO STRICT result FROM d.event
+            WHERE request_key=k AND invoice=inv AND previous=prepared_id AND status='SUBMITTED';
+        INSERT INTO d.bundle(request_key,invoice,version,final_event,payload)
+            VALUES(k,inv,(ctx->>'workflow')::uuid,result,payload_in);
+        RETURN inv;
+    END IF;
     IF ctx IS NULL OR d.allowed(t,u,action) IS NOT TRUE
        OR (action<>'return' AND d.allowed(t,u,'original') IS NOT TRUE)
     THEN RAISE insufficient_privilege; END IF;
@@ -660,7 +769,8 @@ BEGIN
        OR (live->>'eligible')::boolean IS NOT TRUE) THEN RAISE check_violation; END IF;
     SELECT * INTO prior FROM d.event e WHERE e.request_key=k;
     IF FOUND THEN
-        IF prior.actor<>u OR NOT EXISTS(SELECT FROM d.draft WHERE id=prior.invoice AND task=t)
+        IF EXISTS(SELECT FROM d.bundle WHERE request_key=k)
+           OR prior.actor<>u OR NOT EXISTS(SELECT FROM d.draft WHERE id=prior.invoice AND task=t)
            OR (inv IS NOT NULL AND prior.invoice<>inv) OR prior.payload<>payload_in
            OR prior.id IS DISTINCT FROM (d.invoice(t,u,prior.invoice)->>'version')::uuid THEN RAISE unique_violation; END IF;
         RETURN prior.invoice;
@@ -746,5 +856,5 @@ END $$;
 REVOKE ALL ON ALL TABLES IN SCHEMA d FROM PUBLIC,d_web;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA d FROM PUBLIC,d_web;
 GRANT EXECUTE ON FUNCTION d.ready,d.tasks,d.source,d.source_pdf,d.record,
-    d.invoices,d.invoice,d.pdf,d.proof,d.act TO d_web;
+    d.invoices,d.invoice,d.pdf,d.proof,d.act,d.workflow_preview TO d_web;
 RESET ROLE;
