@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نشر نص التقرير</title>
+<main>
+  <a href="{% url 'progress_reports:publication_detail' draft.id %}">العودة إلى السجل الداخلي</a>
+  <h1>نشر نص التقرير في مختبر المالك</h1>
+  <p>السجل الداخلي رقم <bdi>{{ draft.record_id }}</bdi> • {{ draft.title }}</p>
+  <p>اختر عنوانًا وملخصًا مستقلين. سيظهر للمالك النص الذي تكتبه هنا فقط.</p>
+  <form method="post" id="release">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <p>{{ form.safe_title.label_tag }} {{ form.safe_title }} {{ form.safe_title.errors }}</p>
+    <p>{{ form.safe_summary.label_tag }} {{ form.safe_summary }} {{ form.safe_summary.errors }}</p>
+    <button type="submit">نشر النص المختار للمالك</button>
+  </form>
+</main>
+</html>
