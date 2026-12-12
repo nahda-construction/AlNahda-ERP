@@ -113,6 +113,12 @@
 - [ ] **C04-02** — ملاحظة المالك ورد وتصحيح مرتبط بإصدار التقرير مع حفظ التاريخ والملفات المأذونة؛ لا إعادة بناء المطالبات المملوكة لـC07.
 - [ ] **C04-03** — عزل بوابة المالك لكل مشروع وحقول وأصول وتصدير وبحث وإبطال وصول، واختبار الرابط المباشر والرجوع للنسخة الصحيحة. لا نشر خارجي قبل GAP‑20/27 وC10‑02/03 وSEC.
 
+**مراجعة مسودتي بوابة المالك (توثيق داخل C04 فقط).** لا تُدمج المسودتان بصيغتهما، ولا يضاف تكليف مستقل؛ وفق [طابور #110](https://github.com/nahda-construction/AlNahda-ERP/pull/110) تُحفظ الأدلة والفجوات قبل أي اقتراح لإغلاقهما.
+
+- [#60 · OPR‑01–05](https://github.com/nahda-construction/AlNahda-ERP/blob/c9998c5fc5804f8f5cada102387817dcd7f541fc/docs/reference/s5-owner-published-report-01.md): [#82](https://github.com/nahda-construction/AlNahda-ERP/pull/82#issuecomment-7487754471) و[#83](https://github.com/nahda-construction/AlNahda-ERP/pull/83#issuecomment-7488418375) هما مرجع النسخة المنشورة السارية فقط؛ التاريخ داخلي، ولا تعود نسخة قديمة تلقائيًا عند السحب. [#105](https://github.com/nahda-construction/AlNahda-ERP/pull/105) يوضح أن الاعتماد الداخلي ليس نشرًا. [كاتب المختبر](https://github.com/nahda-construction/AlNahda-ERP/blob/058fc258a4ffd3ebf4e2a3d8c2bc262b3a38c205/apps/progress_reports/migrations/synthetic_owner_projection.sql#L74-L87) يمنع أصلًا ثانيًا في المشروع. شاهد C04‑01 المطلوب: تقريران مستقلان A وB في مشروع واحد؛ استبدال A1 بـA2 ثم سحب A2 دون تغيير B1، أو عودة A1، أو فتح روابطها القديمة. اختبر أيضًا منع تفرّع النسخ أو ربطها خطأ، ولا توسّع إتاحة التاريخ. ضمن C04‑03، طابق إبطال الإذن مع بقاء الجلسة والروابط القديمة ومنع التخزين المشترك وحدود SEC.
+- [#62 · D01–D04](https://github.com/nahda-construction/AlNahda-ERP/blob/3840c9d0685613be30522976a9c4ceab46c7ee7b/docs/reference/s5-staff-progress-draft-01.md): [دليل #68](https://github.com/nahda-construction/AlNahda-ERP/pull/68#issuecomment-7478194794) مرجع إنشاء المسودة الداخلية واستعادتها وثبات لقطة المصدر وعزل الإذن في المختبر. [الحفظ الحالي](https://github.com/nahda-construction/AlNahda-ERP/blob/058fc258a4ffd3ebf4e2a3d8c2bc262b3a38c205/apps/progress_reports/migrations/synthetic_progress.sql#L63-L86) ينشئ معرفًا جديدًا لكل طلب إنشاء مقبول؛ لا يشهد إعادة المحاولة نفسها. **إذا أُضيف مسار إعادة رسمي** في C04‑01، اختبر حفظًا نجح وضاع ردّه: إعادة المحاولة نفسها تحفظ صفًا واحدًا وتعيد نفس المعرف، أما إنشاء جديد بالنص نفسه فيظل ممكنًا. لا إعادة برمجة للنطاق المثبت.
+- تبقى #60 و#62 مفتوحتين كمرجع تصميمي مؤجل، دون إذن إغلاق أو نشر أو تفعيل أو تغيير لترتيب التنفيذ.
+
 ### C05 — الميزانية والتكلفة
 
 نسخة نافذة → تكلفة مرة واحدة → تصحيح → تقرير إدارة.
