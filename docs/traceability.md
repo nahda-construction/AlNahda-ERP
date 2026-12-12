@@ -1,5 +1,9 @@
 # التتبع — مرجع حي
 
+## C01-ب: ربط فاتورة البضاعة بمصدرها
+
+[SRS-028](reference/handover-v1.6/decisions_ledger.md) و[SRS-020–023](reference/handover-v1.6/decisions_ledger.md) ← [عقد الفاتورة](reference/c01b-formal-goods-invoice-g3-commissioning.md) ← [دليل فاتورة البضاعة](evidence/c01b-formal-goods-invoice.md) ← [#139](https://github.com/nahda-construction/AlNahda-ERP/pull/139) عند `7eb021fcdae19a36d25b473e7e4928eec2f9f06f`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48931022475)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/139#issuecomment-7644315749). إثبات غير مالي، بلا ترحيل أو قبول تشغيل.
+
 ## C01-ب: الأمر والفحص من المصدر إلى المحاسب
 
 [SRS-020–023](reference/handover-v1.6/decisions_ledger.md) ← [عقد الأمر والفحص](reference/c01b-formal-order-inspection-g3-commissioning.md) ← [دليل رحلة الأمر والمحضر](evidence/c01b-formal-order-inspection.md) ← [#135](https://github.com/nahda-construction/AlNahda-ERP/pull/135) عند `ef58901b6422aa679e690c565420fb1bdc6a8f88`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48926358832)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/135#issuecomment-7643588911). لا أثر مالي أو مخزني أو شراء فعلي. تبقى صلاحيات التشغيل وقواعد GAP‑18/19/21 منفصلة؛ لا إقفال C01 كاملة.
