@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>مسودة الحصر الفني</title>
+  <style>
+    body {margin:auto;max-width:58rem;padding:1rem;background:#f4f7fa;color:#173047;font:1rem/1.8 sans-serif}
+    article,section,form {border:1px solid #c0cfd8;border-radius:.6rem;padding:1rem;background:white;margin:1rem 0}
+    .pair {border-inline-start:3px solid #0d7165;background:#f2f9f8;margin:.8rem 0;padding:.75rem}
+    h1,h2,h3,p {margin:.35rem 0} a {color:#0b567a} bdi,time {overflow-wrap:anywhere}
+    input,button {font:inherit;padding:.45rem .75rem;border:1px solid #465d6e;border-radius:.35rem}
+    input {display:block;box-sizing:border-box;width:100%;margin:.4rem 0}
+    button {background:#0a5c53;color:white;cursor:pointer}
+    #return button {background:#824721}
+    output {font-size:1.25rem;color:#0a5c53;font-weight:bold}
+  </style>
+</head>
+<body><main>
+  <small>مختبر داخلي • مستند فني اصطناعي • لا يثبت استحقاقًا ماليًا</small>
+  {% if not project %}
+    <h1>المشروعات</h1>
+    <a id="open-drafts" href="{% url 'tw-project' project_id %}">{{ data.name }} • مسودات حصر المقاول</a>
+  {% else %}
+    <a href="{% url 'tw-menu' %}">المشروعات</a>
+    {% if draft %} / <a href="{% url 'tw-project' project %}">مسودات المشروع</a>{% endif %}
+    <h1>{{ data.name }} • {{ data.item }} <bdi>{{ data.code }}</bdi></h1>
+    <p>المقاول {{ data.party }} • نطاق الإسناد حتى <bdi>{{ data.limit }} {{ data.unit }}</bdi></p>
+    <p>مرجع إذن الإسناد السابق <bdi>{{ data.authority }}</bdi></p>
+    <details><summary>معرّفات النطاق</summary>
+      <p>المشروع <bdi>{{ project }}</bdi></p>
+      <p>بند التنفيذ <bdi>{{ item_id }}</bdi></p>
+      <p>طرف الإسناد <bdi>{{ party_id }}</bdi></p>
+    </details>
+    {% if data.origin %}
+      <section>
+        <h2>سند الإسناد <bdi id="reference">{{ data.origin.reference }}</bdi></h2>
+        <p>عقد المقاول <bdi id="contract">{{ data.origin.contract }}</bdi></p>
+        <p>إصدار السند <bdi id="origin-id">{{ data.origin.id }}</bdi></p>
+        <p>أصدره الموظف <bdi>{{ data.origin.actor }}</bdi> في <time dir="ltr">{{ data.origin.issued }}</time></p>
+        <p>تكليف الحصر <bdi id="assignment">{{ data.origin.assignment }}</bdi></p>
+        <details><summary>بصمة السند</summary><bdi id="digest">{{ data.origin.digest }}</bdi></details>
+      </section>
+    {% elif tickets.issue %}
+      <form method="post" id="issue">
+        {% csrf_token %}<input type="hidden" name="ticket" value="{{ tickets.issue }}">
+        <label>مرجع سند الإسناد <input required name="reference" maxlength="80"></label>
+        <button>إصدار عقد المقاول وسند الإسناد</button>
+      </form>
+    {% else %}
+      <p>لم يصدر سند الإسناد بعد.</p>
+    {% endif %}
+    {% if not draft and data.draft and data.role != "issuer" %}
+      <a id="draft" href="{% url 'tw-draft' project data.draft %}">فتح المسودة الفنية <bdi>{{ data.draft }}</bdi></a>
+    {% elif data.role != "issuer" %}
+      {% if draft %}
+        <h2>المسودة الفنية <bdi id="identity">{{ draft }}</bdi></h2>
+        <p>معرّف آخر حدث <bdi id="event">{{ data.event }}</bdi></p>
+        <div id="history">
+          {% for e in data.history %}
+            <article data-id="{{ e.id }}" data-revision="{{ e.revision }}" data-action="{{ e.action }}">
+              <h3>إصدار <bdi>R{{ e.revision }}</bdi> •
+                {% if e.action == "prepare" %}حفظ المسودة{% elif e.action == "send" %}إرسال للمراجعة
+                {% elif e.action == "return" %}إرجاع للتصحيح{% elif e.action == "decide" %}قرار فني نهائي{% endif %}
+              </h3>
+              <p>الموظف <bdi>{{ e.actor }}</bdi> • <time dir="ltr">{{ e.at }}</time></p>
+              <p>الحدث <bdi>{{ e.id }}</bdi></p>
+              {% if e.reason %}<p>سبب الإرجاع <strong class="reason">{{ e.reason }}</strong></p>{% endif %}
+              <p>إجمالي الإصدار <output class="total" dir="ltr">{{ e.total|floatformat:"-4u" }}</output> {{ data.unit }}</p>
+              {% for pair in e.pairs %}
+                <div class="pair" data-measurement="{{ pair.measurement }}" data-check="{{ pair.check }}">
+                  <p>المرجع النصي <bdi class="source">{{ pair.source }}</bdi> • <bdi>{{ pair.quantity }} {{ data.unit }}</bdi></p>
+                  <p>تاريخ التنفيذ الوارد بالمستند <bdi>{{ pair.execution|default:"غير مثبت" }}</bdi></p>
+                  <p>القياس <bdi>{{ pair.measurement }}</bdi> • <time dir="ltr">{{ pair.recorded }}</time></p>
+                  <p>التحقق <bdi>{{ pair.check }}</bdi> • <time dir="ltr">{{ pair.checked }}</time></p>
+                </div>
+              {% endfor %}
+            </article>
+          {% endfor %}
+        </div>
+      {% endif %}
+      {% if data.role == "preparer" and data.origin %}
+        <section id="pairs">
+          <h2>مصادر القياس المتحقق منها حاليًا</h2>
+          {% for pair in data.pairs %}
+            <div class="pair" data-measurement="{{ pair.measurement }}" data-check="{{ pair.check }}">
+              <p><bdi class="source">{{ pair.source }}</bdi> • <bdi>{{ pair.quantity }} {{ data.unit }}</bdi></p>
+              <p>تاريخ التنفيذ الوارد بالمستند <bdi>{{ pair.execution|default:"غير مثبت" }}</bdi></p>
+              <p>القياس <bdi>{{ pair.measurement }}</bdi> • التحقق <bdi>{{ pair.check }}</bdi></p>
+            </div>
+          {% empty %}
+            <p>لا يتوفر قياس متحقق منه بعد.</p>
+          {% endfor %}
+        </section>
+      {% endif %}
+      {% if tickets.prepare %}
+        <form method="post" id="prepare">
+          {% csrf_token %}<input type="hidden" name="ticket" value="{{ tickets.prepare }}">
+          <button>{% if draft %}حفظ إصدار جديد للمسودة{% else %}إنشاء المسودة من الحصر المتحقق منه{% endif %}</button>
+        </form>
+      {% endif %}
+      {% if tickets.send %}
+        <form method="post" id="send">
+          {% csrf_token %}<input type="hidden" name="ticket" value="{{ tickets.send }}">
+          <button>إرسال الإصدار للمراجعة الفنية</button>
+        </form>
+      {% endif %}
+      {% if tickets.return %}
+        <form method="post" id="return">
+          {% csrf_token %}<input type="hidden" name="ticket" value="{{ tickets.return }}">
+          <label>سبب الإرجاع <input required name="reason" maxlength="240"></label>
+          <button>إرجاع الإصدار للتصحيح</button>
+        </form>
+      {% endif %}
+      {% if tickets.decide %}
+        <form method="post" id="decide">
+          {% csrf_token %}<input type="hidden" name="ticket" value="{{ tickets.decide }}">
+          <button>إقرار الإصدار فنيًا فقط</button>
+        </form>
+      {% endif %}
+    {% endif %}
+  {% endif %}
+</main></body></html>
