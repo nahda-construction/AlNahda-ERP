@@ -1,5 +1,9 @@
 # نتائج القبول ومراجع الاختبار
 
+## مرونة مسار الفاتورة بحسابين أو فريق — C10-02 في المختبر
+
+[#163](https://github.com/nahda-construction/AlNahda-ERP/pull/163) عند `7973dfa2cf93d72ab054ea6eb294502961d0b300`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48999674381)؛ [القبول المستقل](https://github.com/nahda-construction/AlNahda-ERP/pull/163#issuecomment-7655851772). نجحت المعاينة المقيدة والزر الذري في مسار المحاسب والمدير، والتسليم دون إعادة إدخال في الفريق الموزع. حُجبت ٣٩+٦١ رغم تطابق الإجمالي. وبعد سحب حق الأصل أمكن للمدير المستقل إرجاع النسخة المرسلة مرة واحدة فقط بحقّي القراءة والإرجاع، دون الأصل أو المعاينة أو المراجعة، وبقي المرسل بلا حق الأصل محجوبًا. الأصل والسجل والضوابط السابقة ثابتة. [دليل الإعادة](evidence/c10-adaptive-invoice-workflow.md). شاهد B1 مختبري فقط؛ لا تشغيل أو منح فعلية أو ترحيل أو مخزون، ولا إقفال C10‑01 أو إثبات الاستلام بشخصين أو قبول دورة كاملة. الإعادة المستقلة على رأس التصحيح أثبتت الحالتين في PostgreSQL 18.7 وChromium 158، واختبارات المصفوفة ١١/١١، وانحدار #151 ‏١٧/١٧، وانحدار #158 الكامل والجزئي. [شرط الاستلام المتبقي](https://github.com/nahda-construction/AlNahda-ERP/issues/160#issuecomment-7655366605) مستقل عن شاهد الفاتورة.
+
 ## دليل كمية وقيمة المخزون — C02-03 في المختبر
 
 [#161](https://github.com/nahda-construction/AlNahda-ERP/pull/161) عند `93ceaab7a6fce958f8e941e8f1a9ce6ae2b21b0a`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48992493531)؛ [القبول المستقل](https://github.com/nahda-construction/AlNahda-ERP/pull/161#issuecomment-7654542546). ثبت ٢٠ وحدة بقيمة ٢٢٠٠ ومتوسط ١١٠ قبل النقل وبعده، وانتقلت قطعة محددة بتكلفتها ١٥٠ دون تغيير الملكية. لا تُعرض قيمة مقدّرة إذا غاب سندها؛ ثبت الرجوع الكامل والإعادة بلا أثر ثانٍ. [دليل Staging](evidence/c02-value-stock-baseline.md). شاهد مختبري دون GRNI أو FIN أو نقل ملكية أو اعتماد تشغيل. لا إقفال C02 أو تشغيل C02-04 أو B2.
