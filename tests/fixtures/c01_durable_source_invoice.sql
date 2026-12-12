@@ -432,6 +432,43 @@ CREATE TABLE d.draft (
     CHECK(octet_length(body) BETWEEN 5 AND 5242880 AND substring(body,1,5)='\x255044462d'::bytea),
     UNIQUE(supplier,reference)
 );
+-- Empty by default. Only the lab administrator may opt in a completed
+-- formal source, before the first draft. No mode flag comes from the form.
+CREATE TABLE d.receipt_mode (task uuid PRIMARY KEY REFERENCES d.task);
+CREATE TRIGGER frozen BEFORE UPDATE OR DELETE ON d.receipt_mode
+    FOR EACH ROW EXECUTE FUNCTION public.purch_freeze_source();
+CREATE FUNCTION d.choose_receipts() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+DECLARE facts jsonb;
+BEGIN
+    PERFORM d.fence(NEW.task);
+    facts := d.facts(NEW.task);
+    IF EXISTS (SELECT FROM d.draft WHERE task=NEW.task)
+       OR (facts->>'eligible'='true' AND facts->>'route'='FORMAL' AND facts->>'kind'='GOODS'
+           AND jsonb_array_length(facts->'rows')=1 AND jsonb_array_length(facts->'receipts')=2)
+          IS NOT TRUE
+    THEN RAISE check_violation; END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER select_mode BEFORE INSERT ON d.receipt_mode
+    FOR EACH ROW EXECUTE FUNCTION d.choose_receipts();
+
+-- Project the verified d.facts rows without changing the A reader or
+-- replacing its single aggregate capacity. Keep the exact native IDs.
+CREATE FUNCTION d.receipt_rows(facts jsonb) RETURNS jsonb
+LANGUAGE sql IMMUTABLE STRICT SET search_path=pg_catalog AS $$
+    SELECT jsonb_agg((line - 'receipts') || jsonb_build_object(
+        'row',r->'row','receipts',jsonb_build_array(r),'accepted',r->'accepted',
+        'consumed',r->'used','line_available',line->'available',
+        'available',trim_scale((r->>'accepted')::numeric-(r->>'used')::numeric)::text)
+        ORDER BY r->>'reference',r->>'row')
+    FROM jsonb_array_elements(facts->'rows') x(line)
+    CROSS JOIN LATERAL jsonb_array_elements(line->'receipts') y(r)
+    HAVING count(*)=2 AND count(DISTINCT r->>'row')=2 AND count(DISTINCT r->>'receipt')=2
+       AND count(DISTINCT line->>'line')=1 AND count(r->>'digest')=2 AND count(r->>'version')=2
+       AND bool_and((r->>'unit'=line->>'unit' AND
+           (r->>'accepted')::numeric >= (r->>'used')::numeric) IS TRUE)
+$$;
+
 CREATE TABLE d.revision (
     id uuid PRIMARY KEY, invoice uuid NOT NULL REFERENCES d.draft,
     preparer integer NOT NULL, authority uuid NOT NULL REFERENCES d.authority,
@@ -441,9 +478,15 @@ CREATE TABLE d.item (
     revision uuid NOT NULL REFERENCES d.revision, position integer NOT NULL, line uuid NOT NULL,
     quantity numeric(20,4) NOT NULL CHECK(quantity>0), price numeric(20,4) NOT NULL CHECK(price>=0),
     available numeric(20,4) NOT NULL CHECK(available>0), source_price numeric(20,4) NOT NULL,
-    valid boolean GENERATED ALWAYS AS (quantity<=available AND price=source_price) STORED,
-    PRIMARY KEY(revision,position), UNIQUE(revision,line)
+    receipt_row uuid REFERENCES public.purchasing_receiptline,
+    unit text, source_unit text,
+    CHECK ((receipt_row IS NULL AND unit IS NULL AND source_unit IS NULL)
+        OR (receipt_row IS NOT NULL AND unit IS NOT NULL AND source_unit IS NOT NULL)),
+    valid boolean GENERATED ALWAYS AS
+        (quantity<=available AND price=source_price AND unit IS NOT DISTINCT FROM source_unit) STORED,
+    PRIMARY KEY(revision,position)
 );
+CREATE UNIQUE INDEX aggregate_item ON d.item(revision,line) WHERE receipt_row IS NULL;
 -- A purchase line can have several current receipts. These are provenance
 -- links only: no assignment of quantities to an invoice.
 CREATE TABLE d.item_source (
@@ -485,6 +528,7 @@ DECLARE
     granted text[];
     actions text[] := '{}';
     prepared boolean;
+    within_limits boolean;
 BEGIN
     IF d.allowed(t,u,'read') IS NOT TRUE THEN RETURN NULL; END IF;
     SELECT array_agg(a) INTO granted
@@ -502,10 +546,24 @@ BEGIN
     THEN RETURN NULL; END IF;
 
     live := d.facts(t);
+    IF EXISTS (SELECT FROM d.receipt_mode WHERE task=t) THEN
+        live := live || jsonb_build_object('receipt_rows',d.receipt_rows(live));
+        IF live->'receipt_rows'='null'::jsonb THEN
+            live := live || jsonb_build_object('eligible',false,'blocker','UNVERIFIED');
+        END IF;
+    END IF;
     eligible := coalesce((live->>'eligible')::boolean,false)
         AND NOT EXISTS(SELECT FROM public.purchasing_supplierinvoice i
                        WHERE i.supplier_id=doc.supplier AND btrim(i.supplier_reference)=doc.reference);
     unchanged := eligible AND (stage='EMPTY' OR current_event.facts=live);
+    -- Both decisions require the unchanged facts above (including R1,
+    -- file digests and allocation IDs). A spare unit cannot migrate across rows.
+    within_limits := NOT EXISTS(SELECT FROM d.item WHERE revision=current_event.revision AND NOT valid)
+        AND NOT EXISTS(
+            SELECT FROM d.item i JOIN jsonb_array_elements(live->'rows') l
+                ON i.line=(l->>'line')::uuid
+            WHERE i.revision=current_event.revision AND i.receipt_row IS NOT NULL
+            GROUP BY i.line,l->>'available' HAVING sum(i.quantity)>(l->>'available')::numeric);
     IF stage='EMPTY' THEN
         IF NOT (eligible AND granted @> ARRAY['create','original']) THEN RETURN NULL; END IF;
         actions := ARRAY['create','original'];
@@ -515,10 +573,9 @@ BEGIN
             IF stage IN ('DRAFT','RETURNED') AND eligible AND 'prepare'=ANY(granted) THEN
                 actions := array_append(actions,'prepare');
             END IF;
-            IF stage='DRAFT' AND unchanged AND 'send'=ANY(granted)
-               AND NOT EXISTS(SELECT FROM d.item WHERE revision=current_event.revision AND NOT valid)
+            IF stage='DRAFT' AND unchanged AND within_limits AND 'send'=ANY(granted)
             THEN actions := array_append(actions,'send'); END IF;
-            IF stage='SUBMITTED' AND unchanged AND NOT prepared AND current_event.actor<>u
+            IF stage='SUBMITTED' AND unchanged AND within_limits AND NOT prepared AND current_event.actor<>u
                AND 'review'=ANY(granted)
             THEN actions := array_append(actions,'review'); END IF;
         END IF;
@@ -535,7 +592,9 @@ BEGIN
         'created_at',e.created_at,'status',e.status,'reason',e.reason,'facts',e.facts,
         'items',(SELECT jsonb_agg(jsonb_build_object('line',i.line,
             'quantity',trim_scale(i.quantity)::text,'price',trim_scale(i.price)::text,
-            'valid',i.valid) ORDER BY i.position) FROM d.item i WHERE i.revision=e.revision))
+            'valid',i.valid) || CASE WHEN i.receipt_row IS NULL THEN '{}'::jsonb
+                ELSE jsonb_build_object('row',i.receipt_row,'unit',i.unit,'source_unit',i.source_unit) END
+            ORDER BY i.position) FROM d.item i WHERE i.revision=e.revision))
         ORDER BY e.seq) INTO history FROM chain e;
     RETURN jsonb_build_object('invoice',doc.id,'status',stage,'version',current_event.id,'actions',actions,
         'reference',doc.reference,'digest',doc.digest,'facts',coalesce(live,current_event.facts),'eligible',unchanged,
@@ -569,6 +628,8 @@ DECLARE
     body_digest text;
     source jsonb;
     entry jsonb;
+    candidates jsonb;
+    by_row boolean;
     pos integer;
 BEGIN
     IF current_setting('transaction_isolation')<>'read committed' OR k IS NULL OR action IS NULL
@@ -617,25 +678,37 @@ BEGIN
         VALUES(t,(live->>'supplier')::uuid,ref,live->>'currency',u,body) RETURNING id INTO inv;
     END IF;
     IF action IN ('create','prepare') THEN
+        by_row := live ? 'receipt_rows';
+        candidates := coalesce(live->'receipt_rows',live->'rows');
         IF jsonb_typeof(items) IS DISTINCT FROM 'array' OR jsonb_array_length(items)=0
-           OR jsonb_array_length(items)>jsonb_array_length(live->'rows')
-           OR (SELECT count(DISTINCT e->>'line') FROM jsonb_array_elements(items) e)<>jsonb_array_length(items)
+           OR jsonb_array_length(items)>jsonb_array_length(candidates)
+           OR (SELECT count(DISTINCT e->>(CASE WHEN by_row THEN 'row' ELSE 'line' END))
+               FROM jsonb_array_elements(items) e)<>jsonb_array_length(items)
         THEN RAISE invalid_parameter_value; END IF;
         current_rev := gen_random_uuid();
         INSERT INTO d.revision(id,invoice,preparer,authority,facts)
         VALUES(current_rev,inv,u,(live->>'authority')::uuid,live);
         FOR pos IN 1..jsonb_array_length(items) LOOP
             entry := items->(pos-1);
-            SELECT x INTO source FROM jsonb_array_elements(live->'rows') x
-            WHERE x->>'line'=entry->>'line' AND (x->>'available')::numeric>0;
+            IF by_row THEN
+                IF jsonb_typeof(entry->'unit') IS DISTINCT FROM 'string'
+                   OR length(entry->>'unit') NOT BETWEEN 1 AND 40 OR entry->>'unit' !~ '[^[:space:]]'
+                   OR entry - ARRAY['line','row','quantity','price','unit'] <> '{}'::jsonb
+                THEN RAISE invalid_parameter_value; END IF;
+            ELSIF entry ?| ARRAY['row','unit'] THEN RAISE invalid_parameter_value;
+            END IF;
+            SELECT x INTO source FROM jsonb_array_elements(candidates) x
+            WHERE x->>'line'=entry->>'line' AND (x->>'available')::numeric>0
+              AND (NOT by_row OR x->>'row'=entry->>'row');
             IF NOT FOUND THEN RAISE check_violation; END IF;
             IF NOT coalesce((entry->>'quantity') ~ '^[0-9]{1,16}([.][0-9]{1,4})?$'
                         AND (entry->>'price') ~ '^[0-9]{1,16}([.][0-9]{1,4})?$',false)
                OR (entry ? 'line' AND entry->>'line' IS DISTINCT FROM source->>'line')
             THEN RAISE invalid_parameter_value; END IF;
-            INSERT INTO d.item(revision,position,line,quantity,price,available,source_price)
+            INSERT INTO d.item(revision,position,line,quantity,price,available,source_price,receipt_row,unit,source_unit)
             VALUES(current_rev,pos,(source->>'line')::uuid,(entry->>'quantity')::numeric,
-                   (entry->>'price')::numeric,(source->>'available')::numeric,(source->>'price')::numeric);
+                   (entry->>'price')::numeric,(source->>'available')::numeric,(source->>'price')::numeric,
+                   (source->>'row')::uuid,entry->>'unit',CASE WHEN by_row THEN source->>'unit' END);
             INSERT INTO d.item_source(revision,position,receipt_row,receipt_version)
             SELECT current_rev,pos,(r->>'row')::uuid,(r->>'version')::uuid
             FROM jsonb_array_elements(source->'receipts') r WHERE (r->>'accepted')::numeric>0;
