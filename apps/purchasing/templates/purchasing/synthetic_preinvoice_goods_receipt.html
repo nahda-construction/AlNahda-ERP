@@ -1,0 +1,67 @@
+<!doctype html>
+<html dir="rtl" lang="ar">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>محاضر البضاعة قبل الفاتورة</title>
+  <style>
+    body {font: 1rem/1.7 sans-serif; max-width: 58rem; margin: auto; padding: 1rem; color: #173147}
+    article,section {border: 1px solid #c2ced8; border-radius: .5rem; padding: 1rem; margin: 1rem 0}
+    section {background: #edf7f4} h2,h3 {margin: 0} bdi {overflow-wrap: anywhere}
+    table {width:100%; text-align:center} th {border-bottom:1px solid #aac0c9}
+    a {color:#095552} li {margin-block:1rem}
+  </style>
+</head>
+<body><main>
+  <h1>محاضر البضاعة قبل الفاتورة</h1>
+  <p>مختبر اصطناعي • قراءة فقط • الكميات من سجل الاستلام</p>
+  {% if item %}
+    <a href="{% url 'gr-project' project %}">{{ name }}</a>
+    <h2>{{ item.ref }} • بند {{ item.number }} — {{ item.item }}</h2>
+    {% if item.route == "FORMAL" %}
+      <p>طلب شراء رسمي معتمد • {{ item.approval }} • {{ item.approved_on }}</p>
+    {% else %}
+      <p>شراء مباشر موثّق • {{ item.reason }}</p>
+      <a id="direct" target="_blank" rel="noopener" href="{% url 'gr-direct' project item.line item.digest %}">أصل الشراء المباشر</a>
+    {% endif %}
+    <p>المطلوب <bdi id="ordered">{{ item.ordered }}</bdi> {{ item.unit }}</p>
+    <section>
+      <h3>مجاميع البند • {{ item.unit }}</h3>
+      {% if item.totals %}
+      <table id="totals">
+        <thead><tr><th>الوارد</th><th>المقبول</th><th>المرفوض</th><th>المعلّق</th><th>ما لم يرد</th></tr></thead>
+        <tbody><tr><td>{{ item.totals.received }}</td><td>{{ item.totals.accepted }}</td>
+          <td>{{ item.totals.rejected }}</td><td>{{ item.totals.pending }}</td><td>{{ item.totals.remaining }}</td></tr></tbody>
+      </table>
+      {% else %}
+      <p id="unknown">المجاميع بما فيها ما لم يرد • غير قابل للتحقق</p>
+      {% if item.excess %}<p>تعارض في الكميات • الوارد يتجاوز المطلوب</p>{% endif %}
+      {% endif %}
+    </section>
+    {% for doc in item.receipts %}
+      <article>
+        <h3>محضر <bdi>{{ doc.ref }}</bdi> • {{ doc.day }} • النسخة R{{ doc.version }}</h3>
+        {% for row in doc.rows %}
+        <p>التغطية <bdi>{{ row.coverage }}</bdi> • {{ row.unit }}</p>
+        <table>
+          <thead><tr><th>الوارد</th><th>المقبول</th><th>المرفوض</th><th>المعلّق</th></tr></thead>
+          <tbody><tr><td>{{ row.received }}</td><td>{{ row.accepted }}</td><td>{{ row.rejected }}</td><td>{{ row.pending }}</td></tr></tbody>
+        </table>
+        {% endfor %}
+        {% if doc.digest %}
+        <a target="_blank" rel="noopener" href="{% url 'gr-file' project item.line doc.id doc.version doc.digest %}">فتح أصل المحضر</a>
+        {% else %}<p>الأصل غير متاح</p>{% endif %}
+      </article>
+    {% endfor %}
+  {% elif lines %}
+    <a href="{% url 'gr-menu' %}">المشروعات</a>
+    <h2>{{ name }}</h2>
+    <ul>{% for row in lines %}
+      <li><a href="{% url 'gr-line' project row.line %}">{{ row.ref }} • بند {{ row.number }} — {{ row.item }}</a>
+        • {{ row.ordered }} {{ row.unit }}</li>
+    {% endfor %}</ul>
+  {% else %}
+    <h2>المشروعات</h2>
+    <a href="{% url 'gr-project' project %}">{{ name }}</a>
+  {% endif %}
+</main></body></html>
