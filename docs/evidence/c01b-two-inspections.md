@@ -1,0 +1,4 @@
+# C01-ب / #116 — محضران مستقلان لأمر واحد
+
+## إذن البدء
+[عقد G3 وقائمة الملفات](../reference/c01b-two-inspections-g3-commissioning.md) و[قرار المراجعتين](https://github.com/nahda-construction/AlNahda-ERP/issues/116#issuecomment-7645595924) و[الطابور](../authorized_queue.md). تحقق المنفذ من [نجاح دمج #139](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48931022475) على 7eb021f، ثم دمج #141 و[نجاح push](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48938148897) على main المطابق `54b7fd60f7cdf9c8d6503285f55f53f8813f9ff2`. الفرق سبعة ملفات توثيق فقط. الفرع المستقل `work/c01b-two-inspections-116` لشاهد اصطناعي واحد دون تفعيل أو تعديل الشواهد السابقة. المطلوب اختبار المسار من أمر #135 إلى مراجعة غير مالية، ومقارنة البيانات بعد التزام المصدرين، وإعادة فحص المسار القديم.
