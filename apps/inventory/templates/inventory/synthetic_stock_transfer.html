@@ -1,0 +1,81 @@
+{% load l10n %}
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>سند نقل خامات</title>
+  <style>
+    body {font:1rem/1.75 sans-serif;color:#16334a;background:#f6f8fa;margin:0}
+    main {max-width:48rem;margin:auto;padding:1.2rem}
+    article,form,li {background:white;border:1px solid #c2d2dd;border-radius:.6rem;padding:1rem;margin:1rem 0}
+    a {color:#044e77} nav a {margin-inline-end:1rem}
+    dd,bdi,time {overflow-wrap:anywhere} dd {margin:0 0 1rem}
+    dt,small {color:#395973} output {font-weight:bold}
+    input,button {font:inherit;border:1px solid #457681;padding:.4rem .8rem;border-radius:.35rem;max-width:90%}
+    button {background:#005a56;color:white;cursor:pointer} [role=alert],.errorlist {color:#922e09}
+    ul {list-style:none;padding:0}
+  </style>
+</head>
+<body><main>
+  <small>مختبر اصطناعي • نقل كمي فقط داخل المجموعة نفسها</small>
+  {% if menu %}
+    <h1>المشروعات</h1>
+    <a id="project" href="{% url 'st-list' project %}">{{ data.project_name }} • نقل الخامات</a>
+  {% else %}
+    <nav>
+      <a href="{% url 'st-projects' %}">المشروعات</a>
+      <a href="{% url 'st-list' project %}">سندات النقل</a>
+    </nav>
+    <h1>{{ data.project_name }} • نقل {{ data.material_name }}</h1>
+    <p>من {{ data.source_name }} إلى {{ data.destination_name }}</p>
+    <p>الرصيد الحالي في {% if data.role == 'sender' %}{{ data.source_name }}{% else %}{{ data.destination_name }}{% endif %}
+      <output id="current" dir="ltr">{{ data.current_quantity }}</output> {{ data.unit }}</p>
+    {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+    {% if document %}
+      <article>
+        <h2>سند <bdi id="number">{{ document.number|unlocalize }}</bdi></h2>
+        <strong id="status" data-status="{{ document.status }}">
+          {% if document.status == 'COMPLETED' %}اكتمل النقل{% else %}بانتظار تأكيد الاستلام{% endif %}
+        </strong>
+        <p>الكمية <bdi id="quantity">{{ document.quantity }}</bdi> {{ data.unit }}</p>
+        <dl>
+          <dt>معرّف السند</dt><dd><bdi id="identity">{{ document.id }}</bdi></dd>
+          <dt>نسخة الطلب</dt><dd><bdi id="version">{{ document.version }}</bdi></dd>
+          <dt>معرّف المرسل</dt><dd id="sender">{{ document.sender|unlocalize }}</dd>
+          <dt>وقت التسجيل</dt><dd><time id="created" dir="ltr">{{ document.created_at }}</time></dd>
+          {% if document.status == 'COMPLETED' %}
+            <dt>معرّف مستلم الوجهة</dt><dd id="receiver">{{ document.receiver|unlocalize }}</dd>
+            <dt>وقت تأكيد النسخة أعلاه</dt><dd><time id="confirmed" dir="ltr">{{ document.confirmed_at }}</time></dd>
+          {% endif %}
+        </dl>
+      </article>
+      {% if confirm %}
+        <form method="post" id="confirm">
+          {% csrf_token %}
+          {% for field in confirm.hidden_fields %}{{ field }}{% endfor %}
+          <button type="submit">تأكيد استلام كامل الكمية في {{ data.destination_name }}</button>
+        </form>
+      {% elif error %}
+        <a href="{% url 'st-detail' project document.id %}">العودة إلى السند</a>
+      {% endif %}
+    {% elif form %}
+      <form method="post" id="send">
+        {% csrf_token %}
+        <p>لا حجز أو حركة قبل تأكيد مستلم الوجهة.</p>
+        {{ form.as_p }}
+        <button type="submit">إرسال طلب النقل</button>
+      </form>
+    {% else %}
+      {% if data.role == 'sender' %}<a id="new" href="{% url 'st-new' project %}">طلب نقل جديد</a>{% endif %}
+      <ul>
+      {% for row in data.documents %}
+        <li><a href="{% url 'st-detail' project row.id %}" data-document="{{ row.id }}">
+          سند <bdi>{{ row.number|unlocalize }}</bdi> • {{ row.quantity }} {{ data.unit }}
+          • {% if row.status == 'COMPLETED' %}اكتمل النقل{% else %}بانتظار تأكيد الاستلام{% endif %}
+        </a></li>
+      {% empty %}<li>لا توجد سندات نقل.</li>{% endfor %}
+      </ul>
+    {% endif %}
+  {% endif %}
+</main></body></html>
