@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>تخصيص مخزون الشركة</title>
+  <style>
+    body {font:1rem/1.75 sans-serif;color:#16334a;background:#f6f8fa;margin:0}
+    main {max-width:48rem;margin:auto;padding:1.2rem}
+    article,form,li,section {background:white;border:1px solid #c2d2dd;border-radius:.6rem;padding:1rem;margin:1rem 0}
+    a {color:#044e77} nav a {margin-inline-end:1rem}
+    bdi {overflow-wrap:anywhere}
+    small {color:#395973} output {font-weight:bold}
+    input,button {font:inherit;border:1px solid #457681;padding:.4rem .8rem;border-radius:.35rem;max-width:90%}
+    button {background:#005a56;color:white;cursor:pointer} [role=alert],.errorlist {color:#922e09}
+    section {display:flex;flex-wrap:wrap;gap:1rem}
+    section div {flex:1 1 15rem}
+    ul {list-style:none;padding:0}
+  </style>
+</head>
+<body><main>
+  <small>مختبر اصطناعي • تخصيص بين مجموعتين للمالك نفسه دون استهلاك أو قيد مالي</small>
+  {% if menu %}
+    <h1>المشروعات</h1>
+    <a id="open-allocations" href="{% url 'a07-list' project %}">{{ data.project_name }} • تخصيص مخزون الشركة</a>
+  {% else %}
+    <nav>
+      <a href="{% url 'a07-projects' %}">المشروعات</a>
+      <a href="{% url 'a07-list' project %}">سندات التخصيص</a>
+    </nav>
+    <h1>{{ data.project_name }} • تخصيص {{ data.material_name }}</h1>
+    <section aria-label="الأرصدة الحالية">
+      {% for side, title, warehouse, stock in sites %}
+        <div>
+          <h2>{{ title }} • {{ warehouse }}</h2>
+          <p>المتاح <output id="{{ side }}-qty" dir="ltr">{{ stock.qty|floatformat:"-4u" }}</output> {{ unit }}</p>
+          <p>القيمة <output id="{{ side }}-value">{% if stock.value == None %}غير مثبتة{% else %}{{ stock.value|floatformat:"2u" }}{% endif %}</output> جنيه</p>
+          <p>متوسط الوحدة <output id="{{ side }}-average">{% if stock.average == None %}غير مثبتة{% else %}{{ stock.average|floatformat:"4u" }}{% endif %}</output> جنيه</p>
+        </div>
+      {% endfor %}
+    </section>
+    {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+    {% if document %}
+      <article>
+        <h2>سند التخصيص <bdi id="doc-id">{{ document.id }}</bdi></h2>
+        <strong id="status" data-status="{{ document.status }}">
+          {% if document.status == 'CONFIRMED' %}تم تأكيد التخصيص{% else %}بانتظار تأكيد مستلم المشروع{% endif %}
+        </strong>
+        <p>نسخة السند <bdi id="version">{{ document.version }}</bdi></p>
+        <p>الكمية <bdi id="quantity">{{ document.quantity|floatformat:"-4u" }}</bdi> {{ unit }}</p>
+        {% if document.status == 'CONFIRMED' %}
+          <p>القيمة المنقولة <bdi id="cost">{% if document.cost == None %}غير مثبتة{% else %}{{ document.cost|floatformat:"2u" }}{% endif %}</bdi> جنيه</p>
+        {% endif %}
+      </article>
+      {% if confirm %}
+        <form method="post" id="confirm">
+          {% csrf_token %}
+          {% for field in confirm.hidden_fields %}{{ field }}{% endfor %}
+          <button type="submit">تأكيد تخصيص كامل الكمية إلى {{ data.destination_name }}</button>
+        </form>
+      {% elif error %}
+        <a href="{% url 'a07-detail' project document.id %}">العودة إلى السند</a>
+      {% endif %}
+    {% elif form %}
+      <form method="post" id="send">
+        {% csrf_token %}
+        <p>لا حجز أو حركة قبل تأكيد مستلم المشروع.</p>
+        {{ form.as_p }}
+        <button type="submit">إرسال سند التخصيص</button>
+      </form>
+    {% else %}
+      {% if data.role == 'sender' %}<a id="new" href="{% url 'a07-new' project %}">سند تخصيص جديد</a>{% endif %}
+      <ul>
+      {% for row in data.documents %}
+        <li><a href="{% url 'a07-detail' project row.id %}" data-document="{{ row.id }}">
+          سند <bdi>{{ row.id }}</bdi> • {{ row.quantity|floatformat:"-4u" }} {{ unit }}
+          • {% if row.status == 'CONFIRMED' %}تم تأكيد التخصيص{% else %}بانتظار تأكيد مستلم المشروع{% endif %}
+        </a></li>
+      {% empty %}<li>لا توجد سندات تخصيص.</li>{% endfor %}
+      </ul>
+    {% endif %}
+  {% endif %}
+</main></body></html>
