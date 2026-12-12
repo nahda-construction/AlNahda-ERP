@@ -1,5 +1,9 @@
 # نتائج القبول ومراجع الاختبار
 
+## C01-ب: فاتورة البضاعة من الأمر والمحضر في المختبر
+
+[#139](https://github.com/nahda-construction/AlNahda-ERP/pull/139) عند `7eb021fcdae19a36d25b473e7e4928eec2f9f06f`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48931022475)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/139#issuecomment-7644315749). من أمر ومحضر ببندين من الواجهة، يحجب خطأ أي بند قبل المدير ويحفظ الأصلين عند الإرجاع والتصحيح، بمراجعة غير مالية واحدة. أثبتت العينة الثانية ٣٥ متاحًا من ٤٠ مقبولة بعد تخصيص سابق أصلي قدره ٥؛ لا تخصيص من واجهة الفاتورة. [دليل فاتورة البضاعة](evidence/c01b-formal-goods-invoice.md) يبقى تعدد محاضر الأمر ومسار الشراء المباشر وقواعد الصلاحيات والتشغيل GAP‑18/19/21 خارج الشاهد؛ لا إقفال C01 أو أثر مالي.
+
 ## C01-ب: الأمر الرسمي والفحص وأصل المحضر
 
 [#135](https://github.com/nahda-construction/AlNahda-ERP/pull/135) عند `ef58901b6422aa679e690c565420fb1bdc6a8f88`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48926358832)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/135#issuecomment-7643588911). [دليل رحلة الأمر والمحضر](evidence/c01b-formal-order-inspection.md). قرار مدير مختبري على الإصدار الصحيح ينشئ أمرًا ببندين، ثم يُكتب الفحص ومرفقه مرة واحدة ويظهران من نفس المصدر لقارئ #123 بلا تعديل. ثبت التراجع الكامل عند الفشل وعدم رؤية نتيجة قبل الالتزام، مع حفظ الأثر التاريخي عند سحب التكليف. لا أثر مالي أو مخزني أو شراء فعلي. تبقى صلاحيات التشغيل وقواعد GAP‑18/19/21 منفصلة؛ لا إقفال C01 كاملة.

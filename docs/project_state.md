@@ -1,14 +1,16 @@
 # حالة مشروع ERP ونقطة الاستئناف
 
-## الحالة المؤكدة بعد اختبار الأمر والمحضر قبل فاتورة البضاعة
+## الحالة المؤكدة بعد اختبار فاتورة البضاعة من الأمر والمحضر
 
 **هدف المشروع:** النظام الكامل بوظائفه وواجهاته وفق الخطة الأصلية، وليس نسخة مصغرة كتسليم مستقل. يستمر التطوير والقبول الميداني بالتوازي؛ يوقف كل مانع العمل الذي يعتمد عليه فقط. راجع [سجل القرارات](decisions_ledger.md) و[الموانع](open_blockers.md) و[أدلة القبول](acceptance_tests.md).
 
-أحدث دمج وظيفي موثق على `main`: [#135](https://github.com/nahda-construction/AlNahda-ERP/pull/135) عند `ef58901b6422aa679e690c565420fb1bdc6a8f88`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48926358832)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/135#issuecomment-7643588911). قرار مدير مختبري على الإصدار الصحيح ينشئ أمرًا ببندين، ثم يُكتب الفحص ومرفقه مرة واحدة ويظهران من نفس المصدر لقارئ #123 بلا تعديل. [دليل رحلة الأمر والمحضر](evidence/c01b-formal-order-inspection.md). لا أثر مالي أو مخزني أو شراء فعلي. تبقى صلاحيات التشغيل وقواعد GAP‑18/19/21 منفصلة؛ لا إقفال C01 كاملة. يظل [#132](https://github.com/nahda-construction/AlNahda-ERP/pull/132) شاهد النقل الكمي و[#130](https://github.com/nahda-construction/AlNahda-ERP/pull/130) شاهد المسودة الفنية، و[#121](https://github.com/nahda-construction/AlNahda-ERP/pull/121) شاهد فاتورة الخدمة في المختبر.
+أحدث دمج وظيفي موثق على `main`: [#139](https://github.com/nahda-construction/AlNahda-ERP/pull/139) عند `7eb021fcdae19a36d25b473e7e4928eec2f9f06f`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48931022475)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/139#issuecomment-7644315749). من أمر ومحضر ببندين من الواجهة، يحجب خطأ أي بند قبل المدير ويحفظ الأصلين عند الإرجاع والتصحيح، بمراجعة غير مالية واحدة. أثبتت العينة الثانية ٣٥ متاحًا من ٤٠ مقبولة بعد تخصيص سابق أصلي قدره ٥؛ لا تخصيص من واجهة الفاتورة. [دليل فاتورة البضاعة](evidence/c01b-formal-goods-invoice.md) يبقى تعدد محاضر الأمر ومسار الشراء المباشر وقواعد الصلاحيات والتشغيل GAP‑18/19/21 خارج الشاهد؛ لا إقفال C01 أو أثر مالي.
+
+شاهد المصدر السابق: [#135](https://github.com/nahda-construction/AlNahda-ERP/pull/135) عند `ef58901b6422aa679e690c565420fb1bdc6a8f88`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48926358832)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/135#issuecomment-7643588911). قرار مدير مختبري على الإصدار الصحيح ينشئ أمرًا ببندين، ثم يُكتب الفحص ومرفقه مرة واحدة ويظهران من نفس المصدر لقارئ #123 بلا تعديل. [دليل رحلة الأمر والمحضر](evidence/c01b-formal-order-inspection.md). لا أثر مالي أو مخزني أو شراء فعلي. تبقى صلاحيات التشغيل وقواعد GAP‑18/19/21 منفصلة؛ لا إقفال C01 كاملة. يظل [#132](https://github.com/nahda-construction/AlNahda-ERP/pull/132) شاهد النقل الكمي و[#130](https://github.com/nahda-construction/AlNahda-ERP/pull/130) شاهد المسودة الفنية، و[#121](https://github.com/nahda-construction/AlNahda-ERP/pull/121) شاهد فاتورة الخدمة في المختبر.
 
 تبقى [#111](https://github.com/nahda-construction/AlNahda-ERP/pull/111) شريحة خدمة بسطر واحد في مسارها السابق. [#115](https://github.com/nahda-construction/AlNahda-ERP/issues/115) مثبت مختبريًا لبندين دون تعميم على المسار الاعتيادي أو الترحيل. [#123](https://github.com/nahda-construction/AlNahda-ERP/pull/123) يضيف شاهد قراءة البضاعة قبل الفاتورة، لا اعتماد شراء أو فحص أو منح إتاحة فعلية.
 
-أساس التنفيذ الموثق: `ef58901b6422aa679e690c565420fb1bdc6a8f88`. يطابق أحدث دمج وظيفي موثق، وليس آخر التزام توثيقي.
+أساس التنفيذ الموثق: `7eb021fcdae19a36d25b473e7e4928eec2f9f06f`. يطابق أحدث دمج وظيفي موثق، وليس آخر التزام توثيقي.
 
 | المسار | الحالة المثبتة | نقطة الاستئناف والمانع |
 | --- | --- | --- |
@@ -84,7 +86,7 @@
 | [#106](https://github.com/nahda-construction/AlNahda-ERP/pull/106) | متابعة استلام المشتريات الداخلية (07.8) | `56419ddc143afd7e7c4746e2fc248dfae1d51310` | [فحوص push على main ناجحة 4/4](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48436906884) |
 | [#111](https://github.com/nahda-construction/AlNahda-ERP/pull/111) | فاتورة خدمة مباشرة حتى قرار المدير (C01-أ، اصطناعي فقط) | `4ce0c7c5b9202bd9893ac59e38f5a91b2be57a93` | [فحوص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48878475286) |
 
-**نقطة الاستئناف:** اكتمل شاهد الأمر والمحضر [#135](https://github.com/nahda-construction/AlNahda-ERP/pull/135) عند `ef58901b6422aa679e690c565420fb1bdc6a8f88`؛ [فحص main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/48926358832)؛ [إعادة مستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/135#issuecomment-7643588911). التالي [#136](https://github.com/nahda-construction/AlNahda-ERP/issues/136#issuecomment-7643612462) لرحلة فاتورة بضاعة أصلها مستقل من نفس الأمر والمحضر إلى مراجعة المدير غير المالية، بشرط نفاذ [عقد الفاتورة من مصدر البضاعة](reference/c01b-formal-goods-invoice-g3-commissioning.md). لا إعادة لمصدر الشراء المرتبط أو شاهد قراءة #123، ولا تشغيل حقيقي.
+**نقطة الاستئناف:** اكتمل [#136](https://github.com/nahda-construction/AlNahda-ERP/issues/136) بنطاق [دليل فاتورة البضاعة](evidence/c01b-formal-goods-invoice.md). لا تكرار لشاهد الأمر والمحضر أو قارئ #123 أو الاختبار المدمج. ما زال التصميم والقبول الأوسع تابعًا [للموانع](open_blockers.md)؛ يبدأ أقرب عمل مستقل بعد تحديد عقده ومراجعته ونفاذ إذنه.
 
 ## لقطة الاستئناف في ٤ ديسمبر ٢٠٢٦ (تاريخية)
 
