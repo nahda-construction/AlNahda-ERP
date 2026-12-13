@@ -24,6 +24,7 @@ def connect(*, web=False, autocommit=False):
 def revoke(actor):
     """Revoke a commissioned actor while its browser session is still open."""
     with connect() as db:
+        db.execute("SELECT pg_advisory_xact_lock(60404)")
         result = db.execute("UPDATE c604_access SET enabled = false WHERE actor = %s", [actor])
         assert result.rowcount == 1
 
@@ -109,7 +110,7 @@ def verify():
         ]
         assert db.execute("""SELECT code,movement,batch,evidence_version,evidence_row
                              FROM c604_event WHERE movement IS NOT NULL ORDER BY code""").fetchall() == [
-            ("IN-CLEAR", "REG-B147", "bank", 1, "B-CLEAR-IN"),
+            ("IN-CLEAR", "REG-B147", "bank", 2, "B-CLEAR-IN"),
             ("OUT-CLEAR", "REG-B113", "bank", 1, "B-CLEAR-OUT"),
         ]
         assert db.execute("SELECT count(*) FROM c604_event").fetchone() == (12,)

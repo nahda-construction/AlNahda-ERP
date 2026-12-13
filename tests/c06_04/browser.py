@@ -197,10 +197,12 @@ async def exercise(browser, base_url):
     originals = (("bank-v1.xlsx", tuple(BANK_ROWS)), ("bank-v1.csv", tuple(reversed(BANK_ROWS))))
     routes = [await archive(page, bank, name, files[name], row_ids) for name, row_ids in originals]
     assert all(fingerprint not in route for route in routes)
-    for code in ("OUT-CLEAR", "IN-CLEAR"):
-        await check_step(page, code, "CLEARED")
-        _, _, _, dates, movement = CHECKS[code]
-        await check_event(await check_state(page, code, "CLEARED"), "CLEARED", dates[-1], movement)
+    await check_step(page, "OUT-CLEAR", "CLEARED")
+    _, _, _, dates, movement = CHECKS["OUT-CLEAR"]
+    await check_event(await check_state(page, "OUT-CLEAR", "CLEARED"), "CLEARED", dates[-1], movement)
+    assert (await alternate.goto("/")).status == 200
+    incoming = await check_state(alternate, "IN-CLEAR", "DUE")
+    await expect(field(incoming, "pending-evidence")).to_have_attribute("href", "#revision-bank-1")
     print("PASS concurrent XLSX/CSV converge on one bank revision, both byte originals recovered, bank and check evidence linked")
 
     await upload(page, "cash-v1.csv", files["cash-v1.csv"])
@@ -230,9 +232,16 @@ async def exercise(browser, base_url):
     await expect(field(old_bank, "fingerprint")).to_have_text(fingerprint)
     await expect(old_bank).to_have_attribute("data-active", "false")
     await expect(bank2).to_have_attribute("data-active", "true")
-    for code in ("OUT-CLEAR", "IN-CLEAR"):
+    await check_step(alternate, "IN-CLEAR", "CLEARED", status=409)
+    await expect(alternate.locator("body")).to_contain_text("تغير إصدار الدليل البنكي")
+    incoming = await check_state(page, "IN-CLEAR", "DUE")
+    await expect(field(incoming, "pending-evidence")).to_have_attribute("href", "#revision-bank-2")
+    await check_step(page, "IN-CLEAR", "CLEARED")
+    _, _, _, dates, movement = CHECKS["IN-CLEAR"]
+    await check_event(await check_state(page, "IN-CLEAR", "CLEARED"), "CLEARED", dates[-1], movement)
+    for code, version in (("OUT-CLEAR", 1), ("IN-CLEAR", 2)):
         event = page.locator(f'#check-{code} [data-event="CLEARED"]')
-        await expect(field(event, "evidence")).to_have_attribute("href", "#revision-bank-1")
+        await expect(field(event, "evidence")).to_have_attribute("href", f"#revision-bank-{version}")
     await expect(page.locator('[id^="revision-bank-"]')).to_have_count(2)
     print("PASS independent cash, bank/cash discrepancies, duplicate movement denied, conflict/missing reason denied, correction and history")
 

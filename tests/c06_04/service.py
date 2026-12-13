@@ -41,11 +41,10 @@ def seed(conn):
         ))
 
 
-def _authorize(cur, actor, *, write=False):
-    if write:
-        # All fixture evidence shares the same commissioned scope. Re-read the
-        # assignment after waiting, then hold serialization through commit.
-        cur.execute("SELECT pg_advisory_xact_lock(60404)")
+def _authorize(cur, actor):
+    # All evidence shares one commissioned scope. Check permission after waiting
+    # and hold serialization through commit, including source retrieval.
+    cur.execute("SELECT pg_advisory_xact_lock(60404)")
     cur.execute("SELECT enabled FROM c604_access WHERE actor=%s", [actor])
     if cur.fetchone() != (True,):
         raise Denied
@@ -108,7 +107,7 @@ def _outcome(cur, row, reserved):
 @transaction.atomic
 def ingest(actor, name, data, reason):
     with connection.cursor() as cur:
-        _authorize(cur, actor, write=True)
+        _authorize(cur, actor)
         digest = sha256(data).hexdigest()
         cur.execute("""SELECT m.batch,m.version,m.format,a.code,a.owner,a.project,a.currency,
                               a.first_day,a.end_day
@@ -167,10 +166,26 @@ def _steps(instrument):
     )
 
 
+def _clearing_match(cur, instrument):
+    code, direction, account, amount, _, _, _, day = instrument
+    cur.execute("""SELECT r.id,m.batch,m.version,m.row_id,v.fingerprint
+                   FROM c604_movement r JOIN c604_match m ON m.movement=r.id
+                   JOIN c604_revision v USING(batch,version)
+                   WHERE r.instrument=%s AND r.direction=%s AND r.account=%s
+                     AND r.amount=%s AND r.day=%s AND r.period_code=%s AND m.batch='bank'""",
+                [code, direction, account, amount, day, WINDOW])
+    records = cur.fetchall()
+    if len(records) != 1:
+        return None
+    movement, batch, version, row, fingerprint = records[0]
+    token = sha256(json.dumps(records[0], separators=(",", ":")).encode()).hexdigest()
+    return dict(movement=movement, batch=batch, version=version, row=row, fingerprint=fingerprint, token=token)
+
+
 @transaction.atomic
-def check_step(actor, code, expected_state):
+def check_step(actor, code, expected_state, expected_proof):
     with connection.cursor() as cur:
-        _authorize(cur, actor, write=True)
+        _authorize(cur, actor)
         cur.execute("SELECT * FROM c604_instrument WHERE code=%s", [code])
         instrument = cur.fetchone()
         if instrument is None:
@@ -182,16 +197,13 @@ def check_step(actor, code, expected_state):
         state, day, source = _steps(instrument)[position]
         movement = batch = evidence_version = evidence_row = None
         if state == "CLEARED":
-            _, direction, account, amount, *_ = instrument
-            cur.execute("""SELECT r.id,m.batch,m.version,m.row_id
-                           FROM c604_movement r JOIN c604_match m ON m.movement=r.id
-                           WHERE r.instrument=%s AND r.direction=%s AND r.account=%s
-                             AND r.amount=%s AND r.day=%s AND r.period_code=%s AND m.batch='bank'""",
-                        [code, direction, account, amount, day, WINDOW])
-            records = cur.fetchall()
-            if len(records) != 1:
+            proof = _clearing_match(cur, instrument)
+            if proof is None:
                 raise Conflict("يلزم كشف بنك مطابق لحركة مستقلة")
-            movement, batch, evidence_version, evidence_row = records[0]
+            if expected_proof != proof["token"]:
+                raise Conflict("تغير إصدار الدليل البنكي؛ أعد عرض الشيك")
+            movement, batch = proof["movement"], proof["batch"]
+            evidence_version, evidence_row = proof["version"], proof["row"]
         cur.execute("""INSERT INTO c604_event(code,position,state,day,source,movement,batch,evidence_version,evidence_row,actor)
                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                     [code, position + 1, state, day, source, movement, batch, evidence_version, evidence_row, actor])
@@ -200,7 +212,7 @@ def check_step(actor, code, expected_state):
 @transaction.atomic
 def overview(actor):
     with connection.cursor() as cur:
-        _authorize(cur, actor, write=True)
+        _authorize(cur, actor)
         cur.execute("""SELECT batch,version,reason,fingerprint,created,actor,results,
                             version=max(version) OVER (PARTITION BY batch)
                      FROM c604_revision ORDER BY batch,version DESC""")
@@ -222,12 +234,14 @@ def overview(actor):
             events = [dict(zip(("state", "day", "source", "movement", "actor", "batch",
                                 "evidence_version", "evidence_row"), row, strict=True))
                       for row in cur.fetchall()]
+            next_state = _steps(instrument)[len(events)][0] if len(events) < 3 else None
             checks.append(dict(code=code, direction=direction, account=account, amount=str(amount),
                                due=due, state=events[-1]["state"] if events else "NEW", events=events,
-                               next=_steps(instrument)[len(events)][0] if len(events) < 3 else None))
+                               next=next_state, proof=_clearing_match(cur, instrument) if next_state == "CLEARED" else None))
         return dict(revisions=revisions, checks=checks)
 
 
+@transaction.atomic
 def archive(actor, digest):
     with connection.cursor() as cur:
         _authorize(cur, actor)

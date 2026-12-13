@@ -80,7 +80,8 @@ def ingest(request):
 @require_POST
 def check_step(request, code):
     try:
-        service.check_step(request.user.get_username(), code, request.POST.get("expected_state", ""))
+        service.check_step(request.user.get_username(), code, request.POST.get("expected_state", ""),
+                           request.POST.get("expected_proof", ""))
     except service.Denied:
         return denied()
     except service.Conflict as error:

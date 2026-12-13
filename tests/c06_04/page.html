@@ -181,6 +181,14 @@
           <form method="post" action="{% url 'c604-check' check.code %}">
             {% csrf_token %}
             <input type="hidden" name="expected_state" value="{{ check.state }}">
+            {% if check.proof %}
+              <p>دليل الصرف أو التحصيل
+                <a data-field="pending-evidence" href="#revision-{{ check.proof.batch }}-{{ check.proof.version }}">
+                  <bdi>{{ check.proof.row }}</bdi> · إصدار {{ check.proof.version }}
+                </a> · <bdi>{{ check.proof.movement }}</bdi>
+              </p>
+              <input type="hidden" name="expected_proof" value="{{ check.proof.token }}">
+            {% endif %}
             <button type="submit" data-action="check-step">تسجيل الواقعة التالية <bdi>{{ check.next }}</bdi></button>
           </form>
         {% endif %}
