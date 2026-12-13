@@ -49,6 +49,8 @@ def lock(db,project,actor):
     if not row:
         raise Denied
     raw,seal,ready,latest = row
+    # Fresh READ COMMITTED statement after waiting, with source locks held to commit.
+    db.execute("SELECT lock_handover_sources()")
     annex = decode(raw)
     require(digest(annex)==seal,"تغير الملحق")
     binding = annex["binding"]

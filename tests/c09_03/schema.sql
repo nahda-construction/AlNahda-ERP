@@ -31,3 +31,24 @@ GRANT SELECT,UPDATE(marker) ON duty,dossier TO valuation_web;
 GRANT SELECT ON certified_cut,asset,projects_project,projects_party,projects_worknode,
     contracts_ownercontract,contracts_contractrevision TO valuation_web;
 GRANT SELECT,INSERT ON milestone,dispatch TO valuation_web;
+
+-- Only the closed fixture's rows. The web role must not acquire UPDATE on
+-- projects, revisions or nodes just to wait for a concurrent status change.
+CREATE FUNCTION lock_handover_sources() RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE target uuid;
+BEGIN
+    SELECT project INTO STRICT target FROM public.dossier;
+    PERFORM 1 FROM public.projects_project WHERE id=target FOR SHARE;
+    PERFORM 1 FROM public.projects_party
+        WHERE id=(SELECT owner_party_id FROM public.projects_project WHERE id=target) FOR SHARE;
+    -- Contract before revisions, consistent with approve_revision.
+    PERFORM 1 FROM public.contracts_ownercontract WHERE project_id=target FOR SHARE;
+    PERFORM 1 FROM public.contracts_contractrevision
+        WHERE contract_id=(SELECT id FROM public.contracts_ownercontract WHERE project_id=target)
+        ORDER BY revision_no FOR SHARE;
+    PERFORM 1 FROM public.projects_worknode WHERE project_id=target ORDER BY id FOR SHARE;
+END;
+$$;
+REVOKE ALL ON FUNCTION lock_handover_sources() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION lock_handover_sources() TO valuation_web;

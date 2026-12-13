@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from playwright.sync_api import expect, sync_playwright
 
-from .check import PROJECT, command, refused, submit
+from .check import PROJECT, command, refused, submit, supersession_first
 from .service import Conflict, Denied
 from .evidence import sha256
 from .setup import VALUATION_SETUP, connect
@@ -196,3 +196,4 @@ if __name__=="__main__" and VALUATION_SETUP and __debug__:
         ) as browser:
             print("Chromium",browser.version,"PG",admin.info.server_version,admin.info.dbname)
             journey(browser,admin)
+            supersession_first(admin)

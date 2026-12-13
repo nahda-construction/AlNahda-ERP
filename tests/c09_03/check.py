@@ -101,7 +101,51 @@ def waiting(admin):
     raise AssertionError("missing lock wait")
 
 
+SUPERSEDE = "UPDATE contracts_contractrevision SET status='SUPERSEDED' WHERE status='APPROVED' RETURNING id"
+
+
+def supersession_first(admin):
+    # Last operation in the disposable database, never restore approved history in place.
+    with connect(True) as db,db.transaction():
+        data = command(db,"reopen","deputy","فحص أهلية العقد")
+    with ThreadPoolExecutor(1) as pool:
+        with admin.transaction():
+            assert len(admin.execute(SUPERSEDE).fetchall())==1
+            pending = pool.submit(submit,data,"deputy")
+            waiting(admin)
+        try:
+            pending.result()
+        except Conflict as error:
+            assert str(error)=="عقد غير نافذ"
+        else:
+            raise AssertionError("superseded contract still eligible")
+        assert admin.execute("SELECT count(*) FROM milestone").fetchone()==(14,)
+    print("PASS H09 committed supersession first blocks stale action after lock wait")
+
+
 def controls(admin,db,pool):
+    assert not db.execute("""
+        SELECT has_any_column_privilege(current_user,'contracts_contractrevision','UPDATE')
+    """).fetchone()[0]
+    # Inspect blockers as admin since the opposing writer uses the setup role.
+    with admin.transaction():
+        with db.transaction(force_rollback=True):
+            invoke(db,"stop",reason="اختبار ترتيب العقد")
+            def change():
+                with connect() as other,other.transaction(force_rollback=True):
+                    return other.execute(SUPERSEDE).fetchall()
+            writer = pool.submit(change)
+            for _ in range(500):
+                admin.execute("SELECT pg_stat_clear_snapshot()")
+                if admin.execute("""
+                    SELECT EXISTS(SELECT FROM pg_stat_activity WHERE %s=ANY(pg_blocking_pids(pid)))
+                """,(db.info.backend_pid,)).fetchone()[0]:
+                    break
+                sleep(.01)
+            else:
+                raise AssertionError("supersession did not wait for milestone")
+        assert len(writer.result())==1
+    print("PASS H09 milestone lock blocks revision writer until transaction end")
     with db.transaction(force_rollback=True):
         stop = command(db,"stop",reason="توقف توريد")
         with refused():
