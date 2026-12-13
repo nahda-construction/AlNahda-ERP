@@ -1,5 +1,17 @@
 # نتائج القبول ومراجع الاختبار
 
+## C02-07 — انتقال بين المالكين
+
+[#210](https://github.com/nahda-construction/AlNahda-ERP/pull/210) · [عقد G3](reference/c02-07-owner-transfer-g3.md) · [دليل الإعادة](evidence/c02-07-owner-transfer.md) · [دفع main المطابق، شرط قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49101167155). قبولان مستقلان بالمتصفح وPG18.7 على `610e3b9be254bde7157244594f457915007540e3`، آخرهما 10:52:40 UTC؛ [مراجعة Codex](https://github.com/nahda-construction/AlNahda-ERP/pull/210#issuecomment-7670891185) و[فحوص الرأس ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49100670632). تحقق فصل ٨٠٠/١٬٠٠٠ وقيمة الاقتناء، وحجب أثر المتوسط والصرف عند نقص سند القيمة، وعملية نقل جزئي أو رد دون تكرار. لا قيد على النهضة الحائزة ولا تشغيل حي.
+
+## C02-04
+
+[#209](https://github.com/nahda-construction/AlNahda-ERP/pull/209) · [العقد](reference/c02-04-grni-g3.md) · [دليل الإعادة](evidence/c02-04-grni.md) · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49099687927). نجحت رحلتان مستقلتان في PostgreSQL 18.7 وChromium على `227724f052aaf65f1eced54667a6c4e073b6c65b`؛ آخرهما 10:37:02 UTC، ثم [مراجعة Codex](https://github.com/nahda-construction/AlNahda-ERP/pull/209#issuecomment-7670667353) و[فحوص الرأس ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49099120317). قبل المختبر ٩٠ ورفض/علّق الباقي؛ تسوية ١٬٠٨٠ أو ٤٨٠ وباقٍ ٦٠٠، فرق ٩٠ يُحال ولا يُرحّل. مرجع الحركة [#166](https://github.com/nahda-construction/AlNahda-ERP/pull/166)، ولا أثر على تشغيل FIN.
+
+## C08-04
+
+[#208](https://github.com/nahda-construction/AlNahda-ERP/pull/208) · [العقد](reference/c08-04-quality-g3.md) · [دليل الإعادة](evidence/c08-04-quality.md) · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49097752889). قبولان مستقلان على `1044cafe8aa7bb3249129248397a0b0f682f52cb`، آخرهما 10:11:39 UTC على قاعدتين معزولتين، ومراجعات الرأس و[CI ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49096692170). بقي ١٠٠ م² منفذة؛ ٨٠/٢٠ ثم ١٠٠/صفر دون ازدواج، مع حفظ رفض سابق، وحجب الإغلاق قبل الإفراج أو الموافقة الخارجية عند الاشتراط. ثبت ارتباط As‑Built بإصدار الرسم وإحالتي الفحص. لا تشغيل أو أثر مالي حي.
+
 ## C08-03
 
 [#206](https://github.com/nahda-construction/AlNahda-ERP/pull/206) · [عقد G3](reference/c08-03-drawings-g3.md) · [دليل الإعادة](evidence/c08-03-drawings.md) · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49095388320). نجح اختبارا المتصفح المستقلان على الرأس `25bdfc5573a5c5d7a9f37a15f04c607d19bb9521` في قاعدتين PostgreSQL 18.7 نظيفتين؛ انتهيا 09:46:51 و09:46:58 UTC. طبقت الرحلتان 21 إجراءً بإيصالات مستقلة، وحفظتا أصلَي DWG وPDF في نسختيهما، وتحققتا من بقاء RFI مرتبطًا بمراجع الإصدار الأصلي. [الملاحظة المصححة](https://github.com/nahda-construction/AlNahda-ERP/pull/206#discussion_r4903392816) تمنع إظهار نجاح التوزيع عند إعادة الطلب بعد سحب النسخة أو إذن المستلم. [مراجعة Codex](https://github.com/nahda-construction/AlNahda-ERP/pull/206#issuecomment-7670010491) · [فحوص الرأس ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49094446730). دُمجت الشجرة المطابقة؛ العينة محددة واصطناعية، لا تشغيل أو ادعاء فحص أمني عام.

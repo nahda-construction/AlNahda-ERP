@@ -1,5 +1,17 @@
 # التتبع — مرجع حي
 
+## C02-07 — انتقال الملكية والتقييم في المختبر
+
+INV-D05 وBR-024 وWF-08 وUAT‑INV‑13 لرقابة أهلية وحقوق الطرفين والقبض الجزئي، وINV-D01 وDM-D05=B لتقييم المستلم وفصل السند والمقابل وتصحيح المصدر دون انتشار. [#210](https://github.com/nahda-construction/AlNahda-ERP/pull/210) · [عقد G3](reference/c02-07-owner-transfer-g3.md) · [دليل الإعادة](evidence/c02-07-owner-transfer.md) · [دفع main المطابق، شرط قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49101167155) · [نتائج القبول](acceptance_tests.md#c02-07--انتقال-بين-المالكين). لا إقفال GAP‑08/15/17 أو FIN تشغيليًا.
+
+## C02-04 — الاستلامات غير المفوترة في المختبر
+
+[ربط الحركة المادية #166](https://github.com/nahda-construction/AlNahda-ERP/pull/166)؛ DEC‑02/FIN‑5 وPST‑002/003/004 وPST‑020/021/024–026 في حدود [العقد](reference/c02-04-grni-g3.md)، واختبارات المطابقة الجزئية والكاملة وحجب الفرق وفق DM‑D05=B. [#209](https://github.com/nahda-construction/AlNahda-ERP/pull/209) · [العقد](reference/c02-04-grni-g3.md) · [دليل الإعادة](evidence/c02-04-grni.md) · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49099687927) · [نتائج القبول](acceptance_tests.md#c02-04). لا تشغيل حي أو اعتماد FIN أو تفعيل C01-13 أو إقفال C02-07.
+
+## C08-04 — الجودة والتسليم في المختبر
+
+SRS‑134/136/137–141/144/145 وUAT‑REC‑18/19 وشق التسليم من UAT‑REC‑20. يحفظ فحص الرفض ثم التصحيح وإعادة الفحص والأصول؛ إحالتا SRS‑142/143 محفوظتان بلا حكم بالإقفال أو تنفيذ آثار. [#208](https://github.com/nahda-construction/AlNahda-ERP/pull/208) · [العقد](reference/c08-04-quality-g3.md) · [دليل الإعادة](evidence/c08-04-quality.md) · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49097752889) · [نتائج القبول](acceptance_tests.md#c08-04).
+
 ## C08-03 — مكتبة الرسومات والاستفسارات في المختبر
 
 ربط UAT-REC-16 و17 وSRS-129–133/135 بالنسختين والتوزيع وسحب التداول والارتباط بالأصل، وشق الأصول المختبرية من UAT-REC-06 وSRS-214/216/234 بتطابق بايتات DWG وPDF ومنع الإتاحة خارج النطاق. [#206](https://github.com/nahda-construction/AlNahda-ERP/pull/206) · [عقد G3](reference/c08-03-drawings-g3.md) · [دليل الإعادة](evidence/c08-03-drawings.md) · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49095388320) · [نتائج القبول](acceptance_tests.md#c08-03). بقيت SRS-134=B وتعليمات الموقع SRS-142 وGAP‑25/27 وSEC خارج هذا الإثبات.

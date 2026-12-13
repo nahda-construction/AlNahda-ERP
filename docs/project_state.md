@@ -1,5 +1,13 @@
 # حالة مشروع ERP ونقطة الاستئناف
 
+## إقفال C02-07 مختبريًا
+
+دُمج [#210](https://github.com/nahda-construction/AlNahda-ERP/pull/210) بشجرة رأس القبول في `8b4599677cf29484110e5fb6f487f4e1393b1f59`؛ [#210](https://github.com/nahda-construction/AlNahda-ERP/pull/210) · [عقد G3](reference/c02-07-owner-transfer-g3.md) · [دليل الإعادة](evidence/c02-07-owner-transfer.md) · [دفع main المطابق، شرط قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49101167155). يستكمل الشواهد السابقة ويقفل الصف المختبري بعد دمج هذا التوثيق ونجاح دفعه، بلا تفعيل للعمليات المالية.
+
+## استكمال C02-04 في المختبر والجودة الفنية C08-04
+
+دُمج [#209](https://github.com/nahda-construction/AlNahda-ERP/pull/209) في `38727dcd3a751bc69d7701b5ee2a0ab8ba8cde9b` بشجرة رأس القبول، [#209](https://github.com/nahda-construction/AlNahda-ERP/pull/209) · [العقد](reference/c02-04-grni-g3.md) · [دليل الإعادة](evidence/c02-04-grni.md) · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49099687927)؛ [القبول](acceptance_tests.md#c02-04). قبله دُمج [#208](https://github.com/nahda-construction/AlNahda-ERP/pull/208) في `759cb40b567f04be32e88286e238346cb699122e` بشجرته المطابقة، [#208](https://github.com/nahda-construction/AlNahda-ERP/pull/208) · [العقد](reference/c08-04-quality-g3.md) · [دليل الإعادة](evidence/c08-04-quality.md) · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49097752889)؛ [القبول](acceptance_tests.md#c08-04). إقفال المختبر للصفوف الثلاثة مشروط بدفع التوثيق؛ لا أثر تشغيلي أو مالي حي.
+
 ## مكتبة الرسومات والاستفسارات الفنية C08-03 في المختبر
 
 دُمج طلب [#206](https://github.com/nahda-construction/AlNahda-ERP/pull/206) عند `e3612b59647d4d75e22e18e55dd09d31f48321a9` في 09:56:12 UTC يوم 13 ديسمبر 2026 بشجرة رأس القبول نفسها. [القبول المستقل](acceptance_tests.md#c08-03) · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49095388320). الإقفال مختبري فقط ويُحتسب بعد دمج هذا التوثيق ونجاح دفعه.
