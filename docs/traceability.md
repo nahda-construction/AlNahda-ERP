@@ -1,5 +1,9 @@
 # التتبع — مرجع حي
 
+## C06-04 — المطابقة المختبرية
+
+SRS-047/051/235 وUAT-REC-10 والجزء المنطبق من UAT-REC-06 وUAT-SCOPE-05. [عقد الشمول](reference/c06-04-reconciliation-g3.md) · [القبول المستقل](acceptance_tests.md#c06-04) على [`e416cf802db39a241176a2d5e26de068f877da6d`](https://github.com/nahda-construction/AlNahda-ERP/pull/203/commits/e416cf802db39a241176a2d5e26de068f877da6d) · [#203](https://github.com/nahda-construction/AlNahda-ERP/pull/203) · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49081604521) · [دليل الإعادة](evidence/c06-04-reconciliation.md).
+
 ## C02-08 — التصحيح داخل مجموعة المصدر
 
 [العقد](reference/c02-08-local-correction-g3.md) · [النتائج والإيصالات](acceptance_tests.md#c02-08). يربط INV-D02 وDM-D05=B وBR-025 بـUAT-INV-06–09 لتوزيع الأثر داخل المصدر وحفظ فرق التحويل دون تغيير الوجهة. يربط SRS-184 بـ10R و10I لترتيب الحركات بتاريخ الواقعة مع حفظ تاريخ التسجيل وإعادة حساب الرصيد، وSRS-183 بـ11 لمسودة المغلق فقط. يربط SEC-UAT-18 وUAT-DB-07 بالتحقق من الحق بعد الانتظار، وتغير النسخة، والتكرار والرجوع الذري. لا يمد الدليل إلى العبور أو القطع المحددة أو التصحيحات المركبة.
