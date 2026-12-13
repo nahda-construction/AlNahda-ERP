@@ -84,9 +84,9 @@ def generate():
                         warranty=start+" through "+end+" on signed minutes")[kind]
             blobs[code] = _pdf(code+"/2",kind,cert["source"]+" "+text)
     for key,blob in blobs.items():
-        label,_,kind = key.partition("-")
+        label,kind = key.split("-",1) if key.startswith(("A-","B-")) else ("A",key)
         annex["files"][key] = dict(binding=binding, sha=sha256(blob).hexdigest(),kind=kind,
-                                   scope=annex["scopes"].get(label,annex["scopes"]["A"])["scope"],version=2)
+                                   scope=annex["scopes"][label]["scope"],version=2)
     with connect() as db,db.transaction():
         db.execute(sql.SQL("CREATE ROLE valuation_web LOGIN NOINHERIT PASSWORD {}").format(
             sql.Literal(os.environ["VALUATION_WEB_PASSWORD"])))

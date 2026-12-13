@@ -31,6 +31,16 @@ def in_warranty(scope, day):
 def read_file(db, annex, code):
     meta = annex["files"].get(code)
     require(meta and meta["binding"]==annex["binding"], "مرجع الملف غير مطابق")
+    if code in {"quality","punch","repair","warranty-job"}:
+        label,kind = "A",code
+    else:
+        label,_,kind = code.partition("-")
+        require(label in ("A","B") and kind in KINDS)
+    scope = check_scope(annex,label)
+    require(meta["scope"]==scope["scope"] and meta["kind"]==kind
+            and meta["version"]==scope["required"], "مرفق قديم أو خارج النطاق")
+    if code=="quality":
+        require(meta["sha"]==QUALITY, "مرجع الجودة غير مطابق")
     row = db.execute("SELECT payload FROM asset WHERE code=%s",(code,)).fetchone()
     require(row and sha256(row[0]).hexdigest()==meta["sha"], "ملف مفقود أو متغير")
     return row[0]
@@ -40,12 +50,7 @@ def package(db, annex):
     expected = {label+"-"+kind for label in ("A","B") for kind in KINDS}
     require(set(annex["required"])==expected, "نقص قائمة العقد")
     for code in sorted(expected):
-        label,kind = code.split("-")
-        scope = check_scope(annex,label)
         read_file(db,annex,code)
-        meta = annex["files"][code]
-        require(meta["scope"]==scope["scope"] and meta["kind"]==kind
-                and meta["version"]==scope["required"], "مرفق قديم أو خارج النطاق")
     return {code:annex["files"][code]["sha"] for code in sorted(expected)}
 
 

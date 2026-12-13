@@ -8,7 +8,7 @@ from uuid import uuid4
 import psycopg
 
 from .setup import VALUATION_SETUP, connect
-from .service import act, snapshot, Conflict, Denied
+from .service import act, snapshot, transition, Conflict, Denied
 from .evidence import check_cut, check_scope, in_warranty, package
 
 PROJECT = "DEMO-B"
@@ -70,6 +70,13 @@ def proofs(admin):
             bad["scopes"][label]["certificate"][field] = "foreign"
             with refused():
                 check_scope(bad,label)
+    # Exhibit a wrongly issued record, not byte corruption. The original bytes still match.
+    for field,value in (("scope",annex["scopes"]["A"]["scope"]),("kind","manual"),("version",1)):
+        bad = deepcopy(annex)
+        bad["files"]["B-test"][field] = value
+        state = dict(annex=bad,ready=True,report=first,events={"note":{"receipt":"prior"}})
+        with refused():
+            transition(admin,state,"acceptB","")
     bad = deepcopy(annex)
     bad["files"]["B-test"] = bad["files"]["A-test"]
     with refused():
