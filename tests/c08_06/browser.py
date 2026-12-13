@@ -98,6 +98,9 @@ with connect() as observer, sync_playwright() as driver:
         for i,expected in enumerate([(60,6,1200,10,20),(48,6,1200,8,25),
                                      (32,4,640,8,20),(40,4,800,10,20)]):
             row = planner.locator('.metric').nth(i).locator('td').all_text_contents()
+            activity = "A" if i<2 else "B"
+            source = "SCHEDULE-2" if i%2==0 else "SURVEY-"+activity
+            assert row[:2]==[f"ACT-{activity} · {source}", "تقديري" if i%2==0 else "فعلي"]
             assert tuple(Decimal(value.split()[0]) for value in row[2:])==expected
         assert observer.execute("""SELECT count(*), count(DISTINCT measure) FROM comparison
             WHERE batch='DEC'""").fetchone()==(2,2)

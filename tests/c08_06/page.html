@@ -44,6 +44,6 @@ table{width:100%;text-align:right}td{border-top:1px solid #deebeb}code{overflow-
 {{ part.amount }} {% if part.included %}مشمول{% else %}مستقل{% endif %}</div>{% endfor %}</article>{% endfor %}</div></main>{% endif %}
 {% if metrics %}<main><h2>الإنتاجية · {{ data.survey.id }} · {{ data.survey.issued }}</h2>
 <table><tr><th>المصدر</th><th>القياس</th><th>كمية</th><th>ساعة تشغيل</th><th>تكلفة</th><th>كمية/ساعة</th><th>تكلفة/وحدة</th></tr>
-{% for r in metrics %}<tr class="metric"><td>{{ r.activity }} · {{ r.measure }}</td><td>{{ r.label }}</td><td>{{ r.quantity }} {{ r.unit }}</td><td>{{ r.hours }}</td><td>{{ r.cost }}</td><td>{{ r.productivity }}</td><td>{{ r.unit_cost }}</td></tr>{% endfor %}</table></main>{% endif %}
+{% for r in metrics %}<tr class="metric"><td>{{ r.activity }} · {{ r.source }}</td><td>{{ r.label }}</td><td>{{ r.quantity }} {{ r.unit }}</td><td>{{ r.hours }}</td><td>{{ r.cost }}</td><td>{{ r.productivity }}</td><td>{{ r.unit_cost }}</td></tr>{% endfor %}</table></main>{% endif %}
 <main><h2>إيصالات الأدلة</h2>{% for title,who,id in events %}<p>{{ title }} · {{ who }} · <code>{{ id }}</code></p>{% endfor %}</main>
 {% endif %}</html>

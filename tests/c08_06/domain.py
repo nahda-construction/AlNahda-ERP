@@ -115,10 +115,10 @@ def metrics(d,charges):
         for field in ('project','item','start','end','asset','activity','unit','code'):
             require(measured[field]==estimate[field]==run[field])
         require(code==run['code'] and estimate['hours']==hours(estimate))
-        for label,qty,time,cost in [('تقديري',estimate['quantity'],estimate['hours'],estimate['budget']),
-                                    ('فعلي',measured['quantity'],hours(run),charges[code])]:
+        for label,source,qty,time,cost in [('تقديري',plan['id'],estimate['quantity'],estimate['hours'],estimate['budget']),
+                                    ('فعلي',measured['ref'],measured['quantity'],hours(run),charges[code])]:
             require(qty>0 and time>0 and cost>0)
-            rows.append(dict(code=code,label=label,quantity=qty,hours=time,cost=str(cost),
+            rows.append(dict(code=code,label=label,source=source,quantity=qty,hours=time,cost=str(cost),
                              unit=run['unit'],activity=run['activity'],measure=measured['ref'],
                              productivity=str(Decimal(qty)/time),unit_cost=str(Decimal(cost)/qty)))
     return rows
