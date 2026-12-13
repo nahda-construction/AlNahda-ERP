@@ -1,0 +1,51 @@
+<!doctype html><html dir="rtl" lang="ar"><meta charset="utf-8">
+<title>استلامات غير مفوترة | المختبر</title>
+<style>
+body{font:17px/1.7 system-ui;background:#eef4f4;color:#153336;margin:2rem auto;width:min(94%,1100px)}
+main,article,section{background:white;border-radius:12px;padding:1em;margin:1em 0}
+nav,header,.grid{display:flex;gap:1em;flex-wrap:wrap;align-items:center}
+header{justify-content:space-between}a{color:#075d58}button{background:#075d58;color:white;cursor:pointer;border:none}
+button,input{font:inherit;padding:.4em 1em;border-radius:.4em}small{color:#884000}
+article{border-top:4px solid #168176;flex:1 1 285px;margin:0}section{position:sticky;top:0;background:#153336;color:white}
+table{width:100%;text-align:right}td{border-top:1px solid #deebeb}code{overflow-wrap:anywhere}
+</style>
+<h1>استلامات غير مفوترة · مختبر اصطناعي</h1>
+{% if signin %}
+<main><form method="post">{% csrf_token %}
+<label>الحساب <input name="username" required></label>
+<label>كلمة المرور <input type="password" name="password" required></label>
+<button>دخول</button></form></main>
+{% else %}
+<header><strong>المشروع P · الموقع {{ data.site }} · مجموعة {{ data.group }} · المورد {{ data.supplier }}</strong>
+<form method="post" action="/logout/">{% csrf_token %}{{ actor }} · {% if duty == 'prepare' %}محاسب{% else %}مدير{% endif %} <button>خروج</button></form></header>
+<nav><a href="/P/L1/">كامل</a><a href="/P/L2/">جزئي</a><a href="/P/S1/">استرداد</a>
+<a href="/P/S1U/">مقابل غير مثبت</a><a href="/P/S2/">حيازة</a><a href="/P/S3/">وكالة</a><a href="/P/S4/">سداد المالك</a></nav>
+<p id="label">{{ label }}</p>
+<section>جنيه مصري · رصيد غير مفوتر <b id="balance">{{ balance }}</b>
+ · ذمم الموردين <b id="ap">{{ payable }}</b> · مساعد المورد <b id="sub">{{ sub }}</b></section>
+<h2>شواهد الاستلام والفواتير البديلة</h2>
+<div class="grid">
+{% for c in cards %}
+<article id="{{ c.doc }}"><strong>{{ c.origin }} · {% if c.item.accepted %}محضر{% else %}فاتورة{% endif %}</strong>
+<div>{{ c.item.day }} · سعر الوحدة {{ c.item.price }}</div>
+{% if c.item.accepted %}وصل {{ c.item.received }} · مقبول {{ c.item.accepted }} · معلق {{ c.item.pending }} · مرفوض {{ c.item.rejected }}
+{% else %}{% for source,q in c.item.parts.items %} {{ source }} × {{ q }} {% endfor %}{% endif %}
+{% if c.posted %}<p>ثُبّت بواسطة {{ c.posted.0 }}</p><code>{{ c.posted.2 }}</code>
+{% else %}
+{% if c.prepared %}<p>أعدّه {{ c.prepared.0 }}</p>{% endif %}
+{% if c.reason %}<p><small>{{ c.reason }}</small></p>
+{% else %}{% for src,q,amount,dr,cr in c.lines %}<div>{{ src }} · {{ amount }} جنيه</div>{% endfor %}
+{% if c.allowed %}<form method="post">{% csrf_token %}
+<input type="hidden" name="doc" value="{{ c.doc }}"><input type="hidden" name="phase" value="{{ c.phase }}">
+<input type="hidden" name="digest" value="{{ c.digest }}">
+<button>{% if c.phase == 'prepare' %}إعداد{% else %}تثبيت{% endif %}</button></form>
+{% else %}<p>بانتظار {% if c.prepared %}المدير{% else %}المحاسب{% endif %}</p>{% endif %}
+{% endif %}{% endif %}</article>{% endfor %}
+</div>
+<main><h2>دفتر المختبر</h2><table><tr><th>المستند</th><th>المصدر</th><th>وحدات</th><th>المبلغ</th><th>مدين</th><th>دائن</th></tr>
+{% for doc,src,q,amount,dr,cr in ledger %}<tr><td>{{ doc }}</td><td>{{ src }}</td><td>{{ q }}</td><td>{{ amount }}</td>
+<td>{% if dr == 'inventory' %}مخزون{% elif dr == 'recovery' %}حق استرداد{% else %}استلامات غير مفوترة{% endif %}</td>
+<td>{% if cr == 'AP' %}ذمم الموردين{% else %}استلامات غير مفوترة{% endif %}</td></tr>{% endfor %}</table>
+<h2>الأثر المحفوظ</h2>{% for doc,phase,who,digest,id,time in events %}<details><summary>{{ doc }} · {{ who }} · {% if phase == 'post' %}تثبيت{% else %}إعداد{% endif %}</summary>
+{{ time|date:"c" }} · <code>{{ id }}</code><br><code>{{ digest }}</code></details>{% endfor %}</main>
+{% endif %}</html>
