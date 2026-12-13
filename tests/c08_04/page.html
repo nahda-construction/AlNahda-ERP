@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>الجودة والتسليم الفني · مختبر النهضة</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0; background:#f2f6f8; color:#163549; font:16px/1.7 Tahoma,Arial,sans-serif; overflow-wrap:anywhere}
+header,nav {display:flex; flex-wrap:wrap; align-items:center; gap:10px}
+header {background:#14364a; color:white; padding:12px 5%; justify-content:space-between}
+main {width:min(94%,1120px); margin:24px auto 50px}
+h1,h2,p {margin:0 0 .45em}
+h1 {font-size:1.65rem}
+h2 {font-size:1.2rem}
+section {margin-top:20px}
+.card {background:white; padding:16px; border:1px solid #d4e0e5; border-radius:10px}
+.grid {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:12px}
+.grid>* {min-width:0}
+.login {max-width:420px; margin:9vh auto; padding:26px}
+label {display:block; margin-bottom:12px}
+button,input,nav a {font:inherit; border:1px solid #97aebc; border-radius:6px; padding:6px 12px}
+input {width:100%; background:#fcfdfe; color:inherit; display:block}
+input[type=file] {direction:ltr; font-size:.9em}
+button {background:#056054; color:white; cursor:pointer; border-color:transparent}
+header button {background:transparent; border-color:#adc7cc; margin-inline-start:10px}
+button:hover {background:#134f49}
+:focus-visible {outline:3px solid #d7801b; outline-offset:2px}
+a {color:#005b52; font-weight:bold; text-underline-offset:4px}
+nav a[aria-current] {background:#14364a; color:white; text-decoration:none}
+small,dt {color:#456477; display:block}
+bdi {font-variant-numeric:tabular-nums}
+dd {margin:0; font-weight:bold}
+.quantity {font-size:1.65rem}
+#accepted {color:#056054}
+#rejected {color:#913f13}
+#history article {border-inline-start:4px solid #3b788a; margin-bottom:10px}
+#history span {margin-inline-end:16px; display:inline-block; max-width:100%; white-space:pre-wrap}
+</style>
+</head>
+<body>
+<header>
+<strong>النهضة · مختبر الجودة والتسليم الفني</strong>
+{% if not signin %}
+<form action="/logout/" method="post">{% csrf_token %}<bdi>{{ actor }}</bdi><button>خروج</button></form>
+{% endif %}
+</header>
+<main>
+{% if signin %}
+<section class="login card">
+<h1>دخول مختبر الجودة</h1>
+<form method="post">
+{% csrf_token %}
+<label>اسم المستخدم<input name="username" autocomplete="username" dir="ltr" required></label>
+<label>كلمة المرور<input type="password" name="password" autocomplete="current-password" dir="ltr" required></label>
+<button>دخول</button>
+</form>
+</section>
+{% else %}
+<h1>مشروع <bdi>{{ project }}</bdi> · البند <bdi>W2</bdi> · الدفعة <bdi>{{ lot }}</bdi></h1>
+<p>ترتبط الدفعتان بالرسم <bdi>D01/B</bdi>. لا يشترط البند <bdi>W2</bdi> مستندي التنفيذ الخاصين بالبند <bdi>W1</bdi>.</p>
+<nav aria-label="دفعات الفحص">
+<a href="/P/L1/"{% if lot == "L1" %} aria-current="page"{% endif %}>الدفعة <bdi>L1</bdi></a>
+<a href="/P/L2/"{% if lot == "L2" %} aria-current="page"{% endif %}>الدفعة <bdi>L2</bdi></a>
+</nav>
+<section>
+<h2>نتائج فحص الأعمال · الإصدار <bdi>{{ version }}</bdi></h2>
+<dl class="grid">
+<div class="card"><dt>المنفّذ</dt><dd><bdi class="quantity" id="executed">{{ executed }}</bdi> م²</dd></div>
+<div class="card"><dt>المقبول</dt><dd><bdi class="quantity" id="accepted">{{ accepted }}</bdi> م²</dd></div>
+<div class="card"><dt>المرفوض</dt><dd><bdi class="quantity" id="rejected">{{ rejected }}</bdi> م²</dd></div>
+</dl>
+<dl class="grid">
+<div class="card"><dt>نقطة التوقف</dt><dd id="hold">{{ hold }}</dd></div>
+<div class="card"><dt>عدم المطابقة · NCR</dt><dd id="ncr">{{ ncr }}</dd></div>
+<div class="card"><dt>محاكاة الموافقة الخارجية</dt><dd id="external">{{ external }}</dd>{% if required %}<small>الاستشاري المحاكى · الموعد {{ due|date:"Y-m-d" }}</small>{% endif %}</div>
+<div class="card"><dt>أُغلقت الدفعة؟</dt><dd id="closed">{% if closed %}نعم{% else %}لا{% endif %}</dd></div>
+</dl>
+</section>
+{% if forms %}
+<section>
+<h2>الإجراءات المتاحة</h2>
+<div class="grid">
+{% for form in forms %}
+<form method="post" class="card" enctype="multipart/form-data" id="{{ form.action }}">
+{% csrf_token %}
+<input type="hidden" name="action" value="{{ form.action }}">
+<input type="hidden" name="token" value="{{ form.token }}">
+<input type="hidden" name="version" value="{{ version }}">
+<input type="hidden" name="lot" value="{{ lot }}">
+{% if form.fields %}<p><strong>{{ form.label }}</strong></p>{% endif %}
+{% for name,label,kind in form.fields %}
+<label>{{ label }}<input type="{{ kind }}" name="{{ name }}"{% if kind == "number" %} step="any"{% endif %} required></label>
+{% endfor %}
+<button>{{ form.label }}</button>
+</form>
+{% endfor %}
+</div>
+</section>
+{% endif %}
+<section id="files">
+<h2>ملفات الدفعة</h2>
+<p>التقارير وصورة العينة أدلة توثيقية. يحدد الفحص قبول الأعمال.</p>
+<div class="grid">
+{% for f in files %}
+<div class="card">
+<a data-kind="{{ f.kind }}" href="{{ f.url }}">تنزيل <bdi>{{ f.name }}</bdi></a>
+<small>بصمة SHA-256 <bdi dir="ltr">{{ f.sha }}</bdi></small>
+</div>
+{% empty %}
+<p class="card">لا توجد ملفات متاحة لهذه الدفعة.</p>
+{% endfor %}
+</div>
+</section>
+<section>
+<h2>مراجع البند <bdi>W2</bdi></h2>
+<div class="grid">
+<div class="card">
+<strong>تعليمات الموقع <bdi>SI-01</bdi></strong>
+<p>طلب المكتب الفني من رئيس العمال في الموقع التحقق من محاذاة الفاصل للبند <bdi>W2</bdi>. تُتابع حالة التعليمات في مرجعها فقط.</p>
+</div>
+<div class="card">
+<strong>مقترح تغيير <bdi>CH-01</bdi></strong>
+<p>البند <bdi>W2</bdi> · الرسم <bdi>D01/B</bdi> · الميزانية <bdi>BUD-01</bdi> · النشاط <bdi>ACT-01</bdi></p>
+<p>زيادة مقترحة قدرها 3 أيام و<bdi dir="ltr">5000.00 EGP</bdi>، مستقلة عن تقدير التصحيح. لا أثر على المدة أو العقد أو الميزانية أو الحسابات.</p>
+</div>
+</div>
+</section>
+<section id="history">
+<h2>سجل فحص الدفعة وتسليمها</h2>
+{% for e in history %}
+<article class="card" data-action="{{ e.action }}" data-receipt="{{ e.receipt }}">
+<p><strong>{{ e.label }}</strong> · الإصدار <bdi>{{ e.version }}</bdi> · <bdi>{{ e.actor }}</bdi> · <bdi>{{ e.at }}</bdi></p>
+{% for key,value in e.data.items %}<span><strong>{{ key }}</strong> <bdi>{{ value }}</bdi></span>{% endfor %}
+<small>الإيصال <bdi>{{ e.receipt }}</bdi></small>
+</article>
+{% empty %}
+<p>لم تُسجّل إجراءات بعد.</p>
+{% endfor %}
+</section>
+{% endif %}
+</main>
+</body>
+</html>
