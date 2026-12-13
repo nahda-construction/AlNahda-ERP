@@ -1,0 +1,200 @@
+{% load l10n %}<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>صلاحيات المواقع | النهضة</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: #f2f6f7; color: #163449; font: 1rem/1.7 Tahoma, Arial, sans-serif }
+    header { background: #143449; color: white; border-bottom: 4px solid #dbae5d }
+    main, nav { width: min(94%, 76rem); margin: auto }
+    nav, .line { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem }
+    nav { padding: .9rem 0 }
+    nav bdi { margin-inline-start: auto }
+    nav a { color: white }
+    main { padding-bottom: 3rem }
+    h1 { font-size: clamp(1.45rem, 4vw, 2rem); margin: 1.4rem 0 .8rem }
+    h2 { font-size: 1.25rem; margin: 0 0 .7rem }
+    p { margin: .5rem 0; color: #425c6a }
+    a { color: #00675e; text-underline-offset: .22em }
+    section { background: white; border: 1px solid #d3dfe3; border-radius: .7rem;
+              margin: 1rem 0; padding: clamp(.85rem, 2vw, 1.5rem); scroll-margin-top: 1rem }
+    .grid { display: grid; gap: .85rem; align-items: end;
+            grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)) }
+    label { display: block; font-weight: bold }
+    input, select, button { font: inherit; border-radius: .4rem; padding: .45rem .7rem }
+    input, select { width: 100%; min-width: 0; border: 1px solid #829ca6; color: inherit; background: white }
+    button { cursor: pointer; background: #00675e; border: 1px solid transparent; color: white; font-weight: bold }
+    button:hover { background: #004d46 }
+    :focus-visible { outline: 3px solid #ce7913; outline-offset: 2px }
+    .scroll { overflow-x: auto; margin-top: 1rem }
+    table { border-collapse: collapse; width: 100%; text-align: start }
+    th, td { padding: .7rem; border-bottom: 1px solid #dce6ea; text-align: start }
+    th { white-space: nowrap; background: #edf3f5 }
+    tr:hover td { background: #f8fbfb }
+    #tasks form + form { border-top: 1px solid #dce6ea; margin-top: 1rem; padding-top: 1rem }
+    #tasks button { margin-inline-start: auto }
+    #history li { overflow-wrap: anywhere; margin-bottom: .4rem }
+    .good, .warn { border-radius: .35rem; display: inline-block; padding: .08rem .55rem }
+    .good { background: #ddf4ea; color: #00513e }
+    .warn { background: #fff1d9; color: #784407 }
+    #impact, #receipt { border-inline-start: 5px solid #007d71; overflow-wrap: anywhere }
+  </style>
+</head>
+<body>
+<header>
+  <nav aria-label="التنقل">
+    <strong>النهضة للبناء والتشييد</strong>
+    <span>مختبر الصلاحيات</span>
+    {% if admin %}<a href="#permissions">الصلاحيات</a><a href="#preview">تغيير</a><a href="#history">السجل</a>{% endif %}
+    {% if impact or receipt or error %}<a href="{% url 'c10-home' %}">العودة إلى الشاشة الرئيسية</a>
+    {% else %}<a href="#tasks">مهامي</a>{% endif %}
+    <bdi>{{ actor.username }}</bdi>
+  </nav>
+</header>
+<main>
+  {% if error %}
+    <h1>لم يكتمل الطلب</h1>
+    <p role="alert">{{ error }}</p>
+  {% elif receipt %}
+    <h1>إيصال المسودة</h1>
+    <section id="receipt">
+      <h2>{% if receipt.replay %}إيصال سابق{% else %}مسودة جديدة{% endif %}</h2>
+      <p>المرجع <bdi id="reference">{{ receipt.reference }}</bdi></p>
+      <p>المهمة <bdi>{{ receipt.task }}</bdi> · الموقع <bdi>{{ receipt.site }}</bdi></p>
+      <p>الكمية <bdi>{{ receipt.qty|unlocalize }}</bdi> · سعر الوحدة <bdi>{{ receipt.price|unlocalize }}</bdi></p>
+      <a href="{% url 'c10-home' %}#tasks">العودة إلى مهامي</a>
+    </section>
+  {% elif impact %}
+    <h1>معاينة أثر التغيير</h1>
+    <section id="impact">
+      <h2>إعداد مسودة</h2>
+      <p>{{ impact.summary }}</p>
+      <p>سبب التغيير · <bdi>{{ reason }}</bdi></p>
+      {% if impact.warning %}<strong class="warn">{{ impact.warning }}</strong>{% endif %}
+      <ul>{% for change in impact.changes %}<li>{{ change }}</li>{% endfor %}</ul>
+      <p>راجع المستفيدين ومصادر الصلاحية قبل الحفظ. يعيد النظام التحقق عند التأكيد.</p>
+      <form id="apply" class="line" method="post" action="{% url 'c10-home' %}">
+        {% csrf_token %}
+        <input type="hidden" name="intent" value="apply">
+        <input type="hidden" name="token" value="{{ impact.token }}">
+        <button type="submit">تأكيد الحفظ</button>
+        <a href="{% url 'c10-home' %}#preview">إلغاء والعودة</a>
+      </form>
+    </section>
+  {% else %}
+    <h1>{% if admin %}إدارة صلاحيات المواقع{% else %}مهام المواقع{% endif %}</h1>
+    {% if admin %}
+    <section id="permissions">
+      <h2>الصلاحيات الفعلية</h2>
+      <form method="get" id="filters" class="grid" action="{% url 'c10-home' %}">
+        {% for field, label, options, selected in filters %}
+        <label>{{ label }}
+          <select name="{{ field }}">
+            <option value="">الكل</option>
+            {% for choice in options %}<option value="{{ choice }}"{% if choice == selected %} selected{% endif %}>{{ choice }}</option>{% endfor %}
+          </select>
+        </label>
+        {% endfor %}
+        <button type="submit">تصفية العرض</button>
+      </form>
+      <p>تغيّر التصفية ما تراه فقط. تسري الصلاحيات العامة على الحساب بأكمله. <a href="{% url 'c10-home' %}">عرض الكل</a></p>
+      <div class="scroll">
+        <table id="rights" aria-label="الصلاحيات ومصادرها">
+          <thead><tr>
+            <th>الموظف</th><th>الإجراء</th><th>المشروع</th><th>الموقع</th><th>المجموعات</th>
+            <th>مصادر الحق</th><th>صلاحيات عامة</th><th>الحق الفعلي</th><th>حالة المستند</th>
+          </tr></thead>
+          <tbody>
+          {% for row in rows %}
+            <tr>
+              <td><bdi>{{ row.person }}</bdi></td><td>{{ row.action }}</td>
+              <td><bdi>{{ row.project }}</bdi></td><td><bdi>{{ row.site }}</bdi></td>
+              <td>{{ row.team|join:"، "|default:"—" }}</td>
+              <td>{{ row.sources|join:"، "|default:"—" }}</td>
+              <td>{{ row.global_rights|join:"، "|default:"—" }}</td>
+              <td>{% if row.effective %}<span class="good">متاح</span>{% else %}<span class="warn">ممنوع</span>{% endif %}</td>
+              <td>{{ row.tasks|join:"، "|default:"—" }}</td>
+            </tr>
+          {% empty %}<tr><td colspan="9">لا توجد نتائج لهذا الاختيار.</td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section>
+      <h2>تغيير صلاحية إعداد مسودة</h2>
+      {% if manager %}
+        <p>للمنح المباشر والسحب اختر موظفًا وموقعًا أو مشروعًا. للتفويض وإلغائه اختر موظفًا وموقعًا فقط.</p>
+        <p>لمنح المجموعة أو سحب حقها اختر المجموعة فقط. لتغيير عضويتها اختر معها الموظف. اترك بقية الاختيارات فارغة.</p>
+      {% endif %}
+      <form method="post" id="preview" action="{% url 'c10-home' %}">
+        {% csrf_token %}
+        <input type="hidden" name="intent" value="preview">
+        <div class="grid">
+          <label>نوع التغيير
+            <select name="op" required>
+              {% for code, label in operations %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+            </select>
+          </label>
+          <label>الموظف
+            <select name="person"{% if not manager %} required{% endif %}>
+              <option value="">اختر الموظف</option>
+              {% for person in people %}<option value="{{ person }}">{{ person }}</option>{% endfor %}
+            </select>
+          </label>
+          <label>نطاق التغيير
+            <select name="scope"{% if not manager %} required{% endif %}>
+              <option value="">اختر النطاق</option>
+              {% for site in sites %}<option value="{{ site }}">موقع {{ site }}</option>{% endfor %}
+              {% if manager %}{% for project in projects %}<option value="{{ project }}">مشروع {{ project }}</option>{% endfor %}{% endif %}
+            </select>
+          </label>
+          {% if manager %}
+          <label>المجموعة وموقعها
+            <select name="team">
+              <option value="">اختر المجموعة</option>
+              {% for group, site in groups %}<option value="{{ group }}">{{ group }} · {{ site }}</option>{% endfor %}
+            </select>
+          </label>
+          <label>مدة التفويض بالدقائق
+            <input type="number" name="minutes" value="30" min="1" max="9999">
+          </label>
+          {% endif %}
+        </div>
+        <p><label>سبب التغيير<input name="reason" required maxlength="500"></label></p>
+        <button type="submit">معاينة الأثر</button>
+      </form>
+    </section>
+    {% endif %}
+    <section id="tasks">
+      <h2>مهامي</h2>
+      {% for task in tasks %}
+        <form method="post" class="line" action="{% url 'c10-draft' task.code %}"
+              {% if task.done %}data-replay{% else %}data-task{% endif %}="{{ task.code }}">
+          {% csrf_token %}
+          <input type="hidden" name="key" value="{{ task.key }}">
+          <strong>مهمة <bdi>{{ task.code }}</bdi></strong>
+          <span>مشروع <bdi>{{ task.project }}</bdi> · موقع <bdi>{{ task.site }}</bdi></span>
+          {% if task.done %}
+            <span class="good">حُفظت المسودة</span>
+            <input type="hidden" name="qty" value="{{ task.qty|unlocalize }}">
+            <button type="submit">عرض الإيصال</button>
+          {% else %}
+            <label>الكمية<input type="number" name="qty" min="0.0001" step="0.0001" required></label>
+            <span>سعر الوحدة صفر</span>
+            <button type="submit">إنشاء مسودة</button>
+          {% endif %}
+        </form>
+      {% empty %}<p>لا توجد مهام متاحة حاليًا.</p>{% endfor %}
+    </section>
+    {% if admin %}
+      <section id="history">
+        <h2>سجل التغييرات</h2>
+        <ol>{% for entry in history %}<li>{{ entry }}</li>{% empty %}<li>لا توجد تغييرات مسجلة.</li>{% endfor %}</ol>
+      </section>
+    {% endif %}
+  {% endif %}
+</main>
+</body>
+</html>
