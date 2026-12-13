@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<title>محضر جرد | مختبر المخزون</title>
+<style>
+body{font:17px/1.7 system-ui;color:#16354a;background:#f2f6f8;margin:auto;padding:24px;max-width:1020px}
+section,form{background:white;border:1px solid #d2dfe8;border-radius:12px;padding:16px;margin:12px 0}
+input,button,select{font:inherit;border:1px solid #89a4af;border-radius:6px;padding:5px 10px;max-width:210px}
+button{background:#075952;color:white;cursor:pointer}label{display:inline-grid;margin:6px}
+table{width:100%;border-collapse:collapse}th,td{padding:6px;text-align:right;border-bottom:1px solid #dae4e8}
+th{background:#dfedf0}strong{color:#165b54}#hold{color:#923706}small{overflow-wrap:anywhere}
+nav{display:flex;gap:16px;flex-wrap:wrap}a{color:#075952}
+</style>
+<h1>محضر جرد المخزون</h1>
+{% if signin %}
+<form method="post">{% csrf_token %}<label>الحساب<input name="username"></label>
+<label>كلمة المرور<input type="password" name="password"></label><button>دخول</button></form>
+{% else %}
+{% if project == 'P' and proof.owner == 'O1' %}
+<nav><a href="/P/BULK/">متجانس</a><a href="/P/SERIAL/">قطع محددة</a><a href="/P/EXTRA/">زيادة</a>
+<a href="/P/UNKNOWN/">قيمة معلقة</a><a href="/P/CLOSED/">مغلق</a><a href="/P/EQUAL/">مطابق</a></nav>
+{% endif %}
+<section>
+<h2>مشروع {{ project }} · المالك {{ proof.owner }} · الحائز {{ proof.holder }}</h2>
+<p>مجموعة {{ lot }} · صنف {{ proof.material }} · موقع {{ proof.site }} · وحدة {{ proof.unit }} · إصدار {{ proof.revision }}</p>
+<p>تاريخ القطع <bdi>{{ proof.cutoff }}</bdi> · الفترة {{ proof.period }} {% if proof.closed %}مغلقة{% else %}مفتوحة{% endif %}</p>
+<table><tr><th>أصل الوارد</th><th>التاريخ</th><th>القطعة</th><th>الكمية</th><th>القيمة بالجنيه</th></tr>
+{% for s in proof.sources %}<tr><td>{{ s.ref }}</td><td><bdi>{{ s.date }}</bdi></td>
+<td>{{ s.piece|default:"—" }}</td><td>{{ s.qty }}</td><td>{{ s.amount|default_if_none:"غير مثبتة" }}</td></tr>{% endfor %}</table>
+<p id="before">المقيد عند القطع {{ proof.qty }} · القيمة {{ proof.value|default_if_none:"غير مثبتة" }} · {{ proof.method }}
+{% if average %} · المتوسط {{ average }}{% endif %}</p>
+<strong id="after">المتاح بعد الحركات {{ available }} · القيمة {{ amount|default_if_none:"غير مثبتة" }} · {{ remaining|join:"، " }}</strong>
+</section>
+{% if report %}
+<section id="report">
+<h2>العد الفعلي {{ report.count }} · الفرق <bdi>{{ report.delta }}</bdi></h2>
+<p>أصل المحضر {{ report.original.lot }} / {{ report.original.revision }} · المقيد {{ report.original.qty }} · {{ report.original.value|default_if_none:"غير مثبتة" }} · {{ report.original.period }} ({{ report.original.first }} — {{ report.original.last }}) · <bdi>{{ report.original.cutoff }}</bdi></p>
+<p>حرره {{ report.author }} في <bdi>{{ report.created }}</bdi> · السبب {{ report.reason }} · المتابع {{ report.follower }}</p>
+<p>المسؤولية المالية معلقة للمراجعة دون تحميل أي طرف · {{ report.liability }}</p>
+<p>فرق القيمة الرقابي <bdi>{{ report.cost|default_if_none:"غير مثبت" }}</bdi> {{ report.missing|default:"" }}</p>
+<small>مرجع المحضر {{ report.id }}</small>
+{% if report.hold %}<h3 id="hold">{{ report.hold }}</h3>
+{% elif report.decision %}
+<h3 id="done">اعتمد {{ report.manager }} · تسوية مرتبطة واحدة في <bdi>{{ report.when }}</bdi></h3>
+<small>إيصال التسوية {{ report.decision }}</small>
+{% elif duty == 'approve' %}
+<form method="post" id="approve">{% csrf_token %}
+<input type="hidden" name="action" value="approve"><input type="hidden" name="token" value="{{ token }}">
+<input type="hidden" name="report" value="{{ report.id }}"><input type="hidden" name="request" value="{{ token }}">
+<button>اعتماد المحضر وتثبيت التسوية</button></form>
+{% else %}<p>بانتظار المدير</p>{% endif %}
+</section>
+{% elif duty == "count" %}
+<form method="post" id="count">{% csrf_token %}
+<input type="hidden" name="action" value="count"><input type="hidden" name="token" value="{{ token }}">
+<label>العدد الفعلي<input name="observed" type="number" min="0" required></label>
+<label>القطعة الناقصة<select name="missing"><option value="">لا تعيين</option>
+{% for piece in remaining %}<option>{{ piece }}</option>{% endfor %}</select></label>
+<label>السبب<input name="reason" required></label>
+<label>مسؤول المتابعة<input name="follower" required></label>
+<button>تسجيل العد دون تسوية</button></form>
+{% else %}<p>لم يُسجّل العد بعد</p>{% endif %}
+<form method="post" action="/logout/">{% csrf_token %}<button>خروج</button></form>
+{% endif %}
+</html>
