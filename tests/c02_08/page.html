@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تصحيحات المخزون · النهضة</title>
+<style>
+body {margin:0;background:#f4f6f9;color:#132f40;font:16px/1.7 Tahoma,Arial,sans-serif}
+header {background:#113444;color:white;padding:14px 5%;display:flex;align-items:center;justify-content:space-between}
+main {width:min(94%,1100px);margin:24px auto} h1,h2,p{margin:.4em 0}
+section,article {background:white;border:1px solid #dae4ec;border-radius:12px;padding:18px;margin:12px 0;overflow:auto}
+.grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:10px}
+a {color:#075f59;font-weight:bold} .grid a {background:white;padding:14px;border:1px solid #dae4ec;border-radius:8px}
+button,input {font:inherit;border-radius:6px;padding:6px 14px;border:1px solid #9db4bf}
+button {color:white;background:#086459;cursor:pointer} label {display:block;margin:10px 0}
+bdi,td {font-variant-numeric:tabular-nums} table{width:100%;border-collapse:collapse}
+th,td {text-align:right;padding:7px;border-bottom:1px solid #dde7ec;white-space:nowrap} td{direction:ltr}
+#effective,#receipt{background:#dcf5ed} .alert{background:#fff2d2;padding:12px;color:#714207}
+</style>
+<header>النهضة · مختبر المخزون
+{% if actor %}<form action="/logout/" method="post">{% csrf_token %} {{ actor }} <button>خروج</button></form>{% endif %}
+</header>
+<main>
+{% if signin %}
+<section><h1>دخول المختبر</h1><form method="post">{% csrf_token %}
+<label>المستخدم <input name="username" required></label>
+<label>كلمة المرور <input type="password" name="password" required></label>
+<button>دخول</button></form></section>
+{% elif not code %}
+<h1>تصحيحات المخزون</h1><p>اختر سندًا لمراجعة أثره المحلي. عينة اصطناعية دون ترحيل مالي.</p>
+<div class="grid">{% for key,ref in cases %}<a href="/case/{{ key }}/">سند {{ ref }}</a>
+{% empty %}لا توجد سندات متاحة لهذا الحساب.{% endfor %}</div>
+{% else %}
+<a href="/">كل السندات</a>
+<section id="source"><h1>{{ source.reason }} · {{ source.evidence }}</h1>
+<p>المعدّ {{ maker }} · المجموعة {{ source.pool }} · {{ source.project|default:"عام الشركة" }} · المالك {{ source.owner }} · {{ source.material }} · {{ source.unit }} · {{ source.currency }}</p>
+<p>سند {{ source.correction.line }} · نسخة {{ source.revision }} · الفترة {{ source.period }} · الواقعة {{ source.correction.date }} · التسجيل {{ source.correction.recorded }}</p>
+{% if source.correction.target %}مرجع الاستلام {{ source.correction.target }} · السعر السابق {{ source.events.0.price }} · السعر النهائي {{ source.correction.price }}
+{% else %}{% if source.correction.kind == "ISSUE" %}صرف{% else %}استلام{% endif %} {{ source.correction.id }} · الكمية {{ source.correction.units }}{% if source.correction.price %} · السعر {{ source.correction.price }}{% endif %}{% endif %}
+<details><summary>بصمة مصدر القرار</summary><bdi>{{ fingerprint }}</bdi></details></section>
+{% if closed %}<p class="alert">الفترة مغلقة. الأثر المعروض تقديري لمسودة تسوية رقابية غير نافذة فقط. يبقى التاريخ ثابتًا.</p>{% endif %}
+<section id="effective" data-version="{{ version }}" data-qty="{{ effective.qty }}" data-value="{{ effective.value }}" data-used="{{ effective.used }}">
+الإصدار النافذ {{ version }} · الكمية {{ effective.qty }} · قيمة المخزون {{ effective.value }} · المصروف المحلي {{ effective.used }}</section>
+<section id="proposal"><h2>مطابقة الأثر المحلي</h2>
+<div class="grid">
+<span>الكمية <bdi data-field="qty">{{ proposal.after.qty }}</bdi></span>
+<span>المتوسط <bdi data-field="average">{{ proposal.after.average|default:"—" }}</bdi></span>
+<span>المتبقي <bdi data-field="value">{{ proposal.after.value }}</bdi></span>
+<span>المصروف <bdi data-field="used">{{ proposal.after.used }}</bdi></span>
+<span>فرق المصدر <bdi data-field="delta">{{ proposal.delta }}</bdi></span>
+<span>فرق المتبقي <bdi data-field="stock_delta">{{ proposal.stock_delta }}</bdi></span>
+<span>فرق المصروف <bdi data-field="used_delta">{{ proposal.used_delta }}</bdi></span>
+<span>المجموع الرقابي <bdi data-field="total">{{ proposal.total }}</bdi></span></div>
+<p class="alert">فرق غير منتشر <bdi data-field="variance">{{ proposal.variance }}</bdi>
+{% if proposal.transfer %} · معلّق رقابيًا على {{ proposal.transfer }} دون اعتباره أصلًا أو مصروفًا{% endif %}</p>
+{% with d=source.destination %}{% if d %}
+<p id="destination" data-value="{{ d.value }}" data-used="{{ d.used }}">الوجهة ثابتة · {{ d.pool }} · {{ d.project }} · المالك {{ d.owner }} · التحويل {{ d.received }} · الكمية {{ d.qty }} · الرصيد {{ d.value }} · المصروف {{ d.used }}</p>
+{% endif %}{% endwith %}</section>
+{% include "ledger.html" with label="الأصل" table_id="before" position=proposal.before %}
+{% include "ledger.html" with label="بعد التصحيح (محاكاة فقط عند الإغلاق)" table_id="after" position=proposal.after %}
+{% if receipt %}
+<section id="receipt" data-id="{{ receipt.id }}" data-state="{{ receipt.state }}">
+{% if closed %}مسودة تسوية رقابية غير نافذة{% else %}ثُبّت التصحيح المحلي{% endif %}
+· {{ receipt.actor }} · {{ receipt.decided|date:"c" }} · <bdi>{{ receipt.id }}</bdi></section>
+{% endif %}
+<form method="post">{% csrf_token %}
+<input type="hidden" name="fingerprint" value="{{ fingerprint }}">
+<input type="hidden" name="token" value="{{ token }}">
+<button id="save">{% if receipt %}إعادة الطلب بنفس السند{% elif closed %}حفظ مسودة تسوية رقابية{% else %}اعتماد التصحيح المحلي{% endif %}</button>
+</form>
+{% endif %}
+</main></html>
