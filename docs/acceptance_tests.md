@@ -1,5 +1,9 @@
 # نتائج القبول ومراجع الاختبار
 
+## C08-05
+
+[#211](https://github.com/nahda-construction/AlNahda-ERP/pull/211) · [عقد G3](reference/c08-05-labour-g3.md) · [دليل المختبر](evidence/c08-05-labour.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49102817446). نجحت رحلتان مستقلتان على Chromium وPostgreSQL 18.7 في قاعدتين نظيفتين، على الرأس `4450821524e8d5cea6a95abe51f97520a29a9660` عند 11:10:01 UTC. كشف اصطناعي 4800 إجماليًا و4680 صافيًا؛ بقيت تكلفة العشر ساعات 1000 بعد إشعار الدفع الوهمي، و150 سلفة سُوّيت دون خصم مكرر. [مراجعة Codex](https://github.com/nahda-construction/AlNahda-ERP/pull/211#issuecomment-7671123107) و[فحوص الرأس ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49102265941). لا دفع أو ترحيل فعلي.
+
 ## C02-07 — انتقال بين المالكين
 
 [#210](https://github.com/nahda-construction/AlNahda-ERP/pull/210) · [عقد G3](reference/c02-07-owner-transfer-g3.md) · [دليل الإعادة](evidence/c02-07-owner-transfer.md) · [دفع main المطابق، شرط قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49101167155). قبولان مستقلان بالمتصفح وPG18.7 على `610e3b9be254bde7157244594f457915007540e3`، آخرهما 10:52:40 UTC؛ [مراجعة Codex](https://github.com/nahda-construction/AlNahda-ERP/pull/210#issuecomment-7670891185) و[فحوص الرأس ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49100670632). تحقق فصل ٨٠٠/١٬٠٠٠ وقيمة الاقتناء، وحجب أثر المتوسط والصرف عند نقص سند القيمة، وعملية نقل جزئي أو رد دون تكرار. لا قيد على النهضة الحائزة ولا تشغيل حي.
