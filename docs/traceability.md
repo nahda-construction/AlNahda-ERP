@@ -1,5 +1,9 @@
 # التتبع — مرجع حي
 
+## C04-03 — عزل بوابة المالك في المختبر
+
+[SRS-080 و086–088 و091–092 و214](reference/handover-v1.6/decisions_ledger.md) ← [عقد C04-03](reference/c04-03-owner-isolation-g3.md) ← [مسار البحث](../tests/c04_03_portal/routes.py) ← [الرحلة](../tests/c04_03_portal_browser.py) ← [القبول](acceptance_tests.md#c04-03). يقرأ البحث من قائمة #82 الحالية. يختبر #198 انتهاء صلاحية الروابط عند استبدال النسخة أو سحبها وفق #83. يبقى أصل الحصر في #186 داخليًا، وملف الرد الخاص في #184 خارج نتائج البحث وتصدير التقرير.
+
 ## C10-03 — هوية الجلسة وحق الملف الخاص
 
 [SRS-212–216](reference/handover-v1.6/decisions_ledger.md#L250-L254) و[SEC-UAT-07/08](reference/handover-v1.6/workflows_and_security.md#L371-L372) ← [دليل الإعادة](evidence/c10-03-identity.md) · [سجل القبول والتوقيت](acceptance_tests.md#c10-03) · [مطابقة الشمول](https://github.com/nahda-construction/AlNahda-ERP/pull/196#issuecomment-7666726676) ← [#196](https://github.com/nahda-construction/AlNahda-ERP/pull/196) عند `ade5b10c656b35d9c578da6cccbef36d59906641` · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49071815346).
