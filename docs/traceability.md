@@ -1,5 +1,9 @@
 # التتبع — مرجع حي
 
+## C08-01 — المسار الحرج والتقويم في المختبر
+
+SRS-066–069 و074/075/078؛ الشق الزمني من UAT-OTH-01 وUAT-SCOPE-01 وAUD-UAT-06. ربط تقويم عمل وفواصل وتبعيات وخط أساس ومراجعة لاحقة دون محو التاريخ، وسجل مخاطر وتأخير ومصادر توريد وموارد. [#215](https://github.com/nahda-construction/AlNahda-ERP/pull/215) · [عقد G3](reference/c08-01-cpm-g3.md) · [دليل المختبر](evidence/c08-01-cpm.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49107752385) · [القبول](acceptance_tests.md#c08-01). لا استنتاج لإقفال C08-02 أو GAP‑23 أو EVM.
+
 ## C08-06 — العهد والاحتياج والتكلفة والإنتاجية في المختبر
 
 SRS‑154–163 و170 وBR‑032/PST‑039، UAT‑COST‑12 وUAT‑SCOPE‑03 وشق المعدات من UAT‑OTH‑04. فصل مصادر التقدير والفعلي والإيجار والوقود والمشغل، وتحميل واحد وسجل العهد والصيانة والنقل. [#213](https://github.com/nahda-construction/AlNahda-ERP/pull/213) · [عقد G3](reference/c08-06-equipment-g3.md) · [دليل الإعادة](evidence/c08-06-equipment.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49105200920) · [القبول](acceptance_tests.md#c08-06). لم تُقفل C08-01/02 أو GAP‑26/13 أو FIN.
