@@ -1,8 +1,12 @@
 # حالة مشروع ERP ونقطة الاستئناف
 
+## المرتجعات والتالف والفاقد C02-06 في المختبر
+
+دُمج [#219](https://github.com/nahda-construction/AlNahda-ERP/pull/219) في `48dcea879064f6aa3b51dcf03affdd2614a05f0a` بشجرة رأس القبول. [عقد G3](reference/c02-06-returns-g3.md) · [دليل المختبر](evidence/c02-06-returns.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49125995656). ثبت الرد بتكلفة الصرف (٢٢/٢٤٠٠)، ومرتجع المورد (١٨/١٩٨٠) مع إحالة فرق الإشعار ٤٠، وحجز التالف ثم خصم الفاقد أو الإتلاف مرة واحدة. الجرد والفقد تنافسا على واقعة مشتركة داخل المختبر فقط. لا اتصال حي بالجرد، ولا تحميل مسؤولية أو تغيير ذمة أو قيد أو قبول GAP‑15/FIN أو SEC/G4. يظل احتساب الإقفال بعد فحص دفع الكود والتوثيق على الرأسين المطابقين.
+
 ## الجرد والتسوية الرقابية C02-05 في المختبر
 
-دُمج [#217](https://github.com/nahda-construction/AlNahda-ERP/pull/217) في `025a96f835cdc86e37eb1058fa1475f6265e65c0` بشجرة رأس القبول. [#217](https://github.com/nahda-construction/AlNahda-ERP/pull/217) · [عقد G3](reference/c02-05-stocktake-g3.md) · [دليل المختبر](evidence/c02-05-stocktake.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49115683617). محضر جرد مؤرخ؛ لا تعديل عند العد؛ حركة واحدة مرتبطة بعد اعتماد المدير، من ٥٠/٥٠٠٠ إلى ٤٨/٤٨٠٠. هوية القطعة المعينة وتكلفتها من سندها، وحجب التسوية عند غياب السند أو غلق الفترة. لا تحميل مسؤولية أو قيد أو إقفال GAP‑15/FIN. يبقى C02-06 خارج الإقفال.
+دُمج [#217](https://github.com/nahda-construction/AlNahda-ERP/pull/217) في `025a96f835cdc86e37eb1058fa1475f6265e65c0` بشجرة رأس القبول. [#217](https://github.com/nahda-construction/AlNahda-ERP/pull/217) · [عقد G3](reference/c02-05-stocktake-g3.md) · [دليل المختبر](evidence/c02-05-stocktake.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49115683617). محضر جرد مؤرخ؛ لا تعديل عند العد؛ حركة واحدة مرتبطة بعد اعتماد المدير، من ٥٠/٥٠٠٠ إلى ٤٨/٤٨٠٠. هوية القطعة المعينة وتكلفتها من سندها، وحجب التسوية عند غياب السند أو غلق الفترة. لا تحميل مسؤولية أو قيد أو إقفال GAP‑15/FIN. تُوثَّق C02-06 بإقفال مستقل أعلاه.
 
 ## الجدولة والمسار الحرج C08-01 في المختبر
 
