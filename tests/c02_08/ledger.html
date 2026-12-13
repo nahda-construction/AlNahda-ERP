@@ -1,0 +1,7 @@
+<section id="{{ table_id }}"><h2>{{ label }}</h2>
+<p>الكمية {{ position.qty }} · القيمة {{ position.value }} · المصروف {{ position.used }}</p>
+<table><thead><tr><th>الحركة</th><th>سطر السند</th><th>الواقعة</th><th>التسجيل</th><th>الوحدات</th><th>قيمة الحركة</th><th>المخصوم محليًا للتحويل</th><th>رصيد الكمية</th><th>رصيد القيمة</th></tr></thead>
+<tbody>{% for row in position.history %}
+<tr data-date="{{ row.date }}"><td>{{ row.id }}</td><td>{{ row.line }}</td><td>{{ row.date }}</td><td>{{ row.recorded }}</td>
+<td>{{ row.units }}</td><td>{{ row.amount }}</td><td>{{ row.local_relief|default:"—" }}</td><td>{{ row.qty }}</td><td>{{ row.value }}</td></tr>
+{% endfor %}</tbody></table></section>
