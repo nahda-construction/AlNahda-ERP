@@ -1,5 +1,53 @@
 # نتائج القبول ومراجع الاختبار
 
+## C02-08
+
+جميع الأوقات UTC في 13 ديسمبر 2026. [رأس القبول](https://github.com/nahda-construction/AlNahda-ERP/commit/ec147ff89e98d15d02223760e01308c9d1e84cc3) عند `ec147ff89e98d15d02223760e01308c9d1e84cc3`. [الإيصالات وبصمتا السجلين](https://github.com/nahda-construction/AlNahda-ERP/pull/201) · [خطوات إعادة الاختبار](evidence/c02-08-local-correction.md).
+
+بدأ التحقق 06:44:51 من #200. ثُبّت [العقد](https://github.com/nahda-construction/AlNahda-ERP/commit/600428bdc21dc492895ba48b472914b8dae673da) قبل الكود. ثُبّت رأس التنفيذ 06:52:54. نفّذ inv_accept_a من 06:53:20 إلى 06:53:38 وinv_accept_b من 06:53:29 إلى 06:53:46 سبع حالات كاملة لكل منهما في Chromium 156 العربي على قاعدتين نظيفتين منفصلتين PostgreSQL 18.7. نجحت مطابقة الشاشة مع الإصدارات والإيصالات والتدقيق. أزيلت البيئتان. راجع inv_review التغييرات 06:53:25–06:54:03 بلا مانع. اكتملت [مراجعة Codex على GitHub](https://github.com/nahda-construction/AlNahda-ERP/pull/201#issuecomment-7667760945) بلا ملاحظات.
+
+بصمتا SHA-256 للسجلين المنشور مقتطفاهما في #201
+
+- `inv_accept_a` — `90b4245eb74a9c1c903e436f67e93ed66badfb775e5ddd9f280dc5b5534e8f44`
+- `inv_accept_b` — `5af8085ec25a65eee7f7fd066e8d7be369fe89161cde560d42bd65f55da8a3cb`
+
+### الأهلية والنطاق
+
+راجع inv_design وinv_controls التصميم كلٌّ على حدة ثم اتفقا بعد التبادل. حسم inv_judge أهلية الصف بكامله في المختبر 06:46:20 UTC يوم 13 ديسمبر 2026. ثُبت العقد 06:47:17. تولى valuation الحساب والحالات السلبية، وrunner08 بيئة الاختبار وbrowser08 سيناريو المتصفح. تولى المنفذ خدمة التثبيت والأقفال والتدقيق والشاشة وفحوص التزامن. كشف التشغيل التمهيدي الأول اختلاف تمثيل JSON وعولج قبل الرأس المرشح.
+
+| المرجع | النتيجة الفعلية في الرحلتين |
+| --- | --- |
+| INV-06 | زاد المتبقي 700 والمصروف المحلي 300 إلى 7700 و3300. بقيت الكمية 70. |
+| INV-07/09 | بقي التحويل 4000 ورصيد الوجهة 1000 ومصروفها 3000. سعر 110 أعطى 6600 وفرقًا +400، وسعر 90 أعطى 5400 وفرقًا −400. المجموعان الرقابيان 11000 و9000. |
+| INV-08 | بقي المصدر بصفر كمية وقيمة دون متوسط أو أصل وهمي. ثبت +100 رقابيًا فقط. |
+| INV-10 | أُثبت الاستلام المتأخر في يوم 5 بتسجيل يوم 8. في سند مستقل سبق الصرف المتأخر يوم 5 الصرف السابق يوم 6، وتتابع الرصيد 100 ثم 90 ثم 60. |
+| INV-11 | حُفظت مسودة رقابية فقط. بقي النافذ 1 بكمية 70 وقيمة 7000 ومصروف 3000. |
+| DB-07 وSEC-UAT-18 | ثبتت إعادة التحقق بعد انتظار مرصود وسحب الحق، وحجب تغيّر السند والفترة والإصدار، وعودة نفس الإيصال وإثبات واحد للفرق رغم تنافس مفتاحين. تراجعت المعاملة عن الأثر والتدقيق عند تعارض متأخر ثم نجحت إعادة صحيحة. |
+
+يقتصر الإثبات على تصحيح واحد لكل مجموعة اصطناعية. الخادم الموثوق يتحقق من جلسة Django ويحسب النتيجة. يثبت PostgreSQL النسخة والإيصال والتدقيق ضمن المعاملة. لا تُعطى حسابات الشاشة مدخل SQL مباشرًا. الرجوع بإنهاء المختبر. لا تغيير في مخطط المنتج أو وجهات المخزون أو حسابات مالية أو قرار بشأن الفروق المركبة.
+
+انتهت آخر وظيفة [PR](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49078902080) عند 06:58:41. تحقق المنفذ عند 06:58:52. وفق إفادة المنسق كانت قراءته 06:58:36.4 غير مكتملة وأول رصد له لنجاح ٤/٤ عند 06:58:56.9. دمج المنسق محميًا عند 06:59:03، بعد 6.1 ثانية من رصده بحسب الدقة المتاحة. لا تقدير لوفر زمني.
+
+[PR #201](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49078902080) — نجاح ٤/٤ على `ec147ff89e98d15d02223760e01308c9d1e84cc3`.
+
+| الوظيفة | البداية UTC | النجاح UTC | المدة بالثواني |
+| --- | --- | --- | --- |
+| [S1-10 printer cgroup acceptance](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49078902080/job/150969190676) | 06:53:02 | 06:54:44 | 102 |
+| [PostgreSQL 18](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49078902080/job/150969190551) | 06:53:02 | 06:57:42 | 280 |
+| [S1-13 synthetic backup and restore acceptance](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49078902080/job/150969190574) | 06:53:03 | 06:58:37 | 334 |
+| [S1-12 automated Staging acceptance](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49078902080/job/150969190334) | 06:53:03 | 06:58:41 | 338 |
+
+[دفع main بعد الدمج](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49079412669) — نجاح ٤/٤ على `8325bebebf190de34e8db985bc7977ff24c35c6b`.
+
+| الوظيفة | البداية UTC | النجاح UTC | المدة بالثواني |
+| --- | --- | --- | --- |
+| [S1-10 printer cgroup acceptance](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49079412669/job/150970798798) | 06:59:08 | 07:01:08 | 120 |
+| [S1-12 automated Staging acceptance](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49079412669/job/150970798551) | 06:59:08 | 07:04:25 | 317 |
+| [S1-13 synthetic backup and restore acceptance](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49079412669/job/150970798812) | 06:59:08 | 07:04:26 | 318 |
+| [PostgreSQL 18](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49079412669/job/150970798724) | 06:59:08 | 07:04:30 | 322 |
+
+اكتملت آخر وظيفة بعد الدمج بخمس دقائق و27 ثانية عند 07:04:30. رُصد نجاح الوظائف الأربع عند 07:04:42.
+
 ## C11-02
 
 [الاستيراد التجريبي #200](https://github.com/nahda-construction/AlNahda-ERP/pull/200) · [عقد المختبر](reference/c11-02-import-g3.md) · [دليل الإعادة](evidence/c11-02-trial.md) · [محضر التحقق قبل الدمج](https://github.com/nahda-construction/AlNahda-ERP/pull/200#issuecomment-7667425110).
