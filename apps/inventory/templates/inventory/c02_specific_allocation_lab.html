@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تخصيص قطعة محددة</title>
+<style>
+body {font:1rem/1.8 sans-serif;color:#16334a;background:#f6f8fa;margin:auto;max-width:52rem;padding:1rem}
+section,article {background:white;border:1px solid #c2d2dd;border-radius:.6rem;padding:1rem;margin:1rem 0}
+a {color:#045777} bdi {overflow-wrap:anywhere} button {font:inherit;background:#005a56;color:white;padding:.5rem}
+</style></head>
+<body><main>
+<small>مختبر اصطناعي • تخصيص لنفس المالك</small>
+<h1>{{ data.project_name }}</h1>
+{% if menu %}
+<a id="open" href="{% url 'sp-list' project %}">تخصيص قطعة محددة</a>
+{% else %}
+<nav><a id="list" href="{% url 'sp-list' project %}">سندات التخصيص</a></nav>
+<h2>{{ data.material_name }}</h2>
+{% for key,title,name,site in sites %}
+<section id="{{ key }}">{{ title }} • {{ name }} • المتاح <b>{{ site.qty|floatformat:"-4u" }}</b> {{ unit }}
+<br>قيمة الحيازة <strong>{% if site.value == None %}غير مثبتة{% else %}{{ site.value|floatformat:"-2u" }} جنيه{% endif %}</strong></section>
+{% endfor %}
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if not data.eligible %}<p>التخصيص محجوب لعدم اكتمال إثبات القيمة.</p>
+{% else %}
+<article>القطعة {{ data.label }} • <bdi id="piece">{{ data.piece }}</bdi>
+<br>قيمة القطعة <b id="cost">{{ data.cost|floatformat:"-2u" }}</b> جنيه
+<br>سند الاقتناء <bdi id="origin">{{ data.origin }}</bdi>
+<br>بصمة المصدر <bdi id="digest">{{ data.digest }}</bdi>
+<br>الحيازة الحالية <b id="holder">{% if data.available %}{{ data.source_name }}{% else %}{{ data.destination_name }}{% endif %}</b></article>
+{% if document %}
+<h2>سند <bdi id="doc">{{ document.id }}</bdi></h2>
+الإصدار <bdi id="version">{{ document.version }}</bdi>
+{% if document.status == "CONFIRMED" %}<p id="done">تم تأكيد الاستلام لهذا السند</p>
+{% elif document.status == "UNAVAILABLE" %}<p id="lost">القطعة لم تعد متاحة للتخصيص</p>
+{% else %}<p>بانتظار الاستلام</p>{% endif %}
+{% if confirm %}<form method="post">{% csrf_token %}{{ confirm }}<button>تأكيد استلام U2</button></form>{% endif %}
+{% elif form and data.available %}
+<form method="post">{% csrf_token %}{{ form }}<button>طلب تخصيص U2 للمشروع</button></form>
+{% else %}
+{% if data.role == "sender" and data.available %}<a id="new" href="{% url 'sp-new' project %}">طلب تخصيص القطعة</a>{% endif %}
+{% for d in data.documents %}<p><a href="{% url 'sp-detail' project d.id %}">{{ d.id }}</a></p>{% endfor %}
+{% endif %}
+{% endif %}
+{% endif %}
+</main></body></html>
