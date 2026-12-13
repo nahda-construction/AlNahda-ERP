@@ -190,6 +190,18 @@ def controls(admin,web,probe,pool):
     print("PASS CA05/11 replaced sealed source, rollback decision, entitlement, coverage, audit, receipt")
     completed = races(admin,web,probe,pool)
     changes(admin,pool,completed)
+    # The earlier review of CENT is complete. A later withdrawal affects the
+    # reviewer's access, not the evidence that the second manager sees.
+    evidence = screen("CENT","second")["review"]
+    eligible = form("CENT","second")
+    admin.execute("DELETE FROM mandate WHERE project='T' AND actor='finance'")
+    with refused(Denied):
+        screen("CENT","finance")
+    rid = submit("CENT",eligible,"second")
+    saved = screen("CENT","second")
+    assert saved["review"]==evidence and saved["decision"][0]==rid
+    assert counts(admin,"CENT")== (1,1,1,1,1)
+    print("PASS CA10 earlier review survives reviewer withdrawal without granting access")
 
 
 if not VALUATION_SETUP or not __debug__:
