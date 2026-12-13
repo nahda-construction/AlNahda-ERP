@@ -181,6 +181,14 @@ def verify_saved(key, reference):
         roles = cursor.fetchall()
         assert roles == [("c10_web", "c10_web")]
         print("PASS creation audit login and effective DB role", *roles[0])
+        cursor.execute("""
+            SELECT op, prior #>> '{record,revoked}', subsequent #>> '{record,revoked}',
+                   prior #>> '{record,id}' = subsequent #>> '{record,id}'
+            FROM c10.audit WHERE op IN ('revoke','disable','cancel') ORDER BY id
+        """)
+        withdrawals = cursor.fetchall()
+        assert withdrawals and all(row[1:] == ("false", "true", True) for row in withdrawals)
+        print("PASS saved withdrawal audit transitions", withdrawals)
     event = saved.audit_events.get()
     assert event.event_type == "CREATED" and event.actor_id == saved.created_by_id
     record = IdempotencyRecord.objects.get()

@@ -163,6 +163,14 @@ def functional():
     def change(*args, **kwargs):
         plan = preview(*args, **kwargs)
         services.apply(kwargs.get("actor", manager), plan["token"])
+        if args[0] in {"leave", "disable", "revoke", "cancel"}:
+            with connection.cursor() as cursor:
+                cursor.execute("""
+                    SELECT op, prior->'record' = (subsequent->'record' || '{"revoked":false}'::jsonb),
+                           prior #>> '{record,revoked}', subsequent #>> '{record,revoked}'
+                    FROM c10.audit ORDER BY id DESC LIMIT 1
+                """)
+                assert cursor.fetchone() == (args[0], True, "false", "true")
         return plan
 
     def refused(fn, *args, **kwargs):

@@ -298,14 +298,17 @@ def _plan(actor, data, save=False, expected=None):
         if adding:
             fields = ",".join(attrs)
             placeholders = ",".join(["%s"] * len(attrs))
-            new["id"] = _rows(f"INSERT INTO c10.{table} ({fields}) VALUES ({placeholders}) RETURNING id",
-                              *attrs.values())[0]["id"]
+            stored = _rows(f"INSERT INTO c10.{table} ({fields}) VALUES ({placeholders}) RETURNING *",
+                           *attrs.values())[0]
+            new.update(stored)
         else:
-            _valid(_rows(f"UPDATE c10.{table} SET revoked=true WHERE id=%s AND NOT revoked RETURNING id",
-                         new["id"]))
+            changed = _rows(f"UPDATE c10.{table} SET revoked=true WHERE id=%s AND NOT revoked RETURNING *",
+                            new["id"])
+            _valid(len(changed) == 1)
+            stored = changed[0]
         final = _impact(future, sites, now)
-        _audit(uid, site, op, reason, {"rights": before, "digest": digest},
-               {"rights": final, "project": m["project"], "summary": summary, "record": new,
+        _audit(uid, site, op, reason, {"rights": before, "digest": digest, "record": None if adding else new},
+               {"rights": final, "project": m["project"], "summary": summary, "record": stored,
                 "action": "CREATE_TEST_DRAFT", "mandate": state["admins"][uid]})
         _valid(_impact(future, sites, _now()) == final and _impact(state, sites, _now()) == before)
         return summary
