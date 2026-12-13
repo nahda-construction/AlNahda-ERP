@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><title>أرصدة الافتتاح التجريبية</title></head>
+<body>
+<h1>مختبر الافتتاحيات</h1>
+<p>بيانات اصطناعية للتحضير فقط. لا اعتماد أو ترحيل.</p>
+{% if home %}
+  {% if writer %}<a href="{% url 'oc-preview' %}">معاينة الافتتاحيات</a>{% endif %}
+  <a href="{% url 'oc-history' %}">الدفعة المحفوظة</a>
+{% elif problem %}
+  <p role="alert">تعذر التحضير.
+    {% if problem == "MEMBER_AMOUNT" %}اختلف رصيد الطرف أو المجموعة عن إثباته.
+    {% elif problem == "CONTROL_AMOUNT" %}اختلف إجمالي الحساب عن أصل الأستاذ.
+    {% elif problem == "SOURCE_CHANGED" %}تغيّر الدليل منذ المعاينة.
+    {% elif problem == "DIMENSION" %}لم تتطابق أبعاد المصدر أو فترة القطع.
+    {% else %}الدليل أو مرجعه غير مكتمل.{% endif %} <bdi>{{ problem }}</bdi></p>
+{% else %}
+  <h2>{{ source.reference }} · الإصدار {{ source.revision }}</h2>
+  <p>الأصل {{ source.id }} · الشركة {{ source.company }} · {{ source.currency }}</p>
+  <p>وقت المصدر {{ source.observed }} · القطع بتوقيت القاهرة {{ source.header.day }}
+     · الفترة من {{ source.header.start }} حتى ما قبل {{ source.header.end }}</p>
+  <p>مرجع القطع {{ source.cutoff }} · بصمة الدليل <bdi>{{ result.digest }}</bdi></p>
+  {% if result.id %}<p id="saved">{{ result.state }} {{ result.id }} · {{ result.prepared_at }}</p>{% endif %}
+  <article>
+  {% for key,label,rows in templates %}
+    <section data-template="{{ key }}"><h3>{{ label }}</h3>
+    <table>
+      <thead><tr><th>التفصيل</th><th>الأصل ومبلغه</th><th>الحساب</th><th>المجموع</th><th>الرقابة</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        {% if key == "GL" %}
+          <tr><td>الأستاذ</td><td>{{ r.ref }} {{ r.amount }}</td><td>{{ r.account_code }}</td>
+              <td>{{ r.total }}</td><td>{{ r.amount }}</td></tr>
+        {% else %}
+          <tr><td>{{ r.code }} · {{ r.dimensions.scope }}
+            {{ r.dimensions.instrument|default:"" }} {{ r.dimensions.party|default:"" }}
+            {% if r.dimensions.pool %}مجموعة {{ r.dimensions.pool }} · مالك {{ r.dimensions.owner }}
+              · صنف {{ r.dimensions.material }} {{ r.dimensions.piece|default:"" }}{% endif %}</td>
+            <td>{% for line in r.lines %}{{ line.ref }} {{ line.amount }}<br>{% endfor %}</td>
+            <td>{{ r.account_code }}</td><td>{{ r.total }}</td><td>{{ r.confirmation }} {{ r.expected }}</td></tr>
+        {% endif %}
+      {% endfor %}
+      </tbody>
+    </table></section>
+  {% endfor %}
+  <h3>تفصيل مساعد مستقل عن السلف</h3>
+  {% for key,label,rows in aux %}
+    {% for r in rows %}<p data-aux="{{ key }}">{{ label }} · {{ r.code }} · {{ r.account_code }}
+      {% for line in r.lines %}{{ line.ref }} {{ line.amount }}{% endfor %}
+      · {{ r.total }} مقابل {{ r.confirmation }} {{ r.expected }}</p>{% endfor %}
+  {% endfor %}
+  </article>
+  {% if ticket %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="ticket" value="{{ ticket }}">
+      <button type="submit">حفظ دفعة التحضير عبر {{ result.channel }}</button></form>
+  {% endif %}
+{% endif %}
+</body></html>
