@@ -1,5 +1,16 @@
 # التتبع — مرجع حي
 
+## C11-02 — مطابقة بيانات البداية في المختبر
+
+[القرارات SRS-222–229 و231–232](reference/handover-v1.6/decisions_ledger.md#L260-L270) · [عقد C11-02](reference/c11-02-import-g3.md) · [أدلة القبول والبصمات](acceptance_tests.md#c11-02) · [دليل الإعادة](evidence/c11-02-trial.md).
+
+| شرط القبول | الدليل في #200 |
+| --- | --- |
+| جرد المصادر والحقول والأكواد والوحدات وربط مستند المشروع وبنده | [قالبا Excel وCSV](../tests/c11_formats.py) و[شاشة المعاينة](../tests/c11_trial.html). ستة ملفات اصطناعية معلومة |
+| [UAT-MIG-01/02](reference/handover-v1.6/acceptance_tests.md#L206-L207) و[REC-05/07](reference/handover-v1.6/acceptance_tests.md#L438-L440) | [المطابقة](../tests/c11_domain.py) تربط الملكية بمجموعة التقييم وتفصل الموقع والتاريخ عن التكلفة المحددة والمتوسط. بقي العام بلا مشروع والمالك خارج أصول الشركة |
+| [UAT-MIG-03/04](reference/handover-v1.6/acceptance_tests.md#L208-L209) | [القطع والرقابة من #190](evidence/c06-opening-contract.md) و[المحاضر والأرشيف](../tests/c11_archive.sql). صافي واحد دون حركات تاريخية، استثناءات وتصحيح مرتبط بلا محو |
+| الأذون والرجوع واسترداد الدليل | [مسار المختبر](../tests/c11_web.py) و[رحلة الشاشة](../tests/c11_browser.py). أثبت القبولان ثبات الأعمال والأذون والتراجع الذري. بقي التشغيل المقارن SRS-230 واعتماد الأرصدة و[GAP-30](reference/handover-v1.6/open_blockers.md#L45) خارج القبول |
+
 ## C04-03 — عزل بوابة المالك في المختبر
 
 [SRS-080 و086–088 و091–092 و214](reference/handover-v1.6/decisions_ledger.md) ← [عقد C04-03](reference/c04-03-owner-isolation-g3.md) ← [مسار البحث](../tests/c04_03_portal/routes.py) ← [الرحلة](../tests/c04_03_portal_browser.py) ← [القبول](acceptance_tests.md#c04-03). يقرأ البحث من قائمة #82 الحالية. يختبر #198 انتهاء صلاحية الروابط عند استبدال النسخة أو سحبها وفق #83. يبقى أصل الحصر في #186 داخليًا، وملف الرد الخاص في #184 خارج نتائج البحث وتصدير التقرير.
