@@ -1,0 +1,25 @@
+{% load l10n %}{% localize off %}
+<p>القرار الفني {{ value.decision }} · شهر {{ source.month }} · القطع يوم {{ value.through }}</p>
+{% if source.previous %}<small>السابق المثبت {{ source.previous.receipt }} · {{ source.previous.work }} · {{ source.previous.version }} × سعر {{ source.previous.rate }}</small>{% endif %}
+<table>
+<tr><th>البند</th><th>سابق</th><th>الفترة</th><th>تراكمي</th><th>قيمة سابقة</th><th>قيمة الفترة</th><th>قيمة تراكمية</th></tr>
+{% for row in value.rows %}
+<tr class="row-{{ row.line }}"><td>{{ row.name }} · {{ row.unit }}</td><td>{{ row.prior }}</td><td>{{ row.current }}</td><td>{{ row.quantity }}</td><td>{{ row.previous }}</td><td>{{ row.period }}</td><td>{{ row.total }}</td></tr>
+{% for s in row.slices %}
+<tr><td colspan="7"><small>{{ s.certificate }} · {{ s.part.measure }} · تنفيذ {{ s.part.certified }} · تسجيل {{ s.part.recorded }} · تحقق {{ s.part.verified }} · {{ s.version }} · {{ s.part.qty }} × {{ s.price }} = {{ s.value }}</small></td></tr>
+{% endfor %}{% endfor %}</table>
+{% if value.stage %}<p>مرحلة {{ value.stage.stage }} · {{ value.stage.completion }} · {{ value.stage.by }} · {{ value.stage.amount }}</p>{% endif %}
+<strong>إجمالي الأعمال للفترة {{ value.gross }} · التراكمي {{ value.cumulative }}</strong>
+<p>ملحق {{ source.terms.ref }} · {{ source.terms.version }}</p>
+{% for c in source.terms.components %}
+<small>{{ c.name }} {% if c.status == 'na' %}غير منطبق{% elif c.status == 'confirmed' %}{{ c.value }}{% else %}مجهول{% endif %}</small> ·
+{% endfor %}
+{% if value.net %}
+{% if value.stage %}
+<p>خصم {{ source.terms.components.0.value }} · أساس بعد الخصم وقبل الغرامة {{ value.net.base }} · محتجز المقاول {{ source.terms.components.1.value }}% = {{ value.net.held }} · غرامة {{ source.terms.components.2.value }}</p>
+<p>{{ source.terms.retention.ref }} · السابق {{ source.terms.retention.used }} · المستخدم {{ value.net.used }} من {{ source.terms.retention.cap }} · المتاح {{ value.net.left }}</p>
+<p>{{ source.terms.advance.ref }} · استرداد {{ source.terms.components.3.value }} من {{ source.terms.advance.balance }} · المتبقي {{ value.net.remaining }}</p>
+{% endif %}
+<strong>صافي قبل السداد {{ value.net.due }}</strong>
+{% else %}<p>الصافي محجوب · {{ value.blocked }}</p>{% endif %}
+{% endlocalize %}

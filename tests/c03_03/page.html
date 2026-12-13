@@ -1,0 +1,47 @@
+<!doctype html>
+{% load l10n %}{% localize off %}
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<title>تقييم مستخلص المقاول · مختبر مستقل</title>
+<style>
+body{font:17px/1.7 system-ui;color:#16354a;background:#f2f6f8;margin:auto;padding:24px;max-width:1020px}
+section,form{background:white;border:1px solid #d2dfe8;border-radius:12px;padding:16px;margin:12px 0}
+input,button,select{font:inherit;border:1px solid #89a4af;border-radius:6px;padding:5px 10px;max-width:210px}
+button{background:#075952;color:white;cursor:pointer}label{display:inline-grid;margin:6px}
+table{width:100%;border-collapse:collapse}th,td{padding:6px;text-align:right;border-bottom:1px solid #dae4e8}
+th{background:#dfedf0}strong{color:#165b54}#hold{color:#923706}small{overflow-wrap:anywhere}
+nav{display:flex;gap:16px;flex-wrap:wrap}a{color:#075952}
+</style>
+<h1>تقييم مستخلص المقاول · مختبر مستقل</h1>
+{% if signin %}
+<form method="post">{% csrf_token %}<label>الحساب<input name="username"></label>
+<label>كلمة المرور<input type="password" name="password"></label><button>دخول</button></form>
+{% else %}
+<nav><a href="/P/MAIN/">الأعمال</a><a href="/P/CENT/">اختبار القرش</a>
+<a href="/P/BASIS/">أساس ناقص</a><a href="/P/DATE/">شهادة ناقصة</a><a href="/P/STAGE/">مرحلة معلقة</a></nav>
+<p>تقييم تجريبي فقط · لا اعتماد مالي أو ذمة أو سداد</p>
+{% for entry in history %}
+<section id="saved-{{ entry.cut }}">
+<h2>محفوظ · {{ entry.cut }}</h2>
+<small>{{ entry.actor }} · {{ entry.created|date:"c" }} · {{ entry.receipt }}</small>
+{% include "sheet.html" with value=entry.result source=entry.source only %}
+</section>
+{% endfor %}
+{% if error %}<section id="error">{{ error }}</section>{% endif %}
+{% if preview %}
+<section id="preview">
+<h2>معاينة · {{ index }}</h2>
+{% include "sheet.html" with value=preview source=source only %}
+{% if preview.net and can_save %}
+<form method="post">{% csrf_token %}
+<input type="hidden" name="request" value="{{ request_key }}">
+<input type="hidden" name="token" value="{{ token }}">
+<input type="hidden" name="cut" value="{{ index }}">
+<button>تثبيت التقييم التجريبي</button></form>
+{% endif %}
+</section>
+{% endif %}
+<form method="post" action="/logout/">{% csrf_token %}<button>خروج</button></form>
+{% endif %}
+</html>
+{% endlocalize %}
