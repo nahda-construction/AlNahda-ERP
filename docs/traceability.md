@@ -1,5 +1,9 @@
 # التتبع — مرجع حي
 
+## C08-05 — مصادر العمالة والأجر في المختبر
+
+SRS-146–153/169 وBR-032، شق العمالة من UAT-COST-11 وUAT-OTH-04: مصدر حضور/إنتاج مؤهل، كشوف دورية ومراجعة وسلف وتوزيع بلا ازدواج، وإحالة C06 بلا ترحيل حي. [#211](https://github.com/nahda-construction/AlNahda-ERP/pull/211) · [عقد G3](reference/c08-05-labour-g3.md) · [دليل المختبر](evidence/c08-05-labour.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49102817446) · [القبول](acceptance_tests.md#c08-05). لا يغلق مسار المعدات أو GAP‑26/13.
+
 ## C02-07 — انتقال الملكية والتقييم في المختبر
 
 INV-D05 وBR-024 وWF-08 وUAT‑INV‑13 لرقابة أهلية وحقوق الطرفين والقبض الجزئي، وINV-D01 وDM-D05=B لتقييم المستلم وفصل السند والمقابل وتصحيح المصدر دون انتشار. [#210](https://github.com/nahda-construction/AlNahda-ERP/pull/210) · [عقد G3](reference/c02-07-owner-transfer-g3.md) · [دليل الإعادة](evidence/c02-07-owner-transfer.md) · [دفع main المطابق، شرط قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49101167155) · [نتائج القبول](acceptance_tests.md#c02-07--انتقال-بين-المالكين). لا إقفال GAP‑08/15/17 أو FIN تشغيليًا.

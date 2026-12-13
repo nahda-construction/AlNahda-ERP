@@ -1,5 +1,9 @@
 # حالة مشروع ERP ونقطة الاستئناف
 
+## العمالة والأجور C08-05 في المختبر
+
+دُمج [#211](https://github.com/nahda-construction/AlNahda-ERP/pull/211) عند `2be488285cd6edf85e124de6fa57d2cd3379d11c` بشجرة رأس القبول، [#211](https://github.com/nahda-construction/AlNahda-ERP/pull/211) · [عقد G3](reference/c08-05-labour-g3.md) · [دليل المختبر](evidence/c08-05-labour.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49102817446). [القبول المستقل](acceptance_tests.md#c08-05). الإقفال مختبري فقط ويُحتسب بعد تحقق دفع الكود ثم التوثيق المطابقين. لا تفعيل رواتب أو صرف.
+
 ## إقفال C02-07 مختبريًا
 
 دُمج [#210](https://github.com/nahda-construction/AlNahda-ERP/pull/210) بشجرة رأس القبول في `8b4599677cf29484110e5fb6f487f4e1393b1f59`؛ [#210](https://github.com/nahda-construction/AlNahda-ERP/pull/210) · [عقد G3](reference/c02-07-owner-transfer-g3.md) · [دليل الإعادة](evidence/c02-07-owner-transfer.md) · [دفع main المطابق، شرط قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49101167155). يستكمل الشواهد السابقة ويقفل الصف المختبري بعد دمج هذا التوثيق ونجاح دفعه، بلا تفعيل للعمليات المالية.
