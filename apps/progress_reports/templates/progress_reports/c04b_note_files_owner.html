@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ report.title }}</title>
+<main>
+  <a href="{% url 'synthetic_owner_reports:reports' %}">العودة إلى التقارير</a>
+  <h1 id="title">{{ report.title }}</h1>
+  <p id="summary">{{ report.summary|linebreaksbr }}</p>
+  {% for reply in replies %}
+    <section data-receipt="{{ reply.note }}">
+      <h2>رد على ملاحظتك</h2>
+      <p>رقم الإيصال <bdi>{{ reply.note }}</bdi></p>
+      <p class="excerpt">{{ reply.text }}</p>
+      {% if reply.image %}
+        <a class="private-file" href="{% url 'synthetic_owner_reports:note_file' report.id reply.note reply.image %}">تنزيل صورة الرد (PNG)</a>
+      {% endif %}
+    </section>
+  {% endfor %}
+  <section>
+    <h2>ملاحظة على هذه النسخة</h2>
+    <form id="note-form" method="post" action="{% url 'synthetic_owner_reports:note' report.id %}">
+      {% csrf_token %}
+      <input type="hidden" name="request_key" value="{{ note_request_key }}">
+      <label for="owner_note">نص الملاحظة</label>
+      <textarea id="owner_note" name="note" maxlength="800" required></textarea>
+      <button type="submit">إرسال الملاحظة</button>
+    </form>
+  </section>
+  <section>
+    <h2>استلام التقرير</h2>
+    <p>تأشير الاستلام مستقل عن إرسال ملاحظة ولا يعني اعتمادًا ماليًا.</p>
+    {% if received %}
+      <p role="status" id="received">تم تأشير استلام هذه النسخة.</p>
+    {% else %}
+      <form method="post" id="receipt">{% csrf_token %}
+        <button type="submit">تأشير استلام هذه النسخة</button>
+      </form>
+    {% endif %}
+  </section>
+</main></html>
