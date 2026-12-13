@@ -1,0 +1,53 @@
+<!doctype html>
+{% load l10n %}{% localize off %}
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<title>اعتماد مستخلص المقاول · مختبر مستقل</title>
+<style>
+body{font:17px/1.7 system-ui;color:#16354a;background:#f2f6f8;margin:auto;padding:24px;max-width:1020px}
+section,form{background:white;border:1px solid #d2dfe8;border-radius:12px;padding:16px;margin:12px 0}
+input,button,select{font:inherit;border:1px solid #89a4af;border-radius:6px;padding:5px 10px;max-width:210px}
+button{background:#075952;color:white;cursor:pointer}label{display:inline-grid;margin:6px}
+table{width:100%;border-collapse:collapse}th,td{padding:6px;text-align:right;border-bottom:1px solid #dae4e8}
+th{background:#dfedf0}strong{color:#165b54}#hold{color:#923706}small{overflow-wrap:anywhere}
+nav{display:flex;gap:16px;flex-wrap:wrap}a{color:#075952}
+</style>
+<h1>اعتماد مستخلص المقاول · مختبر مستقل</h1>
+{% if signin %}
+<form method="post">{% csrf_token %}<label>الحساب<input name="username"></label>
+<label>كلمة المرور<input type="password" name="password"></label><button>دخول</button></form>
+{% else %}
+<nav><a href="/P/MAIN/">المستخلص</a><a href="/P/PARTIAL/">فاتورة متداخلة</a>
+<a href="/P/BEFORE/">فاتورة سابقة</a><a href="/P/MISSING/">دون تقييم</a>
+<a href="/P/BASIS/">صافي مجهول</a><a href="/P/CENT/">تقييم مستقل</a></nav>
+<p>شاهد اصطناعي · لا قيد أو ذمة أو سداد أو مطالبة مالك</p>
+{% if error %}<section id="error">{{ error }}</section>{% endif %}
+{% if origin %}
+<section id="evidence">
+<small>يوم العينة {{ day|date:"Y-m-d" }} · إيصال التقييم {{ origin }}<br>بصمة النسخة {{ stamp }}<br>الأصل {{ source.scope }} · الإسناد {{ source.order }}</small>
+{% include "sheet.html" with value=value source=source only %}
+</section>
+{% if overlap %}
+<section id="overlap">الأجزاء المتداخلة {{ overlap|join:"، " }}</section>
+<section id="preserved">دليل محفوظ دون استحقاق جزئي {{ preserved|join:"، " }}</section>
+{% endif %}
+{% if review %}<section id="review">مراجعة مالية · {{ review.1 }} · {{ review.3|date:"c" }}<br><small>{{ review.0 }}</small></section>{% endif %}
+{% if decision %}
+<section id="approved">
+<strong>استحقاق المقاول قبل السداد {{ decision.3 }} EGP</strong>
+<p>تاريخ الاستحقاق المختبري {{ decision.6|date:"Y-m-d" }} · اعتماد المدير {{ decision.1 }} · {{ decision.2|date:"c" }} · وقت تسجيل الواقعة {{ decision.4|date:"c" }}</p>
+<small>{{ decision.0 }}</small>
+</section>
+{% elif eligible %}
+<form id="command" method="post">{% csrf_token %}
+<input type="hidden" name="action" value="{{ duty }}">
+<input type="hidden" name="origin" value="{{ origin }}">
+<input type="hidden" name="token" value="{{ token }}">
+<input type="hidden" name="request" value="{{ request_key }}">
+<button>{% if duty == "review" %}تثبيت المراجعة المالية{% else %}اعتماد المستخلص كاملًا وتسجيل الاستحقاق المختبري{% endif %}</button></form>
+{% endif %}
+{% endif %}
+<form method="post" action="/logout/">{% csrf_token %}<button>خروج</button></form>
+{% endif %}
+</html>
+{% endlocalize %}
