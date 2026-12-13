@@ -154,6 +154,20 @@ def controls(admin,web,pool):
             post("RACE",dict(form,request=key,token="changed"))
     assert counts(admin,"RACE")== (1,4,2)
     print("PASS concurrent replay, response loss and conflicting transport")
+    with refused(RuntimeError), admin.transaction():
+        admin.execute("UPDATE auth_user SET is_active=false WHERE username='valuer'")
+        future = pool.submit(post,"RACE",form_for_race)
+        wait(admin)
+        raise RuntimeError("rollback leaves current actor eligible")
+    assert future.result()==receipt
+    with admin.transaction():
+        admin.execute("UPDATE auth_user SET is_active=false WHERE username='valuer'")
+        future = pool.submit(post,"RACE",form_for_race)
+        wait(admin)
+    with refused(Denied):
+        future.result()
+    admin.execute("UPDATE auth_user SET is_active=true WHERE username='valuer'")
+    print("PASS actor rollback vs deactivation during receipt wait")
     for code,sql in [
         ("CHANGE","UPDATE packet SET evidence=jsonb_set(evidence,'{parts,0,qty}','\"7\"') WHERE project='T' AND code='CHANGE'"),
         ("CLOSE","UPDATE packet SET closed=true WHERE project='T' AND code='CLOSE'"),

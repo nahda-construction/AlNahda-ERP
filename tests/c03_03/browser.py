@@ -4,6 +4,10 @@ import os
 from playwright.sync_api import expect, sync_playwright
 
 
+from psycopg.types.json import Jsonb
+
+from .domain import digest
+from .fixtures import packet
 from .setup import VALUATION_SETUP, connect
 
 
@@ -86,6 +90,27 @@ def journey(browser,db):
     assert db.execute("SELECT count(*) FROM covered WHERE project='P'").fetchone()==(7,)
     print("PASS PG readback",rows)
     page.context.close()
+
+    # Fixture owner changes the source, never the web role. The replacement party
+    # has an active grant but must see none of the original saved statement.
+    old = db.execute("SELECT seal,evidence FROM packet WHERE project='P' AND code='MAIN'").fetchone()
+    replacement = packet("P","MAIN","ELSE")
+    db.execute("UPDATE packet SET party='ELSE',seal=%s,evidence=%s WHERE project='P' AND code='MAIN'",
+               (digest(replacement),Jsonb(replacement)))
+    try:
+        for actor in ("other","valuer"):
+            denied = login(browser,actor)
+            assert denied.goto("/P/MAIN/").status==403
+            body = denied.inner_text("body")
+            assert receipt not in body and "3545" not in body and "P/SUB" not in body
+            denied.context.close()
+    finally:
+        db.execute("UPDATE packet SET party='SUB',seal=%s,evidence=%s WHERE project='P' AND code='MAIN'",
+                   (old[0],Jsonb(old[1])))
+    restored = login(browser,"valuer")
+    shown(restored,"#saved-1",receipt)
+    restored.context.close()
+    print("PASS contractor replacement denied prior history to both parties; original receipt restored")
 
 
 if not VALUATION_SETUP or not __debug__:

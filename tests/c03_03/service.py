@@ -40,6 +40,9 @@ def snapshot(db,project,code,actor):
         SELECT cut,actor,receipt,result,created,witness FROM valuation
         WHERE project=%s AND code=%s ORDER BY cut
     """,(project,code))]
+    # A replacement packet must never transfer the former contractor's history.
+    if any(entry["source"].get("scope")!=src["scope"] for entry in history):
+        raise Denied
     index = len(history)+1
     token = digest([project,code,actor,duty,src,seal,closed,index])
     state = dict(source=src,history=history,token=token,request_key=uuid4().hex,
