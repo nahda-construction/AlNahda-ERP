@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<title>التخطيط | مختبر النهضة</title>
+<style>
+body{font:17px/1.7 system-ui;color:#16354a;background:#f2f6f8;margin:auto;padding:24px;max-width:1150px}
+section,article,form{background:white;border:1px solid #d2dfe8;border-radius:12px;padding:16px;margin:12px 0}
+input,button,select{font:inherit;border:1px solid #89a4af;border-radius:6px;padding:4px 9px;max-width:200px}
+button{background:#075952;color:white;cursor:pointer}label{display:inline-grid;margin:6px}
+table{width:100%;border-collapse:collapse}th,td{padding:6px;text-align:right;border-bottom:1px solid #dae4e8}
+th{background:#dfedf0}.risk{color:#953604}small{overflow-wrap:anywhere}bdi{white-space:nowrap}
+</style>
+<h1>البرنامج الزمني · مختبر الجدولة</h1>
+{% if signin %}
+<form method="post">{% csrf_token %}<label>المستخدم<input name="username"></label>
+<label>كلمة المرور<input type="password" name="password"></label><button>دخول</button></form>
+{% else %}
+<p>مشروع {{ project }} · إصدار المصادر {{ edition }} · {{ duty }} · القاهرة</p>
+<p>ساعات البداية {{ source.calendar.hours|join:"، " }} · عطلة {{ source.calendar.holidays|join:"، "|default:"—" }} · توقف ساعة {{ source.calendar.stops|join:"، "|default:"—" }}</p>
+{% if comparison %}
+<section id="compare"><h2>مقارنة المواعيد المعتمدة</h2>
+<table><tr><th>النشاط</th><th>الأساس</th><th>الحالي</th><th>الفعلي وسنده</th></tr>
+{% for key,base,current,actual in comparison %}
+<tr id="row-{{ key }}"><td>{{ key }}</td>
+<td><bdi>{{ base.start }}</bdi><br><bdi>{{ base.finish }}</bdi></td>
+<td><bdi>{{ current.start }}</bdi><br><bdi>{{ current.finish }}</bdi></td>
+<td>{% if actual %}<bdi>{{ actual.start }}</bdi><br><bdi>{{ actual.finish }}</bdi> · {{ actual.origin }}/{{ actual.version }}{% else %}غير مثبت{% endif %}</td></tr>
+{% endfor %}</table></section>
+{% endif %}
+{% if duty == "planner" and not pending %}
+<form method="post" id="submit">{% csrf_token %}
+<input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="submit">
+<h2>{% if approved %}مراجعة زمنية بعد تأخير B{% else %}تقديم خط الأساس{% endif %}</h2>
+<p dir="ltr">W1: A (4h), B · W2: C (2h), D (2h) · A → B FS+1 · A → C SS+2 · B,C → D FS</p>
+<label>مدة B بالساعات<input type="number" name="hours" min="1" value="3" required></label>
+<label>الشبكة<select name="mode"><option value="normal">الشبكة الأصلية</option><option value="cycle">اختبار إضافة D إلى A</option></select></label>
+<label>سبب التقديم<input name="reason" required></label><button>إرسال للمراجعة</button></form>
+{% if approved %}
+<form method="post" id="record">{% csrf_token %}
+<input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="record">
+<h2>سجل المتابعة</h2>
+<label>النوع<select name="kind">{% for k in kinds %}<option>{{ k }}</option>{% endfor %}</select></label>
+<label>النشاط<select name="node">{% for k in "ABCD" %}<option>{{ k }}</option>{% endfor %}</select></label>
+<label>المسؤول<input name="owner" required></label><label>الموعد<input name="due" type="date" required></label>
+<label>الأولوية<select name="priority"><option>عالية</option><option>عادية</option></select></label>
+<label>الحالة<select name="status"><option>مفتوح</option><option>قيد المعالجة</option><option>موثق</option></select></label>
+<label>الأطراف<input name="parties" required></label><label>السبب<input name="reason" required></label>
+<label>المدة بالساعات<input name="duration" type="number" required min="0"></label>
+<label>الأثر<input name="impact" required></label><label>التصحيح<input name="remedy" required></label>
+<button>تسجيل</button></form>
+{% endif %}{% endif %}
+{% for e in history %}
+<article id="event-{{ e.seq }}">
+<strong>{{ e.seq }} · {{ e.action }} · {{ e.actor }}</strong> <bdi>{{ e.created }}</bdi>
+{% if e.payload.plan %}
+<h2>{{ e.payload.reason }} · {{ e.payload.plan.total }} ساعات عمل · إصدار {{ e.payload.edition }}
+{% if e.payload.cause %} · تأخير رقم {{ e.payload.cause }}{% endif %}</h2>
+<p>الروابط {% for a,b,t,g in e.payload.plan.edges %}<bdi>{{ a }} → {{ b }} {{ t }} ({{ g }})</bdi> · {% endfor %}</p>
+<strong>المسار الحرج <bdi dir="ltr">{{ e.payload.plan.critical|join:" · " }}</bdi></strong>
+<table><tr><th>بند / نشاط</th><th>مدة</th><th>البداية</th><th>النهاية</th><th>أبكر / آخر بدء</th><th>هامش</th></tr>
+{% for k,v in e.payload.plan.rows.items %}<tr class="task-{{ k }}"><td>{{ v.item }} / {{ k }}</td><td>{{ v.hours }}</td>
+<td><bdi>{{ v.start }}</bdi></td><td><bdi>{{ v.finish }}</bdi></td><td>{{ v.es }} / {{ v.ls }}</td><td>{{ v.slack }}</td></tr>{% endfor %}</table>
+{% for link in e.payload.plan.links %}<div>{{ link.activity }} · {{ link.kind }} {{ link.origin }}/{{ link.version }} · <bdi>{{ link.available }}</bdi>
+{% if link.risk %}<b class="risk">خطر تأخير</b>{% else %}في الموعد{% endif %}</div>{% endfor %}
+{% else %} · نسخة {{ e.payload.proposal }}
+{% if e.payload.record %}{% with r=e.payload.record %}
+<p>{{ r.kind }} · {{ r.node }} · {{ r.owner }} · {{ r.priority }} · {{ r.due }} · {{ r.status }} · {{ r.parties }} · {{ r.reason }} · {{ r.duration }} ساعة · {{ r.impact }} · {{ r.remedy }}</p>
+{% endwith %}{% else %}<small>{{ e.payload.version }}</small>{% endif %}
+{% endif %}<small>إيصال {{ e.receipt }}</small></article>
+{% endfor %}
+{% if last == "submit" and duty == "reviewer" or last == "review" and duty == "manager" %}
+<form method="post" id="decision">{% csrf_token %}
+<input type="hidden" name="token" value="{{ token }}">
+{% if duty == "manager" %}<button name="action" value="approve">اعتماد النسخة {{ pending.seq }}</button>
+{% else %}<button name="action" value="review">مراجعة النسخة {{ pending.seq }}</button>{% endif %}
+</form>{% endif %}
+<form method="post" action="/logout/">{% csrf_token %}<button>خروج</button></form>
+{% endif %}
+</html>
