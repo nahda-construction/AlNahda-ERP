@@ -1,5 +1,31 @@
 # نتائج القبول ومراجع الاختبار
 
+## C10-04
+
+اكتمل القبول المختبري لعمليات [#15](https://github.com/nahda-construction/AlNahda-ERP/pull/15) الأربع القائمة بموجب [عقد القبول](reference/c10-04-integration-g3.md). أضاف [#194](https://github.com/nahda-construction/AlNahda-ERP/pull/194) اختبارات ووثائق فقط. رأس القبول `ba1e3f86a2b0e3b3ef0551fb1eb3e56909a584ed` ودمج `e27e3f79421cdc731f7fe4956010842e32cdc295` يشتركان في الشجرة `587ace5c0baff737f792add4b4005f409b9bd002`. راجع [دليل الإعادة](evidence/c10-04-integration.md) و[فحوص الطلب](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49068403797) و[دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49069361292).
+
+### البوابات في ١٣ ديسمبر ٢٠٢٦ بتوقيت UTC
+
+- 04:35 قرار الإدارة بتطبيق الطريقة حزمةً حزمةً (06:35 بالقاهرة). 04:37 تحقق أساس القراءة #192 ودفعه. راجع A وB التصميم استقلالًا في 04:38 ثم اتفقا في 04:39 على إعادة حساب بصمة المصدر وفصل حق الوثيقة عن الاستخدام. أجاز الحاسم المستقل التغطية والأذون 04:39:45. سبق [العقد](https://github.com/nahda-construction/AlNahda-ERP/commit/b5dd246bcc2f238beaa7ca7dd16450d26c626c83) التنفيذ في 04:40:29. أُدخل أساس #193 التوثيقي `584d455` في 04:42:25.
+- ثبّت المنفذ الرأس في 04:46 وأتم الإعادة 04:46:58. فحص مراجع مستقل الكود والعزل والتاريخ من 04:46:30 إلى 04:46:44 دون مانع. فُتح الطلب 04:47:56.
+- أعاد المراجعان الرحلة كاملة على نسختين نظيفتين وعنقودين مستقلين على المضيف السحابي نفسه بالتتابع لاشتراك المنفذ. شملت إعادة كل منهما PostgreSQL 18.7 وChromium 156 وHTTPS بدور S1-05 المقيد وفحص Django والمخطط و١٠/١٠ من S1-11 وتنظيف العنقود ومواد TLS.
+
+| المراجع | الفترة | المستند الاصطناعي | محور التحقق |
+| --- | --- | --- | --- |
+| A | 04:47:25–04:48:10 | `TST-f74a57f1-ae92-4ef8-a5e2-d177766ee8c6` | OpenAPI 3.1.0 وخمسة أصول محلية وسحب كل حق مع بقاء الآخر |
+| B | 04:47:36–04:48:57 شاملة انتظار المنفذ | `TST-ce50bdc5-3495-4fdc-8bef-d01fe780b466` | من بند المشروع إلى قرار المدير وبقاء التاريخ بعد منع الاسترجاع والإعادة في الجلسة القائمة |
+
+طابق كل قبول بصمة المدخل مع الإيصال وحدث الإنشاء. بعد قرار المدير أعادت القراءة `APPROVED` والإعادة المطابقة `201 DRAFT` والتعارض `409`. بقي مستند واحد وسطر وإيصال وحدثان بلا ملف. يقتصر التفرد على الفاعل والمشروع والعملية والمفتاح.
+
+طُلبت [مراجعة GitHub](https://github.com/nahda-construction/AlNahda-ERP/pull/194#issuecomment-7666311848) في 04:57:48. اكتملت فحوص الطلب الأربع في 04:57:53 ووصل [إيصال المراجعة بلا مانع](https://github.com/nahda-construction/AlNahda-ERP/pull/194#issuecomment-7666327306) في 04:58:55. جعل المنسق الطلب جاهزًا في 04:59:36 ودمجه محميًا في 04:59:47. أُنشئ تشغيل الدفع في 04:59:49. اكتمل الدفع ٤/٤ في 05:10:54 بعد ١١ دقيقة و٧ ثوانٍ من الدمج. تتداخل مدد الوظائف ولا تُجمع.
+
+| وظيفة دفع #194 | بدء التنفيذ | النهاية | المدة بالدقائق والثواني |
+| --- | --- | --- | --- |
+| [S1-13](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49069361292/job/150939104819) | 05:03:30 | 05:09:02 | 5:32 |
+| [PostgreSQL 18](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49069361292/job/150939104808) | 05:03:37 | 05:07:18 | 3:41 |
+| [S1-12](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49069361292/job/150939104676) | 05:04:50 | 05:10:00 | 5:10 |
+| [S1-10](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49069361292/job/150939104867) | 05:08:55 | 05:10:53 | 1:58 |
+
 ## C10-01
 
 **إقفال مختبري لشاشة صلاحيات المواقع.** [#192](https://github.com/nahda-construction/AlNahda-ERP/pull/192) عند `c7f1306ca8f4b882eb041a458a87075ffa1b27c3` · [اختبارا قبول الشاشة](https://github.com/nahda-construction/AlNahda-ERP/pull/192#قبولان-مستقلان-على-الرأس-المحدد) · [دليل الإعادة](evidence/c10-01-permissions.md) · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49065341265). طابقت شجرة الدمج رأس القبول `9aa16f7fa113260fc46c4b2635e4829c83784f32` بلا فرق. نجحت [فحوص الطلب](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49064240177) و[مراجعة Codex](https://github.com/nahda-construction/AlNahda-ERP/pull/192#issuecomment-7665409652). صُحّح تسجيل حالة السحب السابقة وأعاد المراجع المستقل فحصها على رأس القبول.
