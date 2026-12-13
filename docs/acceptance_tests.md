@@ -1,5 +1,9 @@
 # نتائج القبول ومراجع الاختبار
 
+## C02-05
+
+[#217](https://github.com/nahda-construction/AlNahda-ERP/pull/217) · [عقد G3](reference/c02-05-stocktake-g3.md) · [دليل المختبر](evidence/c02-05-stocktake.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49115683617). [قبولان مستقلان ومراجعة الفرق](https://github.com/nahda-construction/AlNahda-ERP/pull/217#issuecomment-7673087429)؛ [مراجعة Codex للرأس](https://github.com/nahda-construction/AlNahda-ERP/pull/217#issuecomment-7673055615)؛ [فحوص PR ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49114878965). القبولان على الرأس `675458334dff24e7b666affc2c1c95b6a04db48f` في قاعدتين PostgreSQL 18.7 مستقلتين مع Chromium، آخرهما 13:23:07 UTC. محضر جرد مؤرخ؛ لا تعديل عند العد؛ حركة واحدة مرتبطة بعد اعتماد المدير، من ٥٠/٥٠٠٠ إلى ٤٨/٤٨٠٠. هوية القطعة المعينة وتكلفتها من سندها، وحجب التسوية عند غياب السند أو غلق الفترة. لا تحميل مسؤولية أو قيد أو إقفال GAP‑15/FIN. التزامن والتراجع أثبتهما اختبار الخدمة وقاعدة البيانات دون نسبتهما لتجربة الشاشة.
+
 ## C08-01
 
 [#215](https://github.com/nahda-construction/AlNahda-ERP/pull/215) · [عقد G3](reference/c08-01-cpm-g3.md) · [دليل المختبر](evidence/c08-01-cpm.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49107752385). [قبولان مستقلان ومراجعة الفرق](https://github.com/nahda-construction/AlNahda-ERP/pull/215#issuecomment-7671853891) على الرأس `a7815bc080882a598fdbbf0fb3df0d2780879027` في قاعدتين PostgreSQL 18.7 نظيفتين مع Chromium؛ آخرهما 12:03:45 UTC. ثبت الحرج ABD وهامش C أربع ساعات، ثم ست ساعات بعد مراجعة محفوظة، وتقويمان وعلاقات وتوقيتات وتحقق رفض التقويم النافد والتبعية الدائرية. [مراجعة Codex](https://github.com/nahda-construction/AlNahda-ERP/pull/215#issuecomment-7671843219) و[فحوص الرأس ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49107197388). لا تشغيل أو إقفال GAP‑23.

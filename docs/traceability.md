@@ -1,5 +1,9 @@
 # التتبع — مرجع حي
 
+## C02-05 — الجرد والتسوية الرقابية
+
+SRS‑027/190 وBR‑026 وUAT‑INV‑16. محضر جرد مؤرخ؛ لا تعديل عند العد؛ حركة واحدة مرتبطة بعد اعتماد المدير، من ٥٠/٥٠٠٠ إلى ٤٨/٤٨٠٠. هوية القطعة المعينة وتكلفتها من سندها، وحجب التسوية عند غياب السند أو غلق الفترة. لا تحميل مسؤولية أو قيد أو إقفال GAP‑15/FIN. [#217](https://github.com/nahda-construction/AlNahda-ERP/pull/217) · [عقد G3](reference/c02-05-stocktake-g3.md) · [دليل المختبر](evidence/c02-05-stocktake.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49115683617) · [القبول](acceptance_tests.md#c02-05).
+
 ## C08-01 — المسار الحرج والتقويم في المختبر
 
 SRS-066–069 و074/075/078؛ الشق الزمني من UAT-OTH-01 وUAT-SCOPE-01 وAUD-UAT-06. ربط تقويم عمل وفواصل وتبعيات وخط أساس ومراجعة لاحقة دون محو التاريخ، وسجل مخاطر وتأخير ومصادر توريد وموارد. [#215](https://github.com/nahda-construction/AlNahda-ERP/pull/215) · [عقد G3](reference/c08-01-cpm-g3.md) · [دليل المختبر](evidence/c08-01-cpm.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49107752385) · [القبول](acceptance_tests.md#c08-01). لا استنتاج لإقفال C08-02 أو GAP‑23 أو EVM.
