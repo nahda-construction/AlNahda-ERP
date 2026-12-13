@@ -1,0 +1,20 @@
+{% if line %}
+<section id="evidence">
+  <h2>دليل الحصر الفني الداخلي · R2</h2>
+  <p>مرجع القياس <bdi>{{ line.reference }}</bdi> · الكمية المراجعة <b id="quantity">{{ line.quantity }}</b> <bdi id="unit">{{ line.unit }}</bdi></p>
+  <p>الإصدار <bdi>{{ line.revision }}</bdi> · البند <bdi>{{ line.line }}</bdi></p>
+  <p>بصمة الدليل <bdi>{{ line.digest }}</bdi></p>
+</section>
+{% else %}
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><title>تقرير تقدم من الحصر المراجع</title>
+<main><a href="{% url 'progress_reports:my_drafts' %}">مسوداتي</a>
+<h1>تقرير تقدم من الحصر المراجع</h1>
+<p>يُربط قياس R2 تلقائيًا حسب البند وفترة التقرير. الحفظ داخلي فقط.</p>
+{% if original %}<p>{{ original.item }} · {{ original.first }} إلى {{ original.last }}</p>
+<p>سبب التعديل {{ original.reason }}</p>{% endif %}
+<form method="post">{% csrf_token %}{{ form.as_p }}
+  <input type="hidden" name="evidence" value="{{ evidence }}">
+  <button type="submit">{% if original %}حفظ النسخة البديلة{% else %}حفظ المسودة الداخلية{% endif %}</button>
+</form></main></html>
+{% endif %}
