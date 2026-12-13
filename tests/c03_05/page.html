@@ -1,0 +1,32 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="UTF-8">
+<title>تصحيح المستخلص | مختبر</title>
+<style>body{font:18px/1.7 sans-serif;max-width:62rem;margin:auto;padding:2rem;background:#f3f7f9;color:#13324a;overflow-wrap:anywhere}
+article,section{padding:1rem;background:white;margin:1rem 0;border-right:5px solid #16766e}
+button,a{padding:.6rem;color:#125951} button{font:inherit} strong{color:#953515} bdi{display:inline-block}</style>
+<h1>تصحيح المستخلص · عينة بلا أثر مالي</h1>
+{% if signin %}
+<form method="post">{% csrf_token %}<label>الحساب<input name="username"></label>
+<label>كلمة المرور<input type="password" name="password"></label><button>دخول</button></form>
+{% else %}
+<nav><a href="/P/MAIN/">المركب</a><a href="/P/CHAIN/">المتتابع</a><a href="/P/OVER/">زيادة مدفوعة</a>
+<a href="/P/CLOSED/">فترة مقفلة</a><a href="/P/HOLD/">أثر معلق</a></nav>
+<section id="origin">المستخلص {{ scope }} · {{ source.order }} · {{ actor }}
+<p>اعتماد {{ source.event_day }} · {{ source.decision }}</p>
+<p>التقييم {{ source.origin }} {{ source.review }}</p>
+إجمالي الأصل {{ base.gross }} وصافيه {{ base.due }} {{ source.currency }}
+{% if base.terms %}<details><summary>ملحق الأصل {{ base.terms.version }}</summary>
+{{ base.components }} {{ base.terms }}</details>{% endif %}
+<p>محضر {{ voucher.id }} · {{ voucher.day }} · المدفوع {{ voucher.amount }} · القطع {{ source.through }}</p></section>
+{% for item in history %}
+<article class="history">إصدار تصحيح {{ forloop.counter }} · {{ item.receipt }}
+{% include "difference.html" with item=item %}</article>
+{% endfor %}
+{% if details %}
+<section id="pending">معاينة على الساري {{ parent }}
+{% include "difference.html" with item=details %}
+{% for error in details.errors %}<strong>{{ error }} · النفاذ محجوب</strong>{% endfor %}
+<p id="draft">إيصال المسودة {{ done.draft }}</p><p id="review">المراجعة المالية {{ done.review }}</p>
+{% if eligible %}<form id="command" method="post">{% csrf_token %}
+<input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="request" value="{{ request_key }}">
+<button name="action" value="{{ role }}">{% if role == "draft" %}حفظ المسودة{% elif role == "review" %}مراجعة مالية{% else %}اعتماد التصحيح المختبري{% endif %}</button></form>{% endif %}
+</section>{% endif %}{% endif %}</html>

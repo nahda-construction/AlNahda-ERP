@@ -1,0 +1,10 @@
+<h3>{{ item.doc.reason }} · {{ item.doc.id }} · {{ item.doc.day }}</h3>
+<p>{{ item.doc.measurement.work }} · {{ item.doc.measurement.original }} · {{ item.doc.measurement.ref }} من {{ item.doc.measurement.old }} إلى {{ item.result.qty }}
+{{ item.doc.annex.id }}</p>
+<p>الإجمالي {{ item.result.gross }} · الصافي {{ item.result.due }} · الفرق <bdi>{{ item.result.delta }}</bdi></p>
+{% with c=item.result.components %}{% if c %}
+<p>خصم {{ c.discount }} · أساس {{ c.base }} · محتجز {{ c.held }} · متاح السقف {{ c.left }} · غرامة {{ c.fine }}
+· استرداد {{ c.recover }} · رصيد السلفة {{ c.remaining }}</p>{% endif %}{% endwith %}
+<p>المدفوع {{ item.result.paid }} · الرصيد السابق {{ item.result.prior_balance }} · المتبقي {{ item.result.balance }}
+{% if item.result.excess != "0.00" %}<strong>زيادة مدفوعة للمراجعة {{ item.result.excess }}</strong>{% endif %}</p>
+<details><summary>حصر الآثار</summary>{{ item.doc.impact_ref }} {{ item.doc.effects }}</details>
