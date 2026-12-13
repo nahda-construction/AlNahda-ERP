@@ -1,5 +1,9 @@
 # نتائج القبول ومراجع الاختبار
 
+## C08-06
+
+[#213](https://github.com/nahda-construction/AlNahda-ERP/pull/213) · [عقد G3](reference/c08-06-equipment-g3.md) · [دليل الإعادة](evidence/c08-06-equipment.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49105200920). نجح اختبارا شاشة مستقلان عند 11:29:01 و11:29:04 UTC على PostgreSQL 18.7 وChromium عند الرأس `858f1433ad2d99b9d255954ee21457e1da7aa910` بعد تصحيح إحالة مصدر التقدير. التكلفة 2000 متضمنة وقود 500 مقابل 2500 عند استقلال الوقود، ومطابقة التقدير والفعلي والحقوق والعهد. [مراجعة Codex](https://github.com/nahda-construction/AlNahda-ERP/pull/213#issuecomment-7671378913) و[فحوص PR ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49104041023). لا ترحيل أو صلاحية حية.
+
 ## C08-05
 
 [#211](https://github.com/nahda-construction/AlNahda-ERP/pull/211) · [عقد G3](reference/c08-05-labour-g3.md) · [دليل المختبر](evidence/c08-05-labour.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49102817446). نجحت رحلتان مستقلتان على Chromium وPostgreSQL 18.7 في قاعدتين نظيفتين، على الرأس `4450821524e8d5cea6a95abe51f97520a29a9660` عند 11:10:01 UTC. كشف اصطناعي 4800 إجماليًا و4680 صافيًا؛ بقيت تكلفة العشر ساعات 1000 بعد إشعار الدفع الوهمي، و150 سلفة سُوّيت دون خصم مكرر. [مراجعة Codex](https://github.com/nahda-construction/AlNahda-ERP/pull/211#issuecomment-7671123107) و[فحوص الرأس ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49102265941). لا دفع أو ترحيل فعلي.
