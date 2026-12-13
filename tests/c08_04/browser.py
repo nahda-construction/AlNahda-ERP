@@ -164,6 +164,11 @@ def journey(db, lot, pages):
     expect(planner.locator("html")).to_have_attribute("dir", "rtl")
     for ref in ("SI-01", "CH-01", "W2", "D01/B", "BUD-01", "ACT-01", "5000.00", "3 أيام"):
         expect(planner.locator("body")).to_contain_text(ref)
+    instruction = planner.locator("#site-instruction")
+    for ref in ("SI-01", "المكتب الفني", "رئيس العمال", "محاذاة الفاصل", "W2", "تم التحقق من المحاذاة"):
+        expect(instruction).to_contain_text(ref)
+    expect(instruction.locator("form,button,input")).to_have_count(0)
+    print("PASS", lot, "SI-01 source, recipient, work, required action and status read only")
     expect(planner.locator("#close")).to_have_count(0)
     stale_page = planner.context.new_page()
     stale = prepare(stale_page, lot, "plan", PLAN)
