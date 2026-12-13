@@ -1,5 +1,13 @@
 # نتائج القبول ومراجع الاختبار
 
+## C06-04
+
+[#203](https://github.com/nahda-construction/AlNahda-ERP/pull/203) · [عقد الشمول](reference/c06-04-reconciliation-g3.md) · [دليل الإعادة](evidence/c06-04-reconciliation.md) · [فحوص الرأس ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49081089789) · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49081604521).
+
+نجح القبولان المستقلان المسجلان في [#203](https://github.com/nahda-construction/AlNahda-ERP/pull/203) على الرأس [`e416cf802db39a241176a2d5e26de068f877da6d`](https://github.com/nahda-construction/AlNahda-ERP/pull/203/commits/e416cf802db39a241176a2d5e26de068f877da6d) في قاعدتي PostgreSQL 18.7 نظيفتين مع Chromium 156. انتهيا عند 07:18:49 UTC يوم 13 ديسمبر 2026. وثّقت [المراجعة المستقلة](https://github.com/nahda-construction/AlNahda-ERP/pull/203#pullrequestreview-6318487292) ربط قرار الشيك بإصدار دليل البنك المعروض. ثبت رفض الطلب القديم ثم نجاح القرار بعد إعادة العرض، مع حفظ رابط الصرف السابق. اكتملت [مراجعة Codex على الرأس نفسه](https://github.com/nahda-construction/AlNahda-ERP/pull/203#issuecomment-7668077042) بلا ملاحظات.
+
+توقيت GitHub في 13 ديسمبر 2026 UTC. دُمج [#203](https://github.com/nahda-construction/AlNahda-ERP/pull/203) عند 07:24:13 في [`fab10e1832b0e9cef8fbe13485a2120a1d8b5674`](https://github.com/nahda-construction/AlNahda-ERP/commit/fab10e1832b0e9cef8fbe13485a2120a1d8b5674) بشجرة القبول نفسها. بدأ دفع الالتزام عند 07:24:15 ونجح ٤/٤. اكتملت آخر وظيفة S1-13 عند 07:29:43 بعد ٥ دقائق و٢٥ ثانية، واكتمل سجل الدفع عند 07:29:44. الإقفال للمختبر وحده.
+
 ## C02-08
 
 جميع الأوقات UTC في 13 ديسمبر 2026. [رأس القبول](https://github.com/nahda-construction/AlNahda-ERP/commit/ec147ff89e98d15d02223760e01308c9d1e84cc3) عند `ec147ff89e98d15d02223760e01308c9d1e84cc3`. [الإيصالات وبصمتا السجلين](https://github.com/nahda-construction/AlNahda-ERP/pull/201) · [خطوات إعادة الاختبار](evidence/c02-08-local-correction.md).
