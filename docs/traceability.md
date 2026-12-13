@@ -1,5 +1,11 @@
 # التتبع — مرجع حي
 
+## C10-04 — التكامل الداخلي
+
+[SRS-203 وSRS-236](reference/handover-v1.6/decisions_ledger.md) ← [معايير S1-11](reference/source/S1-10_S1-11_Printing_and_Internal_API_AR.md) و[#15](https://github.com/nahda-construction/AlNahda-ERP/pull/15) ← [عقد القبول](reference/c10-04-integration-g3.md) ← [#194](https://github.com/nahda-construction/AlNahda-ERP/pull/194) عند `e27e3f79421cdc731f7fe4956010842e32cdc295` و[دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49069361292).
+
+يربط [قبول المتصفح](../tests/c10_04_integration_acceptance.py) [المسارات الأربع](../apps/internal_api/api.py) و[حق الوثيقة](../apps/internal_api/access.py) بـ[خدمة المسودة المشتركة](../apps/test_transactions/services.py) وبصمة الإيصال والسحب والتاريخ. يجمع [المشغّل](../tests/run_c10_04_integration.sh) هذه الرحلة واختبارات S1-11 القائمة للتزامن والرجوع. راجع [سجل القبول والتوقيت](acceptance_tests.md#c10-04) و[دليل الإعادة](evidence/c10-04-integration.md).
+
 ## C10-01 — حق الموقع في مسودة اختبارية
 
 [SRS-081–085 وSRS-093](reference/handover-v1.6/decisions_ledger.md#L119-L131) و[#120](https://github.com/nahda-construction/AlNahda-ERP/issues/120) ← [العقد المثبت](https://github.com/nahda-construction/AlNahda-ERP/blob/f2149c3eb29c7098c6cfccf4696e29eee9821600/docs/reference/c10-01-permissions-g3.md) و[قرار الإدارة](https://github.com/nahda-construction/AlNahda-ERP/pull/189#issuecomment-7665166422) ← [#192](https://github.com/nahda-construction/AlNahda-ERP/pull/192) عند `c7f1306ca8f4b882eb041a458a87075ffa1b27c3` · [اختبارا قبول الشاشة](https://github.com/nahda-construction/AlNahda-ERP/pull/192#قبولان-مستقلان-على-الرأس-المحدد) · [دليل الإعادة](evidence/c10-01-permissions.md) · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49065341265).
