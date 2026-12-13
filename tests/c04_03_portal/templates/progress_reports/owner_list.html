@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><title>التقارير المنشورة</title></head>
+<body>
+<main>
+  <h1>التقارير المنشورة</h1>
+  <form id="search" method="post" action="{% url 'portal-search' %}" autocomplete="off">
+    {% csrf_token %}
+    <label for="q">البحث في عناوين التقارير</label>
+    <input id="q" name="q" type="search" maxlength="120">
+    <button>بحث</button>
+    <a href="{% url 'synthetic_owner_reports:reports' %}">عرض الكل</a>
+  </form>
+  <section id="results" aria-live="polite">{% include "progress_reports/results.html" %}</section>
+  <form method="post" action="{% url 'synthetic_owner_reports:logout' %}">{% csrf_token %}
+    <button>خروج</button>
+  </form>
+</main>
+{% include "progress_reports/history.html" %}
+<script>
+  const form = document.querySelector("#search");
+  const results = document.querySelector("#results");
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = form.querySelector("button");
+    if (button.disabled) return;
+    button.disabled = true;
+    results.replaceChildren();
+    try {
+      const response = await fetch(form.action, {
+        method: "POST", body: new URLSearchParams(new FormData(form)), redirect: "error"
+      });
+      if (!response.ok) throw new Error();
+      results.innerHTML = await response.text();
+    } catch {
+      form.reset();
+      results.textContent = "تعذّر عرض التقارير.";
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>
+</body></html>
