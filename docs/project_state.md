@@ -1,5 +1,9 @@
 # حالة مشروع ERP ونقطة الاستئناف
 
+## الجدولة والمسار الحرج C08-01 في المختبر
+
+دُمج [#215](https://github.com/nahda-construction/AlNahda-ERP/pull/215) في `669ecc748edc801ad9d3bdba9852dcc587de1cef` بشجرة رأس القبول؛ [#215](https://github.com/nahda-construction/AlNahda-ERP/pull/215) · [عقد G3](reference/c08-01-cpm-g3.md) · [دليل المختبر](evidence/c08-01-cpm.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49107752385). الإقفال مشروط بالدفع المطابق للكود والتوثيق، ولا يُعد اعتمادًا للجدولة التشغيلية أو التقدم أو EVM.
+
 ## المعدات والتأجير C08-06 في المختبر
 
 دُمج [#213](https://github.com/nahda-construction/AlNahda-ERP/pull/213) في `21c4237ad66a488bba07ba0f91e8839b0f2efe13` بشجرة رأس القبول؛ [#213](https://github.com/nahda-construction/AlNahda-ERP/pull/213) · [عقد G3](reference/c08-06-equipment-g3.md) · [دليل الإعادة](evidence/c08-06-equipment.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49105200920). يُحتسب الإقفال بعد دفع الكود والتوثيق على main. لا اعتماد تشغيل أو أثر محاسبي حي.

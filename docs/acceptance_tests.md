@@ -1,5 +1,9 @@
 # نتائج القبول ومراجع الاختبار
 
+## C08-01
+
+[#215](https://github.com/nahda-construction/AlNahda-ERP/pull/215) · [عقد G3](reference/c08-01-cpm-g3.md) · [دليل المختبر](evidence/c08-01-cpm.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49107752385). [قبولان مستقلان ومراجعة الفرق](https://github.com/nahda-construction/AlNahda-ERP/pull/215#issuecomment-7671853891) على الرأس `a7815bc080882a598fdbbf0fb3df0d2780879027` في قاعدتين PostgreSQL 18.7 نظيفتين مع Chromium؛ آخرهما 12:03:45 UTC. ثبت الحرج ABD وهامش C أربع ساعات، ثم ست ساعات بعد مراجعة محفوظة، وتقويمان وعلاقات وتوقيتات وتحقق رفض التقويم النافد والتبعية الدائرية. [مراجعة Codex](https://github.com/nahda-construction/AlNahda-ERP/pull/215#issuecomment-7671843219) و[فحوص الرأس ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49107197388). لا تشغيل أو إقفال GAP‑23.
+
 ## C08-06
 
 [#213](https://github.com/nahda-construction/AlNahda-ERP/pull/213) · [عقد G3](reference/c08-06-equipment-g3.md) · [دليل الإعادة](evidence/c08-06-equipment.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49105200920). نجح اختبارا شاشة مستقلان عند 11:29:01 و11:29:04 UTC على PostgreSQL 18.7 وChromium عند الرأس `858f1433ad2d99b9d255954ee21457e1da7aa910` بعد تصحيح إحالة مصدر التقدير. التكلفة 2000 متضمنة وقود 500 مقابل 2500 عند استقلال الوقود، ومطابقة التقدير والفعلي والحقوق والعهد. [مراجعة Codex](https://github.com/nahda-construction/AlNahda-ERP/pull/213#issuecomment-7671378913) و[فحوص PR ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49104041023). لا ترحيل أو صلاحية حية.
