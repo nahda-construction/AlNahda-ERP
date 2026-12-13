@@ -123,6 +123,8 @@ def screen(db,code,actor,archive=False):
         for k in refs])
     for slot,path in SLOTS[code].items():
         phase = next((p for p in path if (slot,p) not in events),None)
+        if phase=="close" and events[slot,"reply"]["data"]["actor"]==actor:
+            continue
         if phase and ROLES[phase]==duty:
             state["commands"].append(dict(slot=slot,phase=phase,label=LABELS[phase],
                 token=ticket(code,actor,grant,anchor,slot,phase,events),key=uuid4().hex))
@@ -139,7 +141,10 @@ def follow(phase,inputs,actor,events,packet):
     if phase=="reply":
         require(actor==case["responsible"] and 0<len(inputs["reply"].strip())<=300)
         return dict(case,reply=inputs["reply"],status="تم الرد",date="2026-03-02")
-    return dict(events["objection","reply"]["data"]["body"],status="مغلق",date="2026-03-03")
+    reply = events["objection","reply"]["data"]
+    if reply["actor"]==actor:
+        raise Denied
+    return dict(reply["body"],status="مغلق",date="2026-03-03")
 
 
 def transition(events,slot,phase,inputs,actor,context,used):

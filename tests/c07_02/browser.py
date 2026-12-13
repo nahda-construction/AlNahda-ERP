@@ -8,6 +8,7 @@ from playwright.sync_api import expect,sync_playwright
 
 from .check import (A,B,Conflict,Denied,approval_waits,command,counts,race_refusal,
                     refused,submit,upstream,waiters)
+from .service import authorize,history,ticket
 from .setup import connect,VALUATION_SETUP
 
 
@@ -120,6 +121,18 @@ def journey(browser,admin):
     handler = login(browser,"handler",B)
     expect(handler.locator("#event-objection-assign")).to_contain_text("handler")
     click(handler,"objection","reply",reply="تمت مطابقة دليل التصحيح")
+    before = counts(admin)
+    admin.execute("UPDATE claim_access SET duty='review',generation=gen_random_uuid() WHERE actor='handler'")
+    handler.reload()
+    assert handler.locator("#cmd-objection-close").count()==0
+    with connect(True) as web,web.transaction():
+        pid,anchor,duty,grant = authorize(web,B,"handler")
+        assert duty=="review"
+        token = ticket(B,"handler",grant,anchor,"objection","close",history(web,pid))
+    with refused(Denied):
+        submit(B,"handler",dict(slot="objection",phase="close",key=uuid4().hex,token=token))
+    assert counts(admin)==before
+    print("CL04 respondent with new review grant denied closure, unchanged",before)
     checker.reload()
     click(checker,"objection","close")
     expect(checker.locator("#event-objection-close")).to_contain_text("مغلق")
