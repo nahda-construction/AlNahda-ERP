@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مكتبة الرسومات · مختبر النهضة</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0; background:#f2f6f8; color:#163549; font:16px/1.7 Tahoma,Arial,sans-serif; overflow-wrap:anywhere}
+header {background:#14364a; color:white; padding:12px 5%; display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between}
+main {width:min(94%,1120px); margin:22px auto 48px}
+h1,h2,p {margin:0 0 .45em}
+h1 {font-size:1.65rem}
+h2 {font-size:1.2rem}
+section {margin-block:20px}
+.card {background:white; padding:16px; border:1px solid #d4e0e5; border-radius:10px}
+.grid {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:12px}
+.grid>* {min-width:0}
+.login {max-width:420px; margin:9vh auto; padding:26px}
+label {display:block; margin-bottom:12px}
+button,input,textarea {font:inherit; border:1px solid #97aebc; border-radius:6px; padding:6px 12px}
+input,textarea {width:100%; background:#fcfdfe; color:inherit; display:block; padding-inline:6px}
+input[type=file] {direction:ltr; font-size:.9em}
+button {background:#056054; color:white; cursor:pointer; border-color:transparent}
+header button {background:transparent; border-color:#adc7cc; margin-inline-start:10px}
+button:hover {background:#134f49}
+:focus-visible {outline:3px solid #d7801b; outline-offset:2px}
+a {color:#005b52; font-weight:bold; text-underline-offset:4px}
+small {color:#456477; display:block}
+bdi {font-variant-numeric:tabular-nums}
+.badge {background:#ddf3ed; color:#0c574e; padding:3px 10px; border-radius:6px; display:inline-block}
+#history article {border-inline-start:4px solid #3b788a; margin-bottom:10px}
+#history span {margin-inline-end:16px; display:inline-block; max-width:100%; white-space:pre-wrap}
+</style>
+</head>
+<body>
+<header>
+<strong>النهضة · المختبر الهندسي</strong>
+{% if not signin %}
+<form action="/logout/" method="post">{% csrf_token %}<bdi>{{ actor }}</bdi><button>خروج</button></form>
+{% endif %}
+</header>
+<main>
+{% if signin %}
+<section class="login card">
+<h1>دخول مكتبة الرسومات</h1>
+<form method="post">
+{% csrf_token %}
+<label>اسم المستخدم<input name="username" autocomplete="username" dir="ltr" required></label>
+<label>كلمة المرور<input name="password" type="password" autocomplete="current-password" dir="ltr" required></label>
+<button>دخول</button>
+</form>
+</section>
+{% else %}
+<h1>مكتبة الرسومات · مشروع <bdi>{{ project }}</bdi></h1>
+{% if not field %}
+<section class="grid" aria-label="حزم المشروع">
+<div class="card">
+<h2>التصميم المعماري · ARC</h2>
+<p>الرسم <bdi>D01</bdi> · الأصل ونسخة العرض</p>
+الإصدار الساري <bdi id="current" class="badge">{{ current|default:"—" }}</bdi>
+</div>
+<div class="card">
+<h2>مستندات التنفيذ · ENG</h2>
+<p><bdi>W1</bdi> يتطلب رسمًا ورشيًا وطريقة تنفيذ للإصدار الساري.</p>
+جاهزية مستندات <bdi>W1</bdi> <strong id="ready" class="badge">{% if ready %}نعم{% else %}لا{% endif %}</strong>
+{% if optional %}<p id="w2rules"><bdi>W2</bdi> لا يُشترط الرسم الورشي أو طريقة التنفيذ.</p>{% endif %}
+</div>
+</section>
+{% endif %}
+<section id="files">
+<h2>{% if field %}الملفات الموزعة للتنفيذ{% else %}أصول الرسم ومراجعاته{% endif %}</h2>
+<div class="grid">
+{% for f in files %}
+<div class="card">
+<a href="{{ f.url }}" data-rev="{{ f.rev }}" data-fmt="{{ f.fmt }}">تنزيل <bdi>D01 · {{ f.rev }} · {{ f.fmt|upper }}</bdi></a>
+<p>{{ f.status }}</p>
+<small>بصمة SHA-256 <bdi dir="ltr">{{ f.sha }}</bdi></small>
+</div>
+{% empty %}
+<p class="card">لا توجد ملفات متاحة لهذا الحساب.</p>
+{% endfor %}
+</div>
+</section>
+{% if not field %}
+{% if forms %}
+<section>
+<h2>الإجراءات المتاحة</h2>
+<div class="grid">
+{% for form in forms %}
+<form class="card" method="post" id="{{ form.id }}" enctype="multipart/form-data">
+{% csrf_token %}
+<input type="hidden" name="action" value="{{ form.action }}">
+<input type="hidden" name="rev" value="{{ form.rev }}">
+<input type="hidden" name="doc" value="{{ form.doc }}">
+<input type="hidden" name="token" value="{{ form.token }}">
+<input type="hidden" name="version" value="{{ version }}">
+<p><strong>{{ form.label }}</strong> · <bdi>D01 / {{ form.rev }}</bdi></p>
+{% if form.action == "upload" %}
+<p>اختر أصلَي المراجعة نفسها. لا يمنح الرفع اعتمادًا فنيًا.</p>
+<label>ملف الرسم DWG<input type="file" name="dwg" accept=".dwg" required></label>
+<label>نسخة PDF<input type="file" name="pdf" accept=".pdf" required></label>
+{% elif form.action == "shop" or form.action == "method" %}
+<label>محتوى مستند التنفيذ للبند W1<textarea name="body" rows="3" required></textarea></label>
+{% elif form.action == "ask" %}
+<label>سؤال فني للبند W1 إلى المراجع<textarea name="question" rows="3" required></textarea></label>
+<label>موعد الرد<input name="due" type="date" required></label>
+{% elif form.action == "answer" %}
+<label>الرد الفني<textarea name="answer" rows="3" required></textarea></label>
+{% endif %}
+{% if form.action == "upload" or form.action == "shop" or form.action == "method" %}
+<label>مرحلة المخرج<input name="stage" required></label>
+<label>تاريخ البدء<input type="date" name="start" required></label>
+<label>موعد التسليم<input type="date" name="due" required></label>
+<label>نسبة الإنجاز (%)<input type="number" name="progress" min="0" max="100" required></label>
+{% endif %}
+<button>{{ form.label }}</button>
+</form>
+{% endfor %}
+</div>
+</section>
+{% endif %}
+<section id="history">
+<h2>سجل المستندات والتوزيع والاستفسارات الفنية</h2>
+{% for e in history %}
+<article class="card" data-action="{{ e.action }}" data-rev="{{ e.rev }}" data-doc="{{ e.doc }}" data-receipt="{{ e.receipt }}">
+<p><strong>{% if e.action == "upload" %}رفع الرسم{% elif e.action == "review" %}مراجعة{% elif e.action == "approve" %}اعتماد فني{% elif e.action == "issue" %}إصدار{% elif e.action == "distribute" %}توزيع{% elif e.action == "shop" %}إعداد الرسم الورشي{% elif e.action == "method" %}إعداد طريقة التنفيذ{% elif e.action == "ask" %}إرسال استفسار{% elif e.action == "answer" %}رد على الاستفسار{% elif e.action == "close" %}إغلاق الاستفسار{% else %}{{ e.action }}{% endif %}</strong>
+· <bdi>D01 / {{ e.rev }}</bdi> · <bdi>{{ e.doc }}</bdi> · <bdi>{{ e.actor }}</bdi> · <bdi>{{ e.at }}</bdi></p>
+{% for key,value in e.data.items %}<span><strong>{{ key }}</strong> <bdi>{{ value }}</bdi></span>{% endfor %}
+{% if e.action == "ask" %}<a href="/{{ project }}/file/{{ e.rev }}/pdf/">مرفق السؤال</a>{% endif %}
+{% if e.action == "answer" %}<a href="/{{ project }}/file/{{ e.rev }}/dwg/">مرفق الرد</a>{% endif %}
+<small>الإيصال <bdi>{{ e.receipt }}</bdi></small>
+</article>
+{% empty %}
+<p>لم تُسجّل إجراءات بعد.</p>
+{% endfor %}
+</section>
+{% endif %}
+{% endif %}
+</main>
+</body>
+</html>
