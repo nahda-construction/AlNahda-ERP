@@ -1,0 +1,42 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مطابقة بيانات البداية</title>
+<style>
+body{background:#f3f6f7;color:#17323e;max-width:72rem;margin:auto;padding:2vw;font:17px/1.7 sans-serif}
+article,section,form{background:white;border:1px solid #d3dfe4;padding:1rem;margin:1rem 0;border-radius:10px}
+h1,h2,h3{margin:.2rem 0}a{color:#08675d}button{padding:.6rem 2rem;background:#075c59;color:white;border:0;border-radius:5px;font:inherit}
+code,bdi{overflow-wrap:anywhere}li{padding:.3rem}li:nth-child(even){background:#f4f8fa}
+.bad{color:#952919}.note{color:#794000}summary,button{cursor:pointer}article:target{border:2px solid #08675d}
+</style>
+<main>
+<strong>C11‑02 · مختبر اصطناعي · معاينة غير نافذة</strong>
+<h1>مطابقة بيانات البداية</h1>
+<p>يراجع المهندس المشروع والبند والمستند. تراجع المالية الأرصدة والذمم. اعتماد الإدارة للمحضر مؤجل. لا ترحيل ولا اعتماد جزئي.</p>
+<section><h2>جرد المصادر</h2>
+<bdi>{{ source.reference }} · {{ source.id }} · {{ source.currency }}</bdi>
+<p>المشروع DEMO-A والبند A-ITEM عند الانطباق. نافذة القاهرة من {{ source.header.start }} حتى بداية {{ source.header.end }} حصريًا. يوم القطع {{ source.header.day }}.</p>
+<details><summary>بصمة الرقابة والقطع</summary><code>{{ digest }}</code><br><code>{{ source.cutoff }}</code> · {{ source.observed }}</details>
+<p>نزّل القالب المعبأ وارفعه بصيغته الأصلية. ابدأ بـ mixed ثم corrected. يحفظ conflict دليل التعارض بعد التصحيح.</p>
+{% for name in files %}<a href="file/{{ name }}" download><bdi>{{ name }}</bdi></a>　{% endfor %}</section>
+<form method="post" enctype="multipart/form-data">{% csrf_token %}
+<label>ملف المصدر <input type="file" name="source" required accept=".xlsx,.csv"></label>
+<button>معاينة ومطابقة</button></form>
+<section><h2>أرشيف الأصول</h2>
+{% for a in archive %}<p><a href="archive/{{ a.sha }}" download="{{ a.name }}"><bdi>{{ a.name }}</bdi></a>
+{% if a.conflict %}<strong class="bad">تعارض محجوب</strong>{% endif %}
+· {{ a.recorded }} · {{ a.actor }} · <bdi>{{ a.receipt }}</bdi><br><code>{{ a.sha }}</code></p>{% empty %}لا ملفات محفوظة{% endfor %}</section>
+{% for m in minutes %}<article id="m-{{ m.id }}">
+<h2>محضر المعاينة · الإصدار {{ m.revision }}</h2>
+<strong>{% if m.report.errors %}فروق تحتاج تصحيحًا{% else %}تطابق الأرصدة مع استثناء تاريخي{% endif %}</strong>
+<p><bdi>{{ m.id }}</bdi> · {{ m.recorded }} · الموظف {{ m.actor }}</p>
+{% if m.prior %}<a href="#m-{{ m.prior }}">تصحيح مرتبط بالمحضر السابق <bdi>{{ m.prior }}</bdi></a>{% endif %}
+{% if not forloop.first %}<p>نسخة سابقة لا تُجمع مع التصحيح</p>{% endif %}
+<p>ترقيم الصفوف بحسب <bdi>{{ m.filename }}</bdi> · تُراجع الملفات الأخرى بمرجع ref<br><code>{{ m.source_sha }}</code></p>
+<p>بصمة المحتوى <code>{{ m.logical }}</code></p>
+<h3>الاستثناءات والأخطاء ({{ m.report.errors|length }})</h3>
+<ul>{% for line in m.report.warnings %}<li class="note">{{ line }}</li>{% endfor %}
+{% for line in m.report.errors %}<li class="bad">{{ line }}</li>{% endfor %}</ul>
+<h3>نتيجة المطابقة</h3>
+<ul>{% for line in m.report.checks %}<li>{{ line }}</li>{% endfor %}</ul>
+</article>{% endfor %}
+</main></html>
