@@ -1,0 +1,39 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>سجل حقوق المالك</title>
+<style>
+body{font:17px/1.6 sans-serif;margin:3%;color:#183445;background:#f5f8fa}
+table{background:white;border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+td,th{padding:.45em;border-bottom:1px solid #c7d3da;text-align:right}td{direction:ltr}
+th,button{background:#145553;color:white}button,input,select{padding:.6em;font:inherit}
+form,details{margin:1em 0}summary,button{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+<h1>سجل حق المالك · مختبر بالجنيه المصري</h1>
+{% if signin %}
+<form method="post">{% csrf_token %}<label>المستخدم <input name="username"></label>
+<label>كلمة المرور <input name="password" type="password"></label><button>دخول</button></form>
+{% else %}
+<a href="/DEMO-A/">أبو سلطان التجريبي</a> · <a href="/DEMO-B/">العقد المختلط</a>
+<h2>{{ code }} حتى {{ packet.cut }}</h2>
+<p>المالك {{ packet.binding.owner }} · العقد {{ packet.binding.contract }}</p>
+{% if saved %}<p id="receipt">إيصال {{ saved.0 }} · {{ saved.1 }} · {{ saved.2 }}</p>{% else %}معاينة قبل التثبيت{% endif %}
+{% if duty == "freeze" %}
+<form method="post" id="freeze">{% csrf_token %}<input type="hidden" name="token" value="{{ token }}">
+<input type="hidden" name="key" value="{{ key }}"><button>{% if saved %}تحقق من الإيصال{% else %}ثبّت السجل المختبري{% endif %}</button></form>
+{% endif %}
+<p>المقدم داخل أصل حقه المستقل. لا يمثل أداءً أو إيرادًا. العجز للمراجعة منفصل عن المتاح.</p>
+<table><tr><th>المكوّن</th><th>الأصل</th><th>السابق</th><th>التعديل</th><th>المتاح</th><th>العجز</th></tr>
+{% for id,t in totals.items %}<tr id="total-{{ id }}"><td>{{ id }}</td><td>{{ t.original }}</td><td>{{ t.prior }}</td><td>{{ t.delta }}</td><td>{{ t.available }}</td><td>{{ t.deficit }}</td></tr>{% endfor %}</table>
+{% for ref,value in groups.items %}<p id="mixed">المختلط {{ ref }} · {{ value }} عرض للمكوّنين فقط</p>{% endfor %}
+<h2>الحصص وأساس القياس</h2>
+<table><tr><th>الأصل</th><th>المكوّن</th><th>الاسترداد</th><th>الوعاء</th><th>الأتعاب</th><th>الحق</th><th>المقدم</th><th>السابق</th><th>الفرق</th><th>المتاح</th><th>العجز</th></tr>
+{% for id,r in rows.items %}<tr id="row-{{ id }}"><td><a href="#doc-{{ id }}">{{ id }}</a></td><td>{{ r.component }}</td>
+<td>{{ r.recover }}</td><td>{{ r.basis }}</td><td>{{ r.fee }}</td><td>{{ r.original }}</td><td>{{ r.advance }}</td><td>{{ r.prior }}</td><td>{{ r.delta }}</td><td>{{ r.available }}</td><td>{{ r.deficit }}</td></tr>
+<tr><td colspan="11">{{ r.scope }} · {{ r.status }} · <a href="#doc-{{ r.rule }}">{{ r.rule }}</a>
+{% for doc in r.links %} · <a href="#doc-{{ doc }}">{{ doc }}</a>{% endfor %}</td></tr>{% endfor %}</table>
+<form id="limit"><label>اختبار المتاح دون حجز <select name="source">{% for k in rows %}<option>{{ k }}</option>{% endfor %}</select></label>
+<input name="amount" required><button>تحقق</button>{% if checked %}ضمن المتاح بلا حجز{% endif %}</form>
+<h2>الأصول والشهادات · قراءة فقط</h2>
+{% for e in packet.records %}<details id="doc-{{ e.data.ref }}"><summary>{{ e.data.ref }} · {{ e.data.day }} · {{ e.data.signer }}</summary>
+<pre dir="ltr">{{ e.hash }}
+{{ e.data }}</pre></details>{% endfor %}
+<form method="post" action="/logout/">{% csrf_token %}<button>خروج</button></form>
+{% endif %}</html>
