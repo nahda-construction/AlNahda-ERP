@@ -94,6 +94,9 @@ def proof(db,code):
     reject("CHANGE/main/2026-02-01",approved=False)
     reject("CHANGE/main/2026-02-01",owner_consent="pending")
     reject("CORRECT",publication="elsewhere")
+    with refused():
+        check_limit(rows["FIRST"],"0.01")
+    check_limit(rows["EXT"],"88000")
     reject("EXT",scope="old")
     reject("EXT",origin="FIRST")
     reject("ADV",condition="")

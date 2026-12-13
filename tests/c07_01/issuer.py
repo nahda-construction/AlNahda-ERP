@@ -97,6 +97,7 @@ def publish(identity, revisions, items):
              amendment="AM-2",rule="CHANGE/main/2026-02-01")
         rule("SWITCH","stage","old","2026-01-01",price="300000",percent="100",phase="END")
         fact("FIRST","SWITCH","completion","100","old","2026-01-17",phase="END")
+        link("FIRST-USED","allocation",get("FIRST"),"300000",day="2026-01-29",status="published")
         rule("SWITCH","percent","extension",rate="10",unpaid=True,owner_fee=False)
         invoice("EXT","SWITCH","80000","extension")
         rule("CORR","unit",rate="500",unit="m2",nodes=[items[0]])
