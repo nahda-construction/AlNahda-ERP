@@ -1,0 +1,49 @@
+<!doctype html><html dir="rtl" lang="ar"><meta charset="utf-8"><title>ملف التسليم</title>
+<style>
+body{max-width:68rem;margin:auto;background:#f3f6f8;color:#18334b;padding:1rem;font:17px/1.6 sans-serif;overflow-wrap:anywhere}
+section,article,form{padding:.9rem;background:white;border:1px solid #dce4ed;border-radius:.6rem;margin:.6rem 0}
+a{color:#0a645c;margin:.4rem;display:inline-block}
+button,input{font:inherit;padding:.3rem .7rem;border:1px solid #a9c6cc;border-radius:.4rem}
+button{background:#055a57;color:white;cursor:pointer}h1,h2{margin:.4rem 0}small{color:#476482}
+nav{display:flex;gap:.3rem;flex-wrap:wrap}summary{cursor:pointer}pre{white-space:pre-wrap;direction:ltr}
+</style>
+<h1>التسليم والضمان · مختبر</h1>
+{% if signin %}
+<form method="post">{% csrf_token %}<label>الحساب<input name="username"></label>
+<label>كلمة المرور<input type="password" name="password"></label><button>دخول</button></form>
+{% else %}
+<section id="project">DEMO-B · DEMO-C-B · R{{ annex.binding.version }} · {{ annex.ref }} · {{ actor }}
+<p>{{ annex.trail|join:" ← " }}</p>
+<p id="state">{% if events.reopen %}أعيد الفتح{% elif events.cancel %}ملغى{% elif events.stop and not events.resume %}متوقف{% else %}
+فني {% if events.technical %}مغلق{% else %}مفتوح{% endif %} · مالي {% if events.financial %}مغلق{% else %}مفتوح{% endif %}{% endif %}</p>
+{% for key,scope in annex.scopes.items %}
+<div id="scope{{ key }}">{{ key }} · {{ scope.scope }} ·
+{% if key == 'A' and events.acceptA or key == 'B' and events.acceptB %}
+تم التسليم · ضمان {{ scope.start }} حتى {{ scope.end }}
+{% else %}مفتوح · بلا ضمان سارٍ{% endif %}
+{% if key == 'A' or ready %} · {{ scope.certificate.source }} · {{ scope.certificate.asbuilt }}{% else %} · بانتظار الشهادة{% endif %}</div>
+{% endfor %}
+{% if events.note %}<p id="issue">فاصل تشطيب · crew · موعد 2026-12-20 · {% if events.verify %}تم التحقق{% elif events.repair %}بانتظار التحقق{% else %}مفتوحة{% endif %}</p>{% endif %}
+{% if role == 'finance' or role == 'manager' %}
+<details id="cut" open><summary>محضر {{ report.seq }} · {{ report.date }} · {{ report.approval }}</summary>
+{% for row in report.categories %}{{ row.kind }} · {{ row.status }} · {{ row.amount }} EGP · {{ row.proof }}<br>{% endfor %}
+{% if report.allocation %}{{ report.allocation.ref }} ← {{ report.allocation.source }} · {{ report.allocation.amount }}{% endif %}</details>{% endif %}
+</section>
+<nav>{% for key,title,needs_reason in commands %}
+<form id="cmd-{{ key }}" method="post">{% csrf_token %}
+<input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="request" value="{{ request_key }}">
+<input type="hidden" name="action" value="{{ key }}">
+{% if needs_reason %}<input name="reason" placeholder="السبب">{% else %}<input type="hidden" name="reason" value="">{% endif %}
+<button>{{ title }}</button></form>{% endfor %}</nav>
+{% if role == 'manager' or role == 'engineer' or role == 'verify' %}
+<section><h2>الأصول المقيّدة</h2>{% for key in files %}<a href="files/{{ key }}/">{{ key }}</a>{% endfor %}</section>{% endif %}
+<h2>سجل القرارات</h2>
+{% for key,event in events.items %}
+<article id="event-{{ key }}"><b>{{ event.title }}</b> · {{ event.data.day }} · {{ event.actor }} · {{ event.data.reason }}
+<p>{{ event.receipt }}</p>
+{% if event.data.minutes %}{{ event.data.minutes }}{% endif %}
+{% if event.data.ticket %}{{ event.data.ticket }} · {{ event.data.defect }} · {{ event.data.liable }}{% endif %}
+{% if event.data.cost %}{{ event.data.cost }} EGP · {{ event.data.recovery }}{% endif %}
+{% if role == 'manager' or role == 'finance' %}<details><summary>أدلة القرار</summary><pre>{{ event.data }}</pre></details>{% endif %}
+</article>{% endfor %}
+{% endif %}</html>
