@@ -1,0 +1,61 @@
+<!doctype html><html dir="rtl" lang="ar"><meta charset="utf-8">
+<title>نقل الملكية بين مشروعين | المختبر</title>
+<style>
+body{font:17px/1.7 system-ui;background:#eef4f4;color:#153336;margin:2rem auto;width:min(94%,1100px)}
+main,article,section{background:white;border-radius:12px;padding:1em;margin:1em 0}
+nav,header,.grid{display:flex;gap:1em;flex-wrap:wrap;align-items:center}
+header{justify-content:space-between}a{color:#075d58}button{background:#075d58;color:white;cursor:pointer;border:none}
+button,input{font:inherit;padding:.4em 1em;border-radius:.4em}small{color:#884000}
+article{border-top:4px solid #168176;flex:1 1 285px;margin:0}section{position:sticky;top:0;background:#153336;color:white}
+table{width:100%;text-align:right}td{border-top:1px solid #deebeb}code{overflow-wrap:anywhere}
+</style>
+<h1>نقل الملكية بين مشروعين · مختبر اصطناعي</h1>
+{% if signin %}
+<main><form method="post">{% csrf_token %}
+<label>الحساب <input name="username" required></label>
+<label>كلمة المرور <input type="password" name="password" required></label>
+<button>دخول</button></form></main>
+{% else %}
+<header><b>{{ actor }} · النهضة حائزة فقط</b>
+<form method="post" action="/logout/">{% csrf_token %}<button>خروج</button></form></header>
+<nav>
+<a href="/P/COST/">التكلفة الأصلية</a><a href="/P/FIXED/">سعر اقتناء مثبت</a>
+<a href="/P/FREE/">بلا مقابل</a><a href="/P/UNKNOWN/">سند تقييم ناقص</a>
+<a href="/P/SERIAL/">قطع محددة</a><a href="/P/DELTA/">تصحيح المصدر</a>
+<a href="/P/NO_TERM/">شرط ناقص</a>
+</nav>
+<p>{{ ref }} · {{ contract }} · سند الحق {{ deed|default:"غائب" }} · اعتماد أحمد {{ approval|default:"غائب" }}</p>
+{% if blocked %}<strong id="blocked">محجوب لنقص سند أو صفة أو شرط أو اعتماد لازم</strong>{% endif %}
+<section>عدد الوحدات التي انتقلت ملكيتها إلى ب <b id="moved">{{ moved }}</b> ·
+المقابل المثبت للجزء المقبول <b id="price">{{ price }}</b> جنيه · دون قيد أو سداد</section>
+<div class="grid">
+{% if show_a %}
+<article id="source"><strong>المالك أ · PA · شرق · {{ origin }}</strong>
+<p>مملوك <b id="owned">{{ a_owned }}</b> · متاح <b id="stock">{{ source|length }}</b> بقيمة {{ a_balance }}</p>
+<p>قيمة المصدر للمنقول ملكيةً <b id="outgoing">{{ outgoing }}</b> جنيه</p>
+{% if difference %}<p id="diff">فرق رقابي غير منتشر {{ difference }} على {{ origin }} فقط · للمراجعة</p>{% endif %}
+{% if specific %}المتاح {% for unit in source %}{{ unit }} {% endfor %}{% endif %}
+</article>{% endif %}
+<article>في العبور لحساب أ · غير متاح <b id="transit">{{ transit|length }}</b>
+{% if show_a %}بقيمة {{ in_transit }}{% endif %}
+{% if specific %}{% for unit in transit %}{{ unit }} {% endfor %}{% endif %}</article>
+{% if show_b %}
+<article id="target"><strong>المالك ب · PB · غرب</strong>
+<p>تقييم {{ certificate|default:"غير مثبت" }} ·
+{% if basis == 'cost' %}تكلفة أصلية{% elif basis == 'agreed' %}سعر متفق كأساس اقتناء{% elif basis == 'certificate' %}بلا مقابل وتقييم مستقل{% endif %}</p>
+{% if pending %}<strong id="pending">قيمة غير معتمدة · إحالة للمراجعة · حجب المتوسط والصرف</strong>
+{% else %}<p>قيمة المستلم <b id="acquired">{{ acquired }}</b></p>
+إجمالي المجموعة {{ b_count }} بقيمة <b id="total">{{ b_balance }}</b>
+{% if specific %}<p>تحديد فردي</p>{% for unit,value in series.items %}<div>{{ unit }} · {{ value }}</div>{% endfor %}
+{% else %} · المتوسط <b id="average">{{ average }}</b>{% endif %}
+{% endif %}</article>
+{% endif %}
+</div>
+<main>
+{% for key,text,digest in forms %}
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="{{ key }}">
+<input type="hidden" name="digest" value="{{ digest }}"><button id="{{ key }}">{{ text }}</button></form>
+{% empty %}لا إجراء متاح لهذا الحساب الآن{% endfor %}
+<h2>سجل السند</h2>
+{% for text,who,proof,id in events %}<p>{{ text }} · {{ who }} · {{ proof }} · <code>{{ id }}</code></p>{% endfor %}
+</main>{% endif %}</html>
