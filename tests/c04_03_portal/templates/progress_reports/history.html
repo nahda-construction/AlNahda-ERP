@@ -1,0 +1,10 @@
+<script>
+  // Never display an old DOM when the browser restores a cached document.
+  window.addEventListener("pagehide", () => {
+    document.title = "";
+    document.body.replaceChildren();
+  });
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) location.replace("{% url 'synthetic_owner_reports:reports' %}");
+  });
+</script>

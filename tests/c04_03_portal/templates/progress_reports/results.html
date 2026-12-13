@@ -1,0 +1,7 @@
+<ul>
+{% for report in reports %}
+  <li><a href="{% url 'synthetic_owner_reports:detail' report.id %}">{{ report.title }}</a></li>
+{% empty %}
+  <li>لا توجد تقارير مطابقة.</li>
+{% endfor %}
+</ul>
