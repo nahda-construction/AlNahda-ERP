@@ -1,5 +1,9 @@
 # التتبع — مرجع حي
 
+## C08-03 — مكتبة الرسومات والاستفسارات في المختبر
+
+ربط UAT-REC-16 و17 وSRS-129–133/135 بالنسختين والتوزيع وسحب التداول والارتباط بالأصل، وشق الأصول المختبرية من UAT-REC-06 وSRS-214/216/234 بتطابق بايتات DWG وPDF ومنع الإتاحة خارج النطاق. [#206](https://github.com/nahda-construction/AlNahda-ERP/pull/206) · [عقد G3](reference/c08-03-drawings-g3.md) · [دليل الإعادة](evidence/c08-03-drawings.md) · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49095388320) · [نتائج القبول](acceptance_tests.md#c08-03). بقيت SRS-134=B وتعليمات الموقع SRS-142 وGAP‑25/27 وSEC خارج هذا الإثبات.
+
 ## C06-04 — المطابقة المختبرية
 
 SRS-047/051/235 وUAT-REC-10 والجزء المنطبق من UAT-REC-06 وUAT-SCOPE-05. [عقد الشمول](reference/c06-04-reconciliation-g3.md) · [القبول المستقل](acceptance_tests.md#c06-04) على [`e416cf802db39a241176a2d5e26de068f877da6d`](https://github.com/nahda-construction/AlNahda-ERP/pull/203/commits/e416cf802db39a241176a2d5e26de068f877da6d) · [#203](https://github.com/nahda-construction/AlNahda-ERP/pull/203) · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49081604521) · [دليل الإعادة](evidence/c06-04-reconciliation.md).

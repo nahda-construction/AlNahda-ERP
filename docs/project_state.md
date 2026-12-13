@@ -1,5 +1,9 @@
 # حالة مشروع ERP ونقطة الاستئناف
 
+## مكتبة الرسومات والاستفسارات الفنية C08-03 في المختبر
+
+دُمج طلب [#206](https://github.com/nahda-construction/AlNahda-ERP/pull/206) عند `e3612b59647d4d75e22e18e55dd09d31f48321a9` في 09:56:12 UTC يوم 13 ديسمبر 2026 بشجرة رأس القبول نفسها. [القبول المستقل](acceptance_tests.md#c08-03) · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49095388320). الإقفال مختبري فقط ويُحتسب بعد دمج هذا التوثيق ونجاح دفعه.
+
 ## مطابقة الخزائن والبنوك والشيكات C06-04 في المختبر
 
 دُمج [#203](https://github.com/nahda-construction/AlNahda-ERP/pull/203) عند [`fab10e1832b0e9cef8fbe13485a2120a1d8b5674`](https://github.com/nahda-construction/AlNahda-ERP/commit/fab10e1832b0e9cef8fbe13485a2120a1d8b5674) في 07:24:13 UTC يوم 13 ديسمبر 2026 بشجرة رأس القبول نفسها. [القبول المستقل](acceptance_tests.md#c06-04) · [دليل الإعادة](evidence/c06-04-reconciliation.md) · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49081604521). يُحتسب الإقفال المختبري بعد دمج هذا التوثيق ونجاح دفعه.

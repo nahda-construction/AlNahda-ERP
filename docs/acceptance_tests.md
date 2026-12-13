@@ -1,5 +1,9 @@
 # نتائج القبول ومراجع الاختبار
 
+## C08-03
+
+[#206](https://github.com/nahda-construction/AlNahda-ERP/pull/206) · [عقد G3](reference/c08-03-drawings-g3.md) · [دليل الإعادة](evidence/c08-03-drawings.md) · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49095388320). نجح اختبارا المتصفح المستقلان على الرأس `25bdfc5573a5c5d7a9f37a15f04c607d19bb9521` في قاعدتين PostgreSQL 18.7 نظيفتين؛ انتهيا 09:46:51 و09:46:58 UTC. طبقت الرحلتان 21 إجراءً بإيصالات مستقلة، وحفظتا أصلَي DWG وPDF في نسختيهما، وتحققتا من بقاء RFI مرتبطًا بمراجع الإصدار الأصلي. [الملاحظة المصححة](https://github.com/nahda-construction/AlNahda-ERP/pull/206#discussion_r4903392816) تمنع إظهار نجاح التوزيع عند إعادة الطلب بعد سحب النسخة أو إذن المستلم. [مراجعة Codex](https://github.com/nahda-construction/AlNahda-ERP/pull/206#issuecomment-7670010491) · [فحوص الرأس ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49094446730). دُمجت الشجرة المطابقة؛ العينة محددة واصطناعية، لا تشغيل أو ادعاء فحص أمني عام.
+
 ## C06-04
 
 [#203](https://github.com/nahda-construction/AlNahda-ERP/pull/203) · [عقد الشمول](reference/c06-04-reconciliation-g3.md) · [دليل الإعادة](evidence/c06-04-reconciliation.md) · [فحوص الرأس ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49081089789) · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49081604521).
