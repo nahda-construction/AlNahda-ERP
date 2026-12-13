@@ -45,6 +45,9 @@ def envelope(project, lot, owner, site):
             value = {"NEG":200, "EVEN":220, "FULL":1300}.get(lot,260)
             add("NOTE","note",qty,docs["SHIP"],credit=value,hour=15)
             docs["NOTE"].update(supplier="V1", invoice=invoice["ref"], currency="EGP")
+        if lot=="VENDOR":
+            add("NOTE2","note",8,docs["REST"],credit=1040,hour=15)
+            docs["NOTE2"].update(supplier="V1", invoice=invoice["ref"], currency="EGP")
     elif lot in ("DAMAGE", "LOSS", "COUNT", "FIRST", "LAST"):
         origin["stock"] = [entry("OPEN",8,20,2200)]
         kind = "damage" if lot=="DAMAGE" else "loss"
@@ -93,7 +96,7 @@ def seed_register(db):
                            (project,owner,site,user,duty))
         for lot in ("WORK","SERIAL","VENDOR","LATE","NEG","EVEN","FULL","DAMAGE","LOSS",
                     "OTHER","REMOTE","COUNT","FIRST","LAST","CLOSED","AFTER","INVALID",
-                    "STALE","RACE","MISSING","WINDOW","COST","REVOKE"):
+                    "STALE","RACE","MISSING","WINDOW","COST","REVOKE","DOUBLE"):
             owner = "O2" if lot=="OTHER" else "O1"
             site = "S2" if lot=="REMOTE" else "S1"
             day, data = envelope(project,lot,owner,site)

@@ -41,6 +41,7 @@ nav{display:flex;gap:16px;flex-wrap:wrap}a{color:#075952}
 <p>من {{ e.doc.source }} / {{ e.doc.source_version }} · {{ e.doc.incident }} · {{ e.doc.at }} · {{ e.actor }} · <bdi>{{ e.created }}</bdi></p>
 <p>{{ e.reason }} · المتابع {{ e.follower }} · المسؤولية المالية معلقة دون تحميل طرف</p>
 {% if e.doc.credit %}<p>إشعار {{ e.doc.credit }} جنيه · {{ e.doc.invoice }}</p>{% endif %}
+<p>رصيد إعداد المحضر {{ e.witness.opening.qty }} · القيمة {{ e.witness.opening.value }} · المحجوز {{ e.witness.opening.held }}</p>
 <small>{{ e.receipt }}</small>
 {% if e.decision %}
 <p>اعتمد {{ e.manager }} · {{ e.when|date:"c" }} · تغير الرصيد <bdi>{{ e.qty }}</bdi> · القيمة <bdi>{{ e.amount }}</bdi></p>

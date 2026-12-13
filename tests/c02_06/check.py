@@ -39,7 +39,7 @@ def read(lot, actor="keeper"):
 
 def request(lot,key,role="keeper"):
     state = read(lot,role)
-    form = dict(token=state["token"], document=key,request="1",action=state["duty"])
+    form = dict(token=state["token"], document=key,request=key+"-1",action=state["duty"])
     if role=="manager":
         form["report"] = next(e["receipt"] for e in state["events"] if e["key"]==key)
     else:
@@ -55,7 +55,7 @@ def write(lot,form,actor="keeper"):
 def prepare(lot,key="BACK"):
     form = request(lot,key)
     rid = write(lot,form)
-    assert write(lot,dict(form,request="2"))==rid
+    assert write(lot,dict(form,request=key+"-2"))==rid
     with denied():
         write(lot,dict(form,reason="مختلف"))
     return request(lot,key,"manager")
@@ -114,6 +114,15 @@ def races(admin,web,pool):
 
 
 def changes(admin,pool):
+    prepare("DOUBLE","BACK")
+    stale = prepare("DOUBLE","REST")
+    write("DOUBLE",request("DOUBLE","BACK","manager"),"manager")
+    for form in (stale, request("DOUBLE","REST","manager")):
+        with denied():
+            write("DOUBLE",form,"manager")
+    assert effects(admin,"DOUBLE")== (1,1,2,200)
+    assert read("DOUBLE")["events"][1]["witness"]["opening"]["qty"]==20
+    print("PASS stale second report bound to 20/2200 after first approval, even on refresh")
     for lot,sql in (
         ("COST", "UPDATE book SET evidence=jsonb_set(evidence,'{stock,2,value}','1300') WHERE project='T' AND lot='COST'"),
         ("STALE", "UPDATE book SET revision=2 WHERE project='T' AND lot='STALE'"),
@@ -133,6 +142,14 @@ def changes(admin,pool):
         print("PASS blocked",lot,"after wait and refresh")
     admin.execute("UPDATE period SET closed=false WHERE project='T' AND code='OPEN'")
     form = prepare("REVOKE")
+    with admin.transaction():
+        admin.execute("UPDATE auth_user SET is_active=false WHERE username='manager'")
+        task = pool.submit(write,"REVOKE",form,"manager")
+        wait(admin)
+    with denied(Denied):
+        task.result()
+    admin.execute("UPDATE auth_user SET is_active=true WHERE username='manager'")
+    print("PASS deactivated account denied after lock wait")
     revoke = "DELETE FROM entitlement WHERE project='T' AND actor='manager' AND site='S1' AND owner_id='O1'"
     with admin.transaction():
         assert admin.execute(revoke).rowcount==1
@@ -170,6 +187,11 @@ def examples(admin):
     approve("WORK","BACK")
     with denied():
         write("WORK",request("WORK","OVER"))
+    for alias in ("BACK-1","BACK-2"):
+        with denied():
+            write("WORK",dict(request("WORK","REST"),request=alias))
+    assert len(read("WORK")["events"])==1
+    print("PASS changed document on both original and retry keys refused")
     approve("WORK","REST")
     assert effects(admin,"WORK")== (2,2,4,400)
     assert read("WORK")["balance"]["item"]==0
@@ -181,8 +203,11 @@ def examples(admin):
         assert result["balance"]["qty"]==(10 if lot=="FULL" else 18)
     with denied():
         write("VENDOR",request("VENDOR","OVER"))
-    approve("VENDOR","REST")
-    assert effects(admin,"VENDOR")== (3,3,-10,-1100)
+    rest = approve("VENDOR","REST")
+    approve("VENDOR","NOTE2")
+    note = read("VENDOR")["events"][-1]
+    assert note["outbound"]==rest and note["variance"]==160
+    assert effects(admin,"VENDOR")== (4,4,-10,-1100)
     print("PASS scope, invalid evidence, cumulative returns, variance -20/0/200/40, no duplicate stock")
 
 

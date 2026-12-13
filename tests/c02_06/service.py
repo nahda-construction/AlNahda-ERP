@@ -73,6 +73,17 @@ def snapshot(db,project,lot,actor):
                 options=[k for k in src["docs"] if k!="COUNT" and not any(e["key"]==k for e in events)])
 
 
+def witness(state, own=None):
+    # The hold created by this very report was not part of its opening balance.
+    prior = [e for e in state["events"] if e["receipt"] != own]
+    balance = balances(state["source"], prior)
+    cut = dict(qty=balance["qty"], held=balance["held"], pieces=balance["pieces"],
+               value=str(balance["value"]), item=str(balance["item"]),
+               movements=[e["decision"] for e in prior if e["decision"] and e["qty"]],
+               reservations=[e["receipt"] for e in prior if e["reserved"] and not e["decision"]])
+    return dict(state["source"], opening=cut)
+
+
 def act(db,project,lot,actor,form):
     state = snapshot(db,project,lot,actor)
     src,action,key = state["source"],form["action"],form["document"]
@@ -82,6 +93,16 @@ def act(db,project,lot,actor,form):
     fields = {"reason","follower"} if action=="prepare" else {"report"}
     if set(form)!=base|fields or not all(s.strip() for s in form.values()):
         raise ValueError
+    # The book lock serializes the transport namespace, including aliases on replay.
+    binding = (project,lot,actor,form["request"])
+    payload = digest({k:v for k,v in form.items() if k!="request"})
+    previous = db.execute("""
+        SELECT payload FROM transmission WHERE project=%s AND lot=%s AND actor=%s AND transport=%s
+    """,binding).fetchone()
+    if previous:
+        require(previous[0]==payload, "تغير محتوى الطلب بالمفتاح نفسه")
+    else:
+        db.execute("INSERT INTO transmission VALUES (%s,%s,%s,%s,%s)", (*binding,payload))
     old = next((e for e in state["events"] if e["key"]==key), None)
     if old:
         if action=="prepare":
@@ -96,15 +117,17 @@ def act(db,project,lot,actor,form):
     if action=="prepare":
         movement(state,key)
         doc = src["docs"][key]
-        receipt = digest([project,lot,key,actor,src,form["reason"],form["follower"]])
+        proof = witness(state)
+        receipt = digest([project,lot,key,actor,proof,form["reason"],form["follower"]])
         db.execute("""
             INSERT INTO report(receipt,project,lot,document,event_id,kind,actor,reason,
                                follower,witness,reserved)
             VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
         """,(receipt,project,lot,key,doc["incident"],doc["kind"],actor,form["reason"],
-              form["follower"],Jsonb(src),doc["qty"] if doc["kind"]=="damage" else 0))
+              form["follower"],Jsonb(proof),doc["qty"] if doc["kind"]=="damage" else 0))
         return receipt
-    require(old and old["witness"]==src, "تغير أصل المحضر")
+    require(old and old["witness"]==witness(state,old["receipt"]),
+            "تغير أصل المحضر أو رصيد إعداده، يلزم فحص مستقل")
     effect = movement(state,key,own=old["receipt"])
     decision = digest([actor,old["receipt"],"approved"])
     db.execute("INSERT INTO decision(receipt,report_id,event_id,actor) VALUES(%s,%s,%s,%s)",

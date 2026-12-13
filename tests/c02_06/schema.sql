@@ -44,3 +44,10 @@ CREATE TABLE effect (
 GRANT SELECT ON entitlement,period,book,report,decision,effect TO returns_web;
 GRANT INSERT ON report,decision,effect TO returns_web;
 GRANT UPDATE(marker) ON entitlement,period,book TO returns_web;
+CREATE TABLE transmission (
+    project text, lot text, actor text REFERENCES auth_user(username),
+    transport text, payload text NOT NULL,
+    PRIMARY KEY(project,lot,actor,transport),
+    FOREIGN KEY(project,lot) REFERENCES book
+);
+GRANT SELECT, INSERT ON transmission TO returns_web;

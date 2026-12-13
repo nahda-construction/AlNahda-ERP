@@ -96,6 +96,11 @@ def journey(browser,admin):
             if lot=="VENDOR":
                 shown(manager,"#entry-NOTE","إشعار 260")
                 prepare(staff,lot,"OVER","تجاوز المقبول المفوتر")
+                rest = process(staff,manager,lot,"REST")
+                process(staff,manager,lot,"NOTE2")
+                shown(manager,"#entry-NOTE2",rest)
+                shown(manager,"#entry-NOTE2","فرق للمراجعة 160.00")
+                shown(manager,"#totals","10 · القيمة 1100.00")
     # The fixture owner delivers a separate note only after the posted exit was observed.
     assert admin.execute("""
         UPDATE book SET evidence=jsonb_set(evidence,'{docs,NOTE}',%s), revision=revision+1
@@ -117,7 +122,7 @@ def journey(browser,admin):
     """).fetchall()
     assert len(rows)==9
     assert ("WORK",4,400,-400,None) in rows and ("SERIAL",1,15000,-15000,None) in rows
-    assert ("VENDOR",-2,-220,0,40) in rows and ("LATE",-2,-220,0,40) in rows
+    assert ("VENDOR",-10,-1100,0,200) in rows and ("LATE",-2,-220,0,40) in rows
     assert ("LOSS",-2,-220,0,None) in rows and ("DAMAGE",-2,-220,0,None) in rows
     print("PASS Arabic R1 22/2400 then 24/2600; U2; R2 18/1980 +40; R3 available 18 once")
 

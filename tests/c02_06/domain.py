@@ -99,7 +99,10 @@ def movement(state, key, own=None):
     elif kind == "ship":
         origin = invoice
     elif kind == "note":
-        origin = src["docs"].get("SHIP")
+        matches = [d for d in src["docs"].values()
+                   if d["kind"]=="ship" and d["ref"]==doc["source"]]
+        require(len(matches)==1)
+        origin = matches[0]
     else:
         origin = stock[0]
     attest(src,origin)
