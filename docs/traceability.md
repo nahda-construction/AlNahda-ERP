@@ -1,5 +1,9 @@
 # التتبع — مرجع حي
 
+## C08-06 — العهد والاحتياج والتكلفة والإنتاجية في المختبر
+
+SRS‑154–163 و170 وBR‑032/PST‑039، UAT‑COST‑12 وUAT‑SCOPE‑03 وشق المعدات من UAT‑OTH‑04. فصل مصادر التقدير والفعلي والإيجار والوقود والمشغل، وتحميل واحد وسجل العهد والصيانة والنقل. [#213](https://github.com/nahda-construction/AlNahda-ERP/pull/213) · [عقد G3](reference/c08-06-equipment-g3.md) · [دليل الإعادة](evidence/c08-06-equipment.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49105200920) · [القبول](acceptance_tests.md#c08-06). لم تُقفل C08-01/02 أو GAP‑26/13 أو FIN.
+
 ## C08-05 — مصادر العمالة والأجر في المختبر
 
 SRS-146–153/169 وBR-032، شق العمالة من UAT-COST-11 وUAT-OTH-04: مصدر حضور/إنتاج مؤهل، كشوف دورية ومراجعة وسلف وتوزيع بلا ازدواج، وإحالة C06 بلا ترحيل حي. [#211](https://github.com/nahda-construction/AlNahda-ERP/pull/211) · [عقد G3](reference/c08-05-labour-g3.md) · [دليل المختبر](evidence/c08-05-labour.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49102817446) · [القبول](acceptance_tests.md#c08-05). لا يغلق مسار المعدات أو GAP‑26/13.
