@@ -1,5 +1,11 @@
 # التتبع — مرجع حي
 
+## C10-01 — حق الموقع في مسودة اختبارية
+
+[SRS-081–085 وSRS-093](reference/handover-v1.6/decisions_ledger.md#L119-L131) و[#120](https://github.com/nahda-construction/AlNahda-ERP/issues/120) ← [العقد المثبت](https://github.com/nahda-construction/AlNahda-ERP/blob/f2149c3eb29c7098c6cfccf4696e29eee9821600/docs/reference/c10-01-permissions-g3.md) و[قرار الإدارة](https://github.com/nahda-construction/AlNahda-ERP/pull/189#issuecomment-7665166422) ← [#192](https://github.com/nahda-construction/AlNahda-ERP/pull/192) عند `c7f1306ca8f4b882eb041a458a87075ffa1b27c3` · [اختبارا قبول الشاشة](https://github.com/nahda-construction/AlNahda-ERP/pull/192#قبولان-مستقلان-على-الرأس-المحدد) · [دليل الإعادة](evidence/c10-01-permissions.md) · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49065341265).
+
+يربط [سجل القبول](acceptance_tests.md#c10-01) الشاشة والموقع والمجموعات برحلتي pair وteam، والتفويض والتاريخ باختباري functional وconcurrency. فُحص التشكيلان في كل قبول. يظل حق #33 العام ظاهرًا بصفته العامة، والتقييد المختبري خاص بالمهمة على الخادم. لا إقفال شامل لـ#120 أو تفعيل تشغيلي.
+
 ## C06‑01 — عقد محرك الترحيل وقوالب الافتتاحيات المختبرية
 
 [#190](https://github.com/nahda-construction/AlNahda-ERP/pull/190) عند `0abc99aa6dc35465e89392d091a05c0fc6a3d0f3`؛ [فحص الدفع المطابق](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49061553659)؛ [القبول المستقل](https://github.com/nahda-construction/AlNahda-ERP/pull/190#issuecomment-7664918560)؛ [الدليل](evidence/c06-opening-contract.md). ثبتت ستة مساعدات وثمانية قوالب افتتاحية، ودليل رقابة مستقل مع فرق الأطراف، ودفعة PREPARED واحدة من قناتين متزامنتين على أصل موثق. ثَبَت التراجع بعد INSERT وقبل COMMIT، والحق التاريخي لا يفتح كتابة جديدة، وثبات جداول الأعمال والأذون. إقفال مختبري فقط. لا ACC_POST أو ترحيل أو اعتماد أرصدة فعلية أو فتح FIN. C01‑13 وC02‑04 لا تتحرران تلقائيًا، وC11‑02 وتجربة التشغيل وفحصها خارج الشاهد.
