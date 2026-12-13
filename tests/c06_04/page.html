@@ -1,0 +1,195 @@
+{% load l10n %}
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>مختبر مطابقة الخزينة | النهضة</title>
+  <style>
+    :root { color-scheme: light; font: 16px/1.6 system-ui, sans-serif; color: #182923; background: #f4f5f0; }
+    body { margin: 0; }
+    header { background: #163b32; color: #fff; padding: 1rem max(1rem, calc((100% - 76rem) / 2)); }
+    header > div { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    main { width: min(76rem, calc(100% - 2rem)); margin: 2rem auto 4rem; }
+    main.login { max-width: 28rem; }
+    h1, h2, h3 { margin: 0; line-height: 1.35; }
+    h1 { font-size: 1.5rem; }
+    h2 { font-size: 1.25rem; }
+    h3 { font-size: 1.05rem; }
+    section { margin-block: 1.5rem; }
+    article, .panel { background: #fff; border: 1px solid #dce3dc; border-radius: .7rem; padding: 1rem; margin-block: .9rem; }
+    .panel label { font-weight: 650; }
+    input, button { font: inherit; }
+    input { max-width: 100%; box-sizing: border-box; }
+    input:not([type=file]):not([type=hidden]) { display: block; width: 100%; border: 1px solid #81918b; border-radius: .4rem; padding: .45rem .65rem; }
+    button { color: #fff; background: #176050; border: 1px solid transparent; border-radius: .4rem; padding: .45rem .85rem; cursor: pointer; }
+    header button { border-color: #b9d9cb; background: transparent; }
+    :focus-visible { outline: 3px solid #b66e15; outline-offset: 3px; }
+    a { color: #145b4b; }
+    .scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; margin-block: .65rem; text-align: start; }
+    th, td { text-align: start; border-bottom: 1px solid #e5e9e4; padding: .45rem; vertical-align: top; }
+    th { background: #edf2ed; }
+    .numeric { font-variant-numeric: tabular-nums; }
+    .hash { overflow-wrap: anywhere; }
+    dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: .75rem; margin-block: .7rem; }
+    dt { font-weight: 650; }
+    dd { margin: 0; }
+    .checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 27rem), 1fr)); gap: .8rem; }
+    .checks article { margin: 0; }
+    .errorlist { color: #8b2d1b; }
+  </style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>مطابقة الخزائن والبنوك والشيكات</h1>
+    {% if not form %}
+    <form method="post" action="{% url 'c604-logout' %}">
+      {% csrf_token %}<button id="logout" type="submit">خروج</button>
+    </form>
+    {% endif %}
+  </div>
+</header>
+{% if form %}
+<main class="login">
+  <form method="post" class="panel">
+    <h2>دخول المختبر</h2>
+    {% csrf_token %}
+    {{ form.as_p }}
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    <button id="login" type="submit">دخول</button>
+  </form>
+</main>
+{% else %}
+{% localize off %}
+<main>
+  <section aria-labelledby="import-heading">
+    <h2 id="import-heading">استيراد أصل اصطناعي</h2>
+    <form method="post" enctype="multipart/form-data" action="{% url 'c604-import' %}" class="panel">
+      {% csrf_token %}
+      <p><label for="upload">كشف البنك أو محضر عدّ الخزينة</label><br>
+          <input id="upload" type="file" name="artifact" accept=".csv,.xlsx" required></p>
+      <p><label for="reason">سبب التصحيح عند تقديم نسخة جديدة</label>
+          <input id="reason" name="reason" maxlength="240"></p>
+      <button id="import" type="submit">استيراد</button>
+    </form>
+  </section>
+
+  <section aria-labelledby="revisions-heading">
+    <h2 id="revisions-heading">نتائج المطابقة وسجل النسخ</h2>
+    <p>نافذة العينة من 2026-11-01 حتى بداية 2026-12-01 بتوقيت القاهرة.</p>
+    {% for revision in revisions %}
+      <article id="revision-{{ revision.batch }}-{{ revision.version }}" data-batch="{{ revision.batch }}" data-version="{{ revision.version }}" data-active="{{ revision.active|yesno:'true,false' }}">
+        <h3>كشف <bdi>{{ revision.batch }}</bdi> · إصدار <bdi>{{ revision.version }}</bdi></h3>
+        <dl>
+          <dt>الإصدار</dt><dd>{% if revision.active %}الساري للمراجعة المختبرية{% else %}محفوظ للتتبع{% endif %}</dd>
+          <dt>سبب التصحيح</dt><dd data-field="reason">{{ revision.reason|default:"—" }}</dd>
+          <dt>بصمة المحتوى</dt><dd data-field="fingerprint" class="hash"><bdi>{{ revision.fingerprint }}</bdi></dd>
+          <dt>المسجّل</dt><dd data-field="actor"><bdi>{{ revision.actor }}</bdi></dd>
+          <dt>وقت التسجيل</dt><dd data-field="created"><bdi>{{ revision.created|date:"Y-m-d H:i:s T" }}</bdi></dd>
+        </dl>
+        <div class="scroll">
+          <table>
+            <thead><tr>
+              <th scope="col">الصف</th><th scope="col">الوصف</th><th scope="col">الحساب</th><th scope="col">النافذة</th>
+              <th scope="col">المرجع في الكشف</th>
+              <th scope="col">الحركة المسجلة</th><th scope="col">الكشف (EGP)</th><th scope="col">الدفتر (EGP)</th>
+              <th scope="col">الفرق (EGP)</th><th scope="col">النتيجة</th><th scope="col">السبب</th>
+            </tr></thead>
+            <tbody>
+            {% for result in revision.results %}
+              <tr data-row="{{ result.row }}">
+                <th scope="row"><bdi>{{ result.row }}</bdi></th>
+                <td data-field="description">{{ result.description }}</td>
+                <td><bdi data-field="account">{{ result.account }}</bdi><br>
+                  <small><bdi data-field="owner">{{ result.owner }}</bdi> · <bdi data-field="project">{{ result.project }}</bdi></small>
+                </td>
+                <td><bdi data-field="window">{{ result.window }}</bdi><br>
+                  <small><bdi data-field="day">{{ result.day }}</bdi> · <bdi data-field="direction">{{ result.direction }}</bdi></small>
+                </td>
+                <td data-field="reference"><bdi>{{ result.move }}</bdi></td>
+                <td data-field="movement"><bdi>{{ result.movement|default_if_none:"—" }}</bdi></td>
+                <td data-field="amount" class="numeric"><bdi>{{ result.amount }}</bdi></td>
+                <td data-field="booked" class="numeric"><bdi>{{ result.booked|default_if_none:"—" }}</bdi></td>
+                <td data-field="variance" class="numeric"><bdi>{{ result.variance|default_if_none:"—" }}</bdi></td>
+                <td data-field="status"><bdi>{{ result.status }}</bdi></td>
+                <td data-field="reason">{{ result.reason }}</td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <h3>الأصول ومواضع الصفوف</h3>
+        {% for original in revision.archives %}
+          <ul>
+            <li>
+              <a data-archive="{{ original.digest }}" href="{% url 'c604-archive' original.digest %}">تنزيل <bdi>{{ original.name }}</bdi></a>
+              <p class="hash" data-field="digest"><bdi>{{ original.digest }}</bdi></p>
+              <dl>
+                {% for row, position in original.locations %}
+                  <dt><bdi>{{ row }}</bdi></dt><dd data-location="{{ row }}"><bdi>{{ position }}</bdi></dd>
+                {% endfor %}
+              </dl>
+            </li>
+          </ul>
+        {% endfor %}
+      </article>
+    {% empty %}
+      <p>لا توجد كشوف مستوردة.</p>
+    {% endfor %}
+  </section>
+
+  <section aria-labelledby="checks-heading">
+    <h2 id="checks-heading">الشيكات</h2>
+    <div class="checks">
+    {% for check in checks %}
+      <article id="check-{{ check.code }}" data-check="{{ check.code }}">
+        <h3>شيك <bdi>{{ check.code }}</bdi></h3>
+        <dl>
+          <dt>الاتجاه</dt><dd data-field="direction"><bdi>{{ check.direction }}</bdi></dd>
+          <dt>الحساب</dt><dd data-field="account"><bdi>{{ check.account }}</bdi></dd>
+          <dt>موعد الاستحقاق</dt><dd data-field="due"><bdi>{{ check.due|date:"Y-m-d" }}</bdi></dd>
+          <dt>المبلغ (EGP)</dt><dd data-field="amount" class="numeric"><bdi>{{ check.amount }}</bdi></dd>
+          <dt>الحالة</dt><dd data-field="state"><bdi>{{ check.state }}</bdi></dd>
+        </dl>
+        {% if check.events %}
+          <div class="scroll">
+            <table>
+              <thead><tr><th scope="col">الواقعة</th><th scope="col">التاريخ</th><th scope="col">الأصل</th><th scope="col">الحركة</th><th scope="col">المسجّل</th></tr></thead>
+              <tbody>
+              {% for event in check.events %}
+                <tr data-event="{{ event.state }}">
+                  <th scope="row"><bdi>{{ event.state }}</bdi></th>
+                  <td data-field="day"><bdi>{{ event.day|date:"Y-m-d" }}</bdi></td>
+                  <td data-field="source"><bdi>{{ event.source }}</bdi>
+                    {% if event.batch %}
+                      <br><a data-field="evidence" href="#revision-{{ event.batch }}-{{ event.evidence_version }}">
+                        <bdi>{{ event.evidence_row }}</bdi> · إصدار {{ event.evidence_version }}
+                      </a>
+                    {% endif %}
+                  </td>
+                  <td data-field="movement"><bdi>{{ event.movement|default_if_none:"—" }}</bdi></td>
+                  <td data-field="actor"><bdi>{{ event.actor }}</bdi></td>
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% endif %}
+        {% if check.next %}
+          <form method="post" action="{% url 'c604-check' check.code %}">
+            {% csrf_token %}
+            <input type="hidden" name="expected_state" value="{{ check.state }}">
+            <button type="submit" data-action="check-step">تسجيل الواقعة التالية <bdi>{{ check.next }}</bdi></button>
+          </form>
+        {% endif %}
+      </article>
+    {% endfor %}
+    </div>
+  </section>
+</main>
+{% endlocalize %}
+{% endif %}
+</body>
+</html>
