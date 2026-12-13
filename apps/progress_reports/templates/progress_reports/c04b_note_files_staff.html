@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>متابعة ملاحظة المالك</title>
+<main>
+<a href="{% url 'progress_reports:my_drafts' %}">العودة إلى مسوداتي</a>
+<h1>متابعة ملاحظة المالك</h1>
+<p>رقم الإيصال <bdi id="note-id">{{ case.note.id }}</bdi></p>
+<p>وقت الاستلام <time dir="ltr">{{ case.note.received_at }}</time></p>
+<p id="note-text">{{ case.note.text|linebreaksbr }}</p>
+<p>المسؤول المخوّل <bdi id="responsible">{{ case.responsible }}</bdi></p>
+<section>
+  <h2>السجل الداخلي</h2>
+  {% for event in case.events %}
+    <article data-action="{{ event.action }}">
+      <h3>{% if event.action == 'assign' %}تعيين المسؤول{% elif event.action == 'reply' %}الرد الداخلي{% elif event.action == 'close' %}إغلاق المتابعة{% elif event.action == 'publish' %}نشر مقتطف{% elif event.action == 'change' %}طلب تصحيح التقرير{% endif %}</h3>
+      <p><bdi>{{ event.actor }}</bdi> · <time dir="ltr">{{ event.at }}</time></p>
+      {% if event.body %}<p>{{ event.body|linebreaksbr }}</p>{% endif %}
+    </article>
+  {% empty %}<p>لم يُسجّل إجراء بعد.</p>{% endfor %}
+</section>
+{% if 'assign' in case.actions %}
+<form id="assign" method="post">{% csrf_token %}
+  <input type="hidden" name="action" value="assign">
+  <button type="submit">تعيين المسؤول المخوّل</button>
+</form>
+{% endif %}
+{% if 'reply' in case.actions %}
+<form id="reply" method="post">{% csrf_token %}
+  <input type="hidden" name="action" value="reply">
+  <label>الرد الداخلي، لا يظهر للمالك <textarea name="body" required maxlength="240"></textarea></label>
+  <button type="submit">حفظ الرد الداخلي</button>
+</form>
+{% endif %}
+{% if 'close' in case.actions %}
+<form id="close" method="post">{% csrf_token %}
+  <input type="hidden" name="action" value="close">
+  <button type="submit">إغلاق المتابعة دون نشر الرد</button>
+</form>
+{% endif %}
+{% if case.published %}
+<article data-action="publish">
+  <h3>المقتطف المنشور لهذا الإيصال</h3>
+  <p>{{ case.published.excerpt }}</p>
+  <p>المسؤول {{ case.published.manager }} · <time dir="ltr">{{ case.published.published_at }}</time></p>
+  {% if case.published.image %}<p>بصمة الصورة <bdi>{{ case.published.digest }}</bdi></p>{% endif %}
+</article>
+{% endif %}
+{% if 'publish' in case.actions %}
+<form id="publish" method="post">{% csrf_token %}
+  <input type="hidden" name="action" value="publish">
+  <label>مقتطف لصاحب الملاحظة على هذه النسخة السارية فقط
+    <select name="body" required>
+      <option value="">اختر النص المسموح بعرضه</option>
+      <option>سيُصحّح وصف البند في إصدار مستقل.</option>
+      <option>تمت مراجعة ترتيب مراحل التنفيذ.</option>
+    </select>
+  </label>
+  <input type="hidden" name="projection" value="{{ case.projection }}">
+  <input type="hidden" name="reply" value="{{ case.reply }}">
+  <label>مرفق الرد لهذا الإيصال فقط
+    <select name="image">
+      <option value="">دون مرفق</option>
+      {% if case.image %}<option value="{{ case.image }}">صورة الملاحظة المأذونة {{ case.image }}</option>{% endif %}
+    </select>
+  </label>
+  <button type="submit">نشر المقتطف المختار</button>
+</form>
+{% endif %}
+{% if 'change' in case.actions %}
+<form id="change" method="post">{% csrf_token %}
+  <input type="hidden" name="action" value="change">
+  <label>سبب طلب التصحيح <textarea name="body" required maxlength="240"></textarea></label>
+  <button type="submit">طلب تعديل التقرير</button>
+</form>
+{% endif %}
+</main></html>
