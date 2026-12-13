@@ -34,7 +34,7 @@ nav{display:flex;gap:16px;flex-wrap:wrap}a{color:#075952}
 {% if report %}
 <section id="report">
 <h2>العد الفعلي {{ report.count }} · الفرق <bdi>{{ report.delta }}</bdi></h2>
-<p>أصل المحضر {{ report.original.lot }} / {{ report.original.revision }} · المقيد {{ report.original.qty }} · {{ report.original.value|default_if_none:"غير مثبتة" }} · {{ report.original.period }} · <bdi>{{ report.original.cutoff }}</bdi></p>
+<p>أصل المحضر {{ report.original.lot }} / {{ report.original.revision }} · المقيد {{ report.original.qty }} · {{ report.original.value|default_if_none:"غير مثبتة" }} · {{ report.original.period }} ({{ report.original.first }} — {{ report.original.last }}) · <bdi>{{ report.original.cutoff }}</bdi></p>
 <p>حرره {{ report.author }} في <bdi>{{ report.created }}</bdi> · السبب {{ report.reason }} · المتابع {{ report.follower }}</p>
 <p>المسؤولية المالية معلقة للمراجعة دون تحميل أي طرف · {{ report.liability }}</p>
 <p>فرق القيمة الرقابي <bdi>{{ report.cost|default_if_none:"غير مثبت" }}</bdi> {{ report.missing|default:"" }}</p>

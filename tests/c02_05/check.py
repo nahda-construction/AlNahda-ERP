@@ -104,6 +104,27 @@ def run():
         for form in (stale,approval(web,"STALE")):
             with rejects(Conflict):
                 write("STALE","manager",form)
+        # The cutoff stays within December even when its end moves. Source identity
+        # must change for either edit, even if the browser refreshes after the wait.
+        for lot, edit in (
+            ("COST", "UPDATE origin SET amount=1710 WHERE project='T' AND ref='T-COST-1'"),
+            ("WINDOW", "UPDATE period SET last_day='2026-12-30' WHERE project='T' AND code='DEC'"),
+        ):
+            write(lot,"counter",count(web,lot))
+            before = approval(web,lot)
+            with admin.transaction():
+                assert admin.execute(edit).rowcount == 1
+                pending = pool.submit(write,lot,"manager",before)
+                wait_for_lock(admin)
+            with rejects(Conflict):
+                pending.result()
+            after = approval(web,lot)
+            assert before["token"] != after["token"]
+            with rejects(Conflict):
+                write(lot,"manager",after)
+            assert totals(admin)==(0,0,None,None)
+        print("PASS locked receipt correction and period boundary changes, stale and refreshed approval refused")
+        admin.execute("UPDATE period SET last_day='2026-12-31' WHERE project='T' AND code='DEC'")
         write("RACE","counter",count(web,"RACE"))
         closing = approval(web,"RACE")
         with admin.transaction():

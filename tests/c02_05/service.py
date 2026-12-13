@@ -53,7 +53,7 @@ def snapshot(db, project, lot, actor):
         raise Conflict("تاريخ القطع خارج الفترة")
     rows = db.execute("""
         SELECT ref,effective,qty,amount,piece FROM origin
-        WHERE project=%s AND lot=%s ORDER BY effective,ref
+        WHERE project=%s AND lot=%s ORDER BY effective,ref FOR SHARE
     """, (project,lot)).fetchall()
     if not rows or any((piece is not None) != (method=="ID") for *_,piece in rows):
         raise Conflict("مصدر الرصيد غير مؤيد")
@@ -66,6 +66,7 @@ def snapshot(db, project, lot, actor):
              if all(s["amount"] is not None for s in sources) else None)
     proof = dict(project=project,lot=lot,owner=owner,site=site,material=material,unit=unit,
                  holder=holder,method=method,cutoff=cairo(cutoff).isoformat(),period=period,
+                 first=first.isoformat(),last=last.isoformat(),
                  revision=revision,closed=closed,qty=qty,value=money(value),sources=sources,
                  later=len(rows)!=len(sources))
     record = db.execute("""

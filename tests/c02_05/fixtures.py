@@ -13,7 +13,7 @@ def seed_register(db):
             for actor,duty in members:
                 db.execute("INSERT INTO permission VALUES(%s,%s,%s,%s)",
                            (project,owner,actor,duty))
-        for lot in ("BULK","OTHER","SERIAL","EXTRA","UNKNOWN","CLOSED","EQUAL","STALE","RACE"):
+        for lot in ("BULK","OTHER","SERIAL","EXTRA","UNKNOWN","CLOSED","EQUAL","STALE","RACE","WINDOW","COST"):
             owner = "O2" if lot=="OTHER" else "O1"
             month = "NOV" if lot=="CLOSED" else "DEC"
             day = "2026-11-12" if month=="NOV" else "2026-12-12"

@@ -71,4 +71,5 @@ GRANT INSERT ON report,decision TO stocktake_web;
 ALTER TABLE permission ADD COLUMN marker boolean;
 ALTER TABLE period ADD COLUMN marker boolean;
 ALTER TABLE book ADD COLUMN marker boolean;
-GRANT UPDATE(marker) ON permission, period, book TO stocktake_web;
+ALTER TABLE origin ADD COLUMN marker boolean;
+GRANT UPDATE(marker) ON permission, period, book, origin TO stocktake_web;
