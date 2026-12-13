@@ -1,5 +1,9 @@
 # التتبع — مرجع حي
 
+## C02-06 — المرتجعات والتالف والفاقد
+
+SRS‑027/175/187–190 وINV‑D01–05 وBR‑026 وUAT‑INV‑02/14. ثبت الرد بتكلفة الصرف (٢٢/٢٤٠٠)، ومرتجع المورد (١٨/١٩٨٠) مع إحالة فرق الإشعار ٤٠، وحجز التالف ثم خصم الفاقد أو الإتلاف مرة واحدة. الجرد والفقد تنافسا على واقعة مشتركة داخل المختبر فقط. لا اتصال حي بالجرد، ولا تحميل مسؤولية أو تغيير ذمة أو قيد أو قبول GAP‑15/FIN أو SEC/G4. [#219](https://github.com/nahda-construction/AlNahda-ERP/pull/219) · [عقد G3](reference/c02-06-returns-g3.md) · [دليل المختبر](evidence/c02-06-returns.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49125995656) · [القبول](acceptance_tests.md#c02-06).
+
 ## C02-05 — الجرد والتسوية الرقابية
 
 SRS‑027/190 وBR‑026 وUAT‑INV‑16. محضر جرد مؤرخ؛ لا تعديل عند العد؛ حركة واحدة مرتبطة بعد اعتماد المدير، من ٥٠/٥٠٠٠ إلى ٤٨/٤٨٠٠. هوية القطعة المعينة وتكلفتها من سندها، وحجب التسوية عند غياب السند أو غلق الفترة. لا تحميل مسؤولية أو قيد أو إقفال GAP‑15/FIN. [#217](https://github.com/nahda-construction/AlNahda-ERP/pull/217) · [عقد G3](reference/c02-05-stocktake-g3.md) · [دليل المختبر](evidence/c02-05-stocktake.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49115683617) · [القبول](acceptance_tests.md#c02-05).
