@@ -1,0 +1,49 @@
+<!doctype html><html dir="rtl" lang="ar"><meta charset="utf-8">
+<title>تشغيل المعدات والعهد | المختبر</title>
+<style>
+body{font:17px/1.7 system-ui;background:#eef4f4;color:#153336;margin:2rem auto;width:min(94%,1100px)}
+main,article,section{background:white;border-radius:12px;padding:1em;margin:1em 0}
+nav,header,.grid{display:flex;gap:1em;flex-wrap:wrap;align-items:center}
+header{justify-content:space-between}a{color:#075d58}button{background:#075d58;color:white;cursor:pointer;border:none}
+button,input{font:inherit;padding:.4em 1em;border-radius:.4em}small{color:#884000}
+article{border-top:4px solid #168176;flex:1 1 285px;margin:0}section{position:sticky;top:0;background:#153336;color:white}
+table{width:100%;text-align:right}td{border-top:1px solid #deebeb}code{overflow-wrap:anywhere}
+</style>
+<h1>تشغيل المعدات والعهد · مختبر اصطناعي</h1>
+{% if signin %}
+<main><form method="post">{% csrf_token %}
+<label>الحساب <input name="username" required></label>
+<label>كلمة المرور <input type="password" name="password" required></label>
+<button>دخول</button></form></main>
+{% else %}
+<header><b>ديسمبر 2026 · توقيت القاهرة · جنيه مصري</b><form method="post" action="/logout/">{% csrf_token %}{{ actor }} <button>خروج</button></form></header>
+<section>{% if allowed %}
+<form method="post">{% csrf_token %}<input name="action" value="{{ key }}" type="hidden"><input name="digest" value="{{ digest }}" type="hidden">
+<button id="{{ key }}">{{ title }}</button></form>
+{% elif key %}بانتظار {{ title }}{% else %}اكتملت المقارنة دون قيد أو دفع{% endif %}</section>
+<main><h2>دليل الأسطول وشروط التشغيل</h2>
+<table><tr><th>المعدة والصفة</th><th>الموقع والحالة بعد آخر حدث</th><th>سريان</th><th>الأساس والإصدار</th></tr>
+{% for code,m in data.machines.items %}<tr id="asset-{{ code }}"><td>{{ code }} · {{ m.name }} {{ m.spec }} · {{ m.owner }}</td>
+<td>{{ m.site }} · {{ m.status }}</td><td>{{ m.start }} حتى {{ m.end }}</td>
+<td>{% if m.method == 'month' %}شهري{% elif m.method == 'day' %}يومي{% elif m.method == 'fixed' %}مقطوع{% elif m.method == 'hour' %}بالساعة{% else %}تحميل داخلي بالساعة{% endif %} {{ m.rate }} · {{ m.version }}</td></tr>{% endfor %}</table></main>
+{% if needs %}<main><h2>الاحتياج · {{ data.plan.id }} · {{ data.plan.issued }}</h2>
+{% for n in needs %}<p id="need-{{ n.code }}">{{ n.asset }} · {{ n.activity }} · {{ n.project }}/{{ n.item }} · {{ n.start }} – {{ n.end }}
+· طلب {{ n.count }} · مجموع متزامن {{ n.needed }} · متاح {{ n.available }} · عجز {{ n.shortage }}
+{% if n.competing %}<strong>تعارض الطلبات</strong>{% endif %} {{ n.conflicts|join:" " }}</p>{% endfor %}</main>{% endif %}
+{% if logs %}<main><h2>سجل التكليف والنقل والتوقف</h2>
+<table><tr><th>الدليل</th><th>المشروع والبند</th><th>الحالة</th><th>المدة</th><th>أيام تشغيل</th><th>منتج / غير منتج بالساعات</th><th>التحميل</th></tr>
+{% for row in logs %}<tr id="run-{{ row.ref }}"><td>{{ row.ref }} · {{ row.asset }}</td><td>{{ row.project }}/{{ row.item }}</td>
+<td>{% if row.kind == 'run' %}تشغيل{% elif row.kind == 'fault' %}عطل{% elif row.kind == 'repair' %}إصلاح{% elif row.kind == 'maintenance' %}صيانة دورية{% else %}نقل من الشرق إلى الغرب{% endif %}</td>
+<td>{{ row.start }} – {{ row.end }} · {{ row.time }} س</td><td>{{ row.days }}</td><td>{{ row.productive }} / {{ row.idle }}</td><td>{{ row.cost|default_if_none:"—" }}</td></tr>{% endfor %}</table></main>{% endif %}
+{% if tools %}<main id="tools"><h2>عهدة ومستهلكات منفصلة</h2>
+{% for tool,kind,holder,qty,value in tools %}<p>{{ tool }} · {% if kind == 'consume' %}استهلاك{% elif kind == 'issue' %}تسليم عهدة{% else %}رد عهدة{% endif %} · {{ holder }} · عدد {{ qty }} · قيمة {{ value }}</p>{% endfor %}</main>{% endif %}
+{% if books %}<main><h2>مطابقة الفترة · الفرق هو التحميل ناقص الأصل والإهلاك</h2>
+<div class="grid">{% for code,b in books.items %}<article id="book-{{ code }}"><b>{{ code }} · أساس {{ b.base }} · منفصل {{ b.extras }} · تحميل {{ b.total }}</b>
+<p>فعلي {{ b.actual }} · إهلاك {{ b.depreciation }} · فرق {{ b.variance }}</p>
+{% for part in b.components %}<div>{{ part.source }} · {% if part.kind == 'fuel' %}وقود{% elif part.kind == 'operator' %}مشغل{% elif part.kind == 'transport' %}نقل{% elif part.kind == 'mobilization' %}تعبئة{% elif part.kind == 'maintenance' %}صيانة{% elif part.kind == 'repair' %}إصلاح{% else %}إهلاك{% endif %}
+{{ part.amount }} {% if part.included %}مشمول{% else %}مستقل{% endif %}</div>{% endfor %}</article>{% endfor %}</div></main>{% endif %}
+{% if metrics %}<main><h2>الإنتاجية · {{ data.survey.id }} · {{ data.survey.issued }}</h2>
+<table><tr><th>المصدر</th><th>القياس</th><th>كمية</th><th>ساعة تشغيل</th><th>تكلفة</th><th>كمية/ساعة</th><th>تكلفة/وحدة</th></tr>
+{% for r in metrics %}<tr class="metric"><td>{{ r.activity }} · {{ r.measure }}</td><td>{{ r.label }}</td><td>{{ r.quantity }} {{ r.unit }}</td><td>{{ r.hours }}</td><td>{{ r.cost }}</td><td>{{ r.productivity }}</td><td>{{ r.unit_cost }}</td></tr>{% endfor %}</table></main>{% endif %}
+<main><h2>إيصالات الأدلة</h2>{% for title,who,id in events %}<p>{{ title }} · {{ who }} · <code>{{ id }}</code></p>{% endfor %}</main>
+{% endif %}</html>
