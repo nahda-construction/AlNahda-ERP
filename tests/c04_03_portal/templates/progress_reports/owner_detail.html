@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><title>تفاصيل التقرير</title></head>
+<body>
+<main>
+  <a href="{% url 'synthetic_owner_reports:reports' %}">التقارير</a>
+  <h1>{{ report.title }}</h1>
+  <p id="summary">{{ report.summary }}</p>
+  <a href="{% url 'synthetic_owner_reports:pdf' report.id %}">تنزيل تقرير PDF</a>
+  <a href="{% url 'synthetic_owner_reports:xlsx' report.id %}">تنزيل تقرير Excel النصي</a>
+  {% if attachments %}
+  <ul id="report_attachments">
+  {% for attachment in attachments %}
+    <li><a href="{% url 'synthetic_owner_reports:download' report.id attachment.id %}">تنزيل صورة {{ forloop.counter }}</a></li>
+  {% endfor %}
+  </ul>
+  {% endif %}
+  <form method="post" action="{% url 'synthetic_owner_reports:logout' %}">{% csrf_token %}
+    <button>خروج</button>
+  </form>
+</main>
+{% include "progress_reports/history.html" %}
+</body></html>
