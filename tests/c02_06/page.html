@@ -1,0 +1,72 @@
+<!doctype html>
+{% load l10n %}{% localize off %}
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<title>المرتجعات | مختبر المخزون</title>
+<style>
+body{font:17px/1.7 system-ui;color:#16354a;background:#f2f6f8;margin:auto;padding:24px;max-width:1020px}
+section,form{background:white;border:1px solid #d2dfe8;border-radius:12px;padding:16px;margin:12px 0}
+input,button,select{font:inherit;border:1px solid #89a4af;border-radius:6px;padding:5px 10px;max-width:210px}
+button{background:#075952;color:white;cursor:pointer}label{display:inline-grid;margin:6px}
+table{width:100%;border-collapse:collapse}th,td{padding:6px;text-align:right;border-bottom:1px solid #dae4e8}
+th{background:#dfedf0}strong{color:#165b54}#hold{color:#923706}small{overflow-wrap:anywhere}
+nav{display:flex;gap:16px;flex-wrap:wrap}a{color:#075952}
+</style>
+<h1>المرتجعات والتالف والفاقد · مختبر المخزون</h1>
+{% if signin %}
+<form method="post">{% csrf_token %}<label>الحساب<input name="username"></label>
+<label>كلمة المرور<input type="password" name="password"></label><button>دخول</button></form>
+{% else %}
+{% if project == 'P' and source.scope.owner == 'O1' and source.scope.site == 'S1' %}
+<nav><a href="/P/WORK/">رد من التنفيذ</a><a href="/P/SERIAL/">قطعة محددة</a>
+<a href="/P/VENDOR/">مرتجع مورد</a><a href="/P/LATE/">انتظار الإشعار</a>
+<a href="/P/DAMAGE/">تالف</a><a href="/P/LOSS/">فاقد</a><a href="/P/CLOSED/">فترة مغلقة</a></nav>
+{% endif %}
+<section>
+<h2>مشروع {{ project }} · المالك {{ source.scope.owner }} · الحائز {{ source.holder }}</h2>
+<p>مجموعة {{ lot }} · موقع {{ source.scope.site }} · صنف {{ source.scope.material }} · وحدة {{ source.scope.unit }} · إصدار {{ source.revision }}</p>
+<p>القطع <bdi>{{ source.cutoff }}</bdi> · {{ source.period }} {% if source.closed %}مغلقة{% else %}مفتوحة{% endif %}</p>
+<table><tr><th>الأصل</th><th>الإصدار</th><th>التاريخ</th><th>القطعة أو البند</th><th>كمية</th><th>جنيه</th></tr>
+{% for s in source.stock %}<tr><td>{{ s.ref }}</td><td>{{ s.revision }}</td><td><bdi>{{ s.at }}</bdi></td>
+<td>{{ s.piece|default:"" }} {{ s.item }}</td><td>{{ s.qty }}</td><td>{{ s.value }}</td></tr>{% endfor %}</table>
+{% if source.invoice %}<p>المورد {{ source.invoice.supplier }} · فاتورة {{ source.invoice.ref }} / {{ source.invoice.revision }} · استلام {{ source.invoice.receipt }} · {{ source.invoice.qty }} وحدات · {{ source.invoice.value }} جنيه</p>{% endif %}
+{% if source.disposal %}<p>دليل الإتلاف {{ source.disposal.ref }} · الواقعة {{ source.disposal.incident }} · {{ source.disposal.qty }} وحدات</p>{% endif %}
+<h3 id="totals">المقيد {{ balance.qty }} · القيمة {{ balance.value }} · المحجوز {{ balance.held }} · المتاح {{ balance.available }}</h3>
+<strong id="item">تكلفة البند {{ balance.item }} · {% if balance.pieces %}القطع {{ balance.pieces|join:"، " }}{% else %}المتوسط {{ balance.average }}{% endif %}</strong>
+{% if balance.later or source.closed %}<p id="hold">تسوية معلقة للمراجعة دون تعديل رجعي</p>{% endif %}
+</section>
+{% for e in events %}
+<section id="entry-{{ e.key }}">
+<h3>محضر {{ e.doc.ref }} · {{ e.doc.qty }} وحدة · {{ e.doc.piece|default:"" }}</h3>
+<p>من {{ e.doc.source }} / {{ e.doc.source_version }} · {{ e.doc.incident }} · {{ e.doc.at }} · {{ e.actor }} · <bdi>{{ e.created }}</bdi></p>
+<p>{{ e.reason }} · المتابع {{ e.follower }} · المسؤولية المالية معلقة دون تحميل طرف</p>
+{% if e.doc.credit %}<p>إشعار {{ e.doc.credit }} جنيه · {{ e.doc.invoice }}</p>{% endif %}
+<small>{{ e.receipt }}</small>
+{% if e.decision %}
+<p>اعتمد {{ e.manager }} · {{ e.when|date:"c" }} · تغير الرصيد <bdi>{{ e.qty }}</bdi> · القيمة <bdi>{{ e.amount }}</bdi></p>
+{% if e.awaiting %}<b>بانتظار الإشعار · الفرق غير محدد</b>{% endif %}
+{% if e.outbound %}<p>خروج مرتبط <small>{{ e.outbound }}</small> · فرق للمراجعة <bdi>{{ e.variance }}</bdi></p>{% endif %}
+<small>{{ e.decision }}</small>
+{% elif duty == "approve" %}
+<form method="post" id="approve-{{ e.key }}">{% csrf_token %}
+<input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="request" value="{{ token }}">
+<input type="hidden" name="document" value="{{ e.key }}"><input type="hidden" name="report" value="{{ e.receipt }}">
+<button name="action" value="approve">اعتماد {% if e.kind == 'damage' %}الإتلاف وفك الحجز{% else %}المستند{% endif %}</button>
+</form>
+{% else %}بانتظار الاعتماد{% endif %}
+</section>
+{% endfor %}
+{% if duty == "prepare" and options %}
+<form method="post" id="prepare">{% csrf_token %}
+<input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="request" value="{{ token }}">
+<label>السند والكمية<select name="document">
+{% for k,d in source.docs.items %}{% if k in options %}<option value="{{ k }}">{{ d.ref }} · {{ d.qty }} {{ d.piece|default:"" }} {% if d.credit %}· {{ d.credit }} جنيه{% endif %}</option>{% endif %}{% endfor %}
+</select></label>
+<label>السبب<input name="reason" required></label>
+<label>مسؤول المتابعة<input name="follower" required></label>
+<button name="action" value="prepare">تقديم المحضر{% if lot == 'DAMAGE' %} وحجز التالف{% endif %}</button>
+</form>{% endif %}
+<form method="post" action="/logout/">{% csrf_token %}<button>خروج</button></form>
+{% endif %}
+</html>
+{% endlocalize %}
