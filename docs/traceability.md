@@ -1,5 +1,11 @@
 # التتبع — مرجع حي
 
+## C10-03 — هوية الجلسة وحق الملف الخاص
+
+[SRS-212–216](reference/handover-v1.6/decisions_ledger.md#L250-L254) و[SEC-UAT-07/08](reference/handover-v1.6/workflows_and_security.md#L371-L372) ← [دليل الإعادة](evidence/c10-03-identity.md) · [سجل القبول والتوقيت](acceptance_tests.md#c10-03) · [مطابقة الشمول](https://github.com/nahda-construction/AlNahda-ERP/pull/196#issuecomment-7666726676) ← [#196](https://github.com/nahda-construction/AlNahda-ERP/pull/196) عند `ade5b10c656b35d9c578da6cccbef36d59906641` · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49071815346).
+
+يربط [اختبار المتصفح](../tests/c10_03_browser.py) صلاحية الحساب والمشروع والإصدار بقرار [الخادم](../apps/access_control/synthetic_c10/identity.py) و[فحص البايتات](../apps/access_control/synthetic_c10/private_png.py). يغطي الشاهد ضابط العينة في SRS-216=A. قبول مختبري فقط. تبقى الأنواع الهندسية والمكتبية وربطها في C08-03. لا اعتماد لفحص عام أو سياسة استرداد أو تشغيل خارجي، ولا إقفال GAP-27 أو SEC أو C04-03.
+
 ## C10-04 — التكامل الداخلي
 
 [SRS-203 وSRS-236](reference/handover-v1.6/decisions_ledger.md) ← [معايير S1-11](reference/source/S1-10_S1-11_Printing_and_Internal_API_AR.md) و[#15](https://github.com/nahda-construction/AlNahda-ERP/pull/15) ← [عقد القبول](reference/c10-04-integration-g3.md) ← [#194](https://github.com/nahda-construction/AlNahda-ERP/pull/194) عند `e27e3f79421cdc731f7fe4956010842e32cdc295` و[دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49069361292).

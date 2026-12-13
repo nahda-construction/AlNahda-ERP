@@ -1,5 +1,23 @@
 # نتائج القبول ومراجع الاختبار
 
+## C10-03
+
+[#196](https://github.com/nahda-construction/AlNahda-ERP/pull/196) عند `ade5b10c656b35d9c578da6cccbef36d59906641` · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49071815346). طابقت شجرة الدمج `90b9f076da07677beda03dc899065a8931aeaf9b` شجرة رأس القبول `4f7f03bd5604b7e1c3e703b01a61cc840a79fcfb`. [العقد](evidence/c10-03-identity.md) · [مراجعة Codex](https://github.com/nahda-construction/AlNahda-ERP/pull/196#issuecomment-7666609685) · [فحوص الطلب](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49070996887).
+
+- راجع identity_review وfile_review التصميم كلٌ على حدة ثم اتفقا على الفحص البنيوي وبصمة مستقلة للعينة. حسم judge03 نطاق المختبر. ثُبّت [العقد قبل الكود](https://github.com/nahda-construction/AlNahda-ERP/commit/4dc17508a8b0e1ccacb324dde07d291b4b1ac4f5) عند 05:15:24 UTC. جهّز tlsrunner بيئة HTTPS والقاعدة المؤقتة، وأعدّ browser03 سيناريو المتصفح. تولّى المنفذ الهوية وسياسة الملف والتحقق المتكامل.
+- في 13 ديسمبر 2026 بتوقيت UTC نجح accept03a من 05:19:15 إلى 05:19:59 وaccept03b من 05:19:21 إلى 05:20:15. لكل منهما Chromium عربي عبر TLS 1.3 وقاعدة PostgreSQL 18.7 جديدة ودور مقيد. راجع code03 الرأس ذاته مستقلًا بين 05:19:25 و05:19:35 دون مانع.
+- رُفض الرمز الغائب والخاطئ والمعاد للمدير والحساب الحساس والمالك المشترك. نجح الرمز الصحيح ومسار المالك غير المشترك. قيس استمرار الجلسة من انتهاء ملف تعريف الارتباط. ثبت الخروج وتعطيل الحساب ومنع عودة الجلسة القديمة بعد التفعيل أو تغيير السياسة، وسحب حق A مع بقاء B.
+- ثبت تنزيل بايتات A-01 المطابقة لعينة #184 وحجب الرابط للمجهول والعرض فقط والمشروع الآخر والإصدار غير المنشور أو المسحوب. رفض الفحص البنيوي الملف المبتور ورفضت قائمة الثقة A-02 السليمة. حُجب الغياب والتعليق والخطأ وتغيّر المحتوى. بقي 75 قرارًا في كل تشغيل دون أسرار الاختبار. [تدقيق الشمول](https://github.com/nahda-construction/AlNahda-ERP/pull/196#issuecomment-7666726676). قبول مختبري فقط. تبقى الأنواع الهندسية والمكتبية وربطها في C08-03. لا اعتماد لفحص عام أو سياسة استرداد أو تشغيل خارجي، ولا إقفال GAP-27 أو SEC أو C04-03.
+
+نجحت آخر بوابة للطلب 05:27:45 ودمج المنسق 05:28:52 بعد دقيقة وسبع ثوانٍ. اكتملت الوظائف بعد 7 دقائق و52 ثانية من الدمج. تتداخل مدد الوظائف.
+
+| وظيفة دفع main | البداية UTC | النجاح UTC | المدة (دقيقة:ثانية) |
+| --- | --- | --- | --- |
+| [S1-10 printer cgroup acceptance](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49071815346/job/150946921830) | 05:30:45 | 05:32:37 | 1:52 |
+| [PostgreSQL 18](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49071815346/job/150946921914) | 05:30:35 | 05:34:30 | 3:55 |
+| [S1-12 automated Staging acceptance](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49071815346/job/150946921623) | 05:30:42 | 05:36:20 | 5:38 |
+| [S1-13 synthetic backup and restore acceptance](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49071815346/job/150946921877) | 05:30:53 | 05:36:44 | 5:51 |
+
 ## C10-04
 
 اكتمل القبول المختبري لعمليات [#15](https://github.com/nahda-construction/AlNahda-ERP/pull/15) الأربع القائمة بموجب [عقد القبول](reference/c10-04-integration-g3.md). أضاف [#194](https://github.com/nahda-construction/AlNahda-ERP/pull/194) اختبارات ووثائق فقط. رأس القبول `ba1e3f86a2b0e3b3ef0551fb1eb3e56909a584ed` ودمج `e27e3f79421cdc731f7fe4956010842e32cdc295` يشتركان في الشجرة `587ace5c0baff737f792add4b4005f409b9bd002`. راجع [دليل الإعادة](evidence/c10-04-integration.md) و[فحوص الطلب](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49068403797) و[دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49069361292).
