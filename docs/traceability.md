@@ -1,5 +1,9 @@
 # التتبع — مرجع حي
 
+## C06‑01 — عقد محرك الترحيل وقوالب الافتتاحيات المختبرية
+
+[#190](https://github.com/nahda-construction/AlNahda-ERP/pull/190) عند `0abc99aa6dc35465e89392d091a05c0fc6a3d0f3`؛ [فحص الدفع المطابق](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49061553659)؛ [القبول المستقل](https://github.com/nahda-construction/AlNahda-ERP/pull/190#issuecomment-7664918560)؛ [الدليل](evidence/c06-opening-contract.md). ثبتت ستة مساعدات وثمانية قوالب افتتاحية، ودليل رقابة مستقل مع فرق الأطراف، ودفعة PREPARED واحدة من قناتين متزامنتين على أصل موثق. ثَبَت التراجع بعد INSERT وقبل COMMIT، والحق التاريخي لا يفتح كتابة جديدة، وثبات جداول الأعمال والأذون. إقفال مختبري فقط. لا ACC_POST أو ترحيل أو اعتماد أرصدة فعلية أو فتح FIN. C01‑13 وC02‑04 لا تتحرران تلقائيًا، وC11‑02 وتجربة التشغيل وفحصها خارج الشاهد.
+
 ## C04‑01 — تقرير المالك من دليل فني مؤهل، اعتماد ونشر الساري
 
 [#186](https://github.com/nahda-construction/AlNahda-ERP/pull/186) عند `127e067fd970e6ce50fe716bae74ee0d283a7cd3`؛ [فحص الدفع المطابق](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49053758184)؛ [القبول المستقل](https://github.com/nahda-construction/AlNahda-ERP/pull/186#issuecomment-7663947393)؛ [الدليل](evidence/c04a-source-evidence.md). التُقطت شهادة R2 بعد الاعتماد من المصدر الأصلي #173 قبل تنظيفه، وربطت في حاضنة #175 قبل اعتماد المسودة. ثبت قياس ٢٠ م² لـA و١٥ م ط لـB دون جمع وحداتهما، ونشر الساري وتأشيره ثم الاستبدال والتصحيح والسحب دون إرث أو إحياء A1 أو تغيير B1. إقفال مختبري فقط مع #175، لا نشر خارجي أو تشغيل فعلي أو FIN أو SEC. تبقى C04‑03 وGAP‑20/27 وC10‑03 قيودًا للتشغيل الخارجي.
