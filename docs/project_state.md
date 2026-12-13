@@ -1,5 +1,9 @@
 # حالة مشروع ERP ونقطة الاستئناف
 
+## الجرد والتسوية الرقابية C02-05 في المختبر
+
+دُمج [#217](https://github.com/nahda-construction/AlNahda-ERP/pull/217) في `025a96f835cdc86e37eb1058fa1475f6265e65c0` بشجرة رأس القبول. [#217](https://github.com/nahda-construction/AlNahda-ERP/pull/217) · [عقد G3](reference/c02-05-stocktake-g3.md) · [دليل المختبر](evidence/c02-05-stocktake.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49115683617). محضر جرد مؤرخ؛ لا تعديل عند العد؛ حركة واحدة مرتبطة بعد اعتماد المدير، من ٥٠/٥٠٠٠ إلى ٤٨/٤٨٠٠. هوية القطعة المعينة وتكلفتها من سندها، وحجب التسوية عند غياب السند أو غلق الفترة. لا تحميل مسؤولية أو قيد أو إقفال GAP‑15/FIN. يبقى C02-06 خارج الإقفال.
+
 ## الجدولة والمسار الحرج C08-01 في المختبر
 
 دُمج [#215](https://github.com/nahda-construction/AlNahda-ERP/pull/215) في `669ecc748edc801ad9d3bdba9852dcc587de1cef` بشجرة رأس القبول؛ [#215](https://github.com/nahda-construction/AlNahda-ERP/pull/215) · [عقد G3](reference/c08-01-cpm-g3.md) · [دليل المختبر](evidence/c08-01-cpm.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49107752385). الإقفال مشروط بالدفع المطابق للكود والتوثيق، ولا يُعد اعتمادًا للجدولة التشغيلية أو التقدم أو EVM.
