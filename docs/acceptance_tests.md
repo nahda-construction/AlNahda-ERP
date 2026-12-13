@@ -1,5 +1,9 @@
 # نتائج القبول ومراجع الاختبار
 
+## C02‑07 — تخصيص قطعة محددة عبر مجموعتين لنفس المالك
+
+[#182](https://github.com/nahda-construction/AlNahda-ERP/pull/182) عند `ed9b10069ac05bbb600c98ce04b29355dded99ca`؛ [فحص الدفع المطابق](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49045592798)؛ [القبول المستقل](https://github.com/nahda-construction/AlNahda-ERP/pull/182#issuecomment-7662792153)؛ [الدليل](evidence/c02-specific-allocation.md). بقي أصلَا الاقتناء ٢٥٠/٢١٠ ثابتين؛ بعد نقل U2 بتكلفتها ١٥٠ أصبحت الحيازة ١٠٠/٣٦٠، ثلاث قطع بقيمة ٤٦٠ لنفس المالك. ثبتت المعاملة بلا تكرار، ورفض نقص التغطية والرصيد خارج النطاق، وسحب الحق ونقطتا الرجوع. شاهد مختبري فقط. يبقى C02‑07 مفتوحًا لنطاق النقل والقيمة والحقوق بين ملاك مختلفين وفق الموافقات النافذة؛ لا إذن إضافي أو FIN/GRNI/PST‑007 أو إقفال UAT‑INV‑02/03 أو تشغيل.
+
 ## العبور والاستلام الجزئي — شاهد C02‑07
 
 [#180](https://github.com/nahda-construction/AlNahda-ERP/pull/180) عند `565c3f6aaced84d57ebbf1bd43e8d2caf542b748`؛ [فحص الدفع المطابق](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49040832473)؛ [القبول المستقل](https://github.com/nahda-construction/AlNahda-ERP/pull/180#issuecomment-7662071157)؛ [الدليل](evidence/c02-same-group-transit.md). في نفس المجموعة والمالك: أرسل ٨ ثم استلم ٣ و٥ بدليلين. A/B/T من ١٥/٥/٠ إلى ٧/٥/٨ ثم ٧/٨/٥ ثم ٧/١٣/٠. قيمة العبور ٨٨٠ ثم ٥٥٠ ثم صفر؛ ثابت ٢٠/٢٢٠٠/١١٠. SU الأصلي رفض ٨ عند متاح ٧، وثبت الرجوع بعد التحديث وعدم تكرار الوصول. لا تشغيل أو FIN/GRNI أو نقل ملكية. يظل C02‑07 مفتوحًا للأدلة الباقية، منها Specific ID بين المجموعتين وتغيير الملكية بضوابطه؛ لا زيادة في العد.
