@@ -1,0 +1,47 @@
+"""Only the throwaway C10-03 runner uses these settings."""
+import os
+import re
+
+import psycopg
+from django.core.exceptions import ImproperlyConfigured
+
+SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
+ALLOWED_HOSTS = ["127.0.0.1"]
+ROOT_URLCONF = "apps.access_control.synthetic_c10.identity"
+INSTALLED_APPS = ["django.contrib." + app for app in ("contenttypes", "auth", "sessions")]
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+]
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
+SESSION_COOKIE_SAMESITE = CSRF_COOKIE_SAMESITE = "Strict"
+SECURE_SSL_REDIRECT = True
+LANGUAGE_CODE = "ar"
+C03_MAX_BYTES = 1024
+C03_TYPES = ("image/png",)
+C03_SETUP = os.environ["C03_SETUP"] == "1"
+db = dict(HOST=os.environ["POSTGRES_HOST"], PORT=os.environ["POSTGRES_PORT"],
+          NAME=os.environ["POSTGRES_DB"], USER=os.environ["POSTGRES_USER"],
+          PASSWORD=os.environ["POSTGRES_PASSWORD"])
+if not (db["HOST"] == "127.0.0.1" and re.fullmatch("erp_c03_[a-f0-9]{12}", db["NAME"])
+        and db["PORT"].isdigit() and 1024 <= int(db["PORT"]) <= 65535
+        and db["USER"] == ("erp_synthetic" if C03_SETUP else "c03_web")):
+    raise ImproperlyConfigured("Expected disposable C10-03 database")
+with psycopg.connect(host=db["HOST"], port=db["PORT"], dbname=db["NAME"],
+                     user=db["USER"], password=db["PASSWORD"]) as conn:
+    if not conn.execute("""
+        SELECT current_database()=%s AND current_user=session_user AND session_user=%s
+          AND inet_server_port()=%s AND host(inet_server_addr())='127.0.0.1'
+          AND current_setting('cluster_name')='nahda-c03-'||right(current_database(),12)
+          AND current_setting('server_version_num')::int/10000=18
+          AND (%s OR (d.datdba<>r.oid AND NOT (rolsuper OR rolcreaterole OR rolcreatedb
+                     OR rolreplication OR rolbypassrls OR rolinherit)
+                     AND NOT has_database_privilege(d.oid,'CREATE,TEMP')
+                     AND NOT has_schema_privilege('public','CREATE')
+                     AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member=r.oid)))
+        FROM pg_roles r, pg_database d WHERE r.rolname=current_user AND d.datname=current_database()
+    """, (db["NAME"], db["USER"], int(db["PORT"]), C03_SETUP)).fetchone()[0]:
+        raise ImproperlyConfigured("Unexpected database or role")
+DATABASES = {"default": dict(db, ENGINE="django.db.backends.postgresql")}
