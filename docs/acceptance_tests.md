@@ -1,5 +1,37 @@
 # نتائج القبول ومراجع الاختبار
 
+## C04-03
+
+[طلب عزل بوابة المالك #198](https://github.com/nahda-construction/AlNahda-ERP/pull/198) · [العقد](reference/c04-03-owner-isolation-g3.md) · [إعادة الرحلة](evidence/c04-03-owner-isolation.md) · [فحوص الطلب ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49073964720) · [دفع main](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49074497296).
+
+في 13 ديسمبر 2026 بتوقيت UTC، بدأ فحص الأهلية عند 05:43:25. قصر portal_a البحث على العناوين واقترح portal_b فحص الملخص أيضًا. بعد الرأيين المستقلين اتفقا عند 05:45 على حقول القائمة وحدها. حسم portal_judge في 05:45:29 أن الملخص متاح في التفصيل والتصدير فقط. ثُبّت [عقد المختبر](https://github.com/nahda-construction/AlNahda-ERP/commit/7aed1d1c3127cb1573d725ffa02339dd06220603) قبل البرمجة في 05:46:34. عولج اختيار بند له أبناء في التهيئة ببند طرفي دون تغيير شرط المصدر.
+
+رأس القبول `cd207b0f7fd8af6ffc9f5e514cd863f6a006f073` عند 05:53:15 على أساس `f2773c8298bf408b42308462f9035eff53798924`. بصمة SHA-256 لفرق `git diff --binary` بينهما `71876d4077db305376c8a6c3321019bce294107edf7944a25cd61ba1d809cf42`. طابقت شجرة الدمج `4d1a4b2be2f5245fcf81e84e145c2f1cd610888f` شجرة القبول.
+
+| البوابة | بداية UTC | نهاية UTC | الدليل |
+| --- | --- | --- | --- |
+| إعادة المنفذ | 05:53:20 | 05:54:06 | عنقود `c04c-d65bc79ceee1` |
+| reviewportal | 05:53:39 | 05:53:59 | مراجعة مستقلة لنطاق الملفات والقراءة وعزل العرض بلا مانع |
+| portal_accept1 | 05:54:06 | 05:54:51 | عنقود `c04c-6f1a3dfb7126` |
+| portal_accept2 | 05:54:51 | 05:55:35 | عنقود `c04c-8dfd1c35e74b` |
+| [مراجعة Codex](https://github.com/nahda-construction/AlNahda-ERP/pull/198#issuecomment-7667041559) | 05:54:45 | 05:55:58 | بلا ملاحظات أو خيوط مانعة |
+| CI للطلب | 05:54:47 | 06:00:31 | نجاح آخر وظيفة من أربع |
+
+شغّل كل مراجع رحلة HTTPS كاملة من نسخة نظيفة في Chromium 156.0.8078.79 وقاعدة PostgreSQL 18.7 مستقلة. تتابع استخدام المنفذ 5432 بقفل محلي. انتهت الإعادات بخروج صفر وإزالة العناقيد، ونجح فحص Django ولم تظهر تغييرات ترحيل.
+
+- رأى كل مالك مشروعه فقط. طابق البحث عنوان النسخة السارية، وحجب النص الداخلي والملخص من النتائج. اختُبر التفصيل وبصمة PNG المختار ونص PDF وخلايا XLSX ورفض الروابط المتقاطعة والصورة غير المختارة.
+- رُفض تسليم الملفين بعد توليدهما عند استبدال A1 وسحب A2 وإبطال حق B. أعاد زر الرجوع قائمة A2 دون إرث الصورة. لم يحيِ السحب A1 وبقي B1 متاحًا حتى الإبطال. حجبت الجلسة نفسها البحث والروابط وإعادة التحميل بعد الإبطال. بقي تاريخ النسخ الثلاث والصورتين وسجل سحب واحد.
+- دمج المنسق عند 06:01:06 في `6b6a83a60af14c5fdffbd45fd7e2d302e8892d91`. لا يغيّر نجاح دفع الكود وحده عدّ الإقفال قبل دمج التوثيق ونجاح دفعه.
+
+| وظيفة دفع main | بداية UTC | نهاية UTC | النتيجة |
+| --- | --- | --- | --- |
+| [S1-10 الطباعة](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49074497296/job/150955265887) | 06:01:21 | 06:03:12 | نجاح |
+| [PostgreSQL 18](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49074497296/job/150955265552) | 06:01:17 | 06:04:40 | نجاح |
+| [S1-12 Staging](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49074497296/job/150955265833) | 06:01:17 | 06:06:46 | نجاح |
+| [S1-13 الاستعادة](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49074497296/job/150955265762) | 06:01:21 | 06:06:48 | نجاح |
+
+اكتمل سجل الدفع عند 06:06:49 UTC بعد ٥ دقائق و٤٣ ثانية من الدمج. الوظائف متداخلة.
+
 ## C10-03
 
 [#196](https://github.com/nahda-construction/AlNahda-ERP/pull/196) عند `ade5b10c656b35d9c578da6cccbef36d59906641` · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49071815346). طابقت شجرة الدمج `90b9f076da07677beda03dc899065a8931aeaf9b` شجرة رأس القبول `4f7f03bd5604b7e1c3e703b01a61cc840a79fcfb`. [العقد](evidence/c10-03-identity.md) · [مراجعة Codex](https://github.com/nahda-construction/AlNahda-ERP/pull/196#issuecomment-7666609685) · [فحوص الطلب](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49070996887).

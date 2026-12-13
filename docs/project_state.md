@@ -1,6 +1,6 @@
 # حالة مشروع ERP ونقطة الاستئناف
 
-## الحالة المؤكدة بعد قبول الهوية والجلسات وأمان الملفات C10-03 في المختبر
+## الحالة بعد قبول عزل بوابة المالك C04-03 في المختبر
 
 **هدف المشروع:** النظام الكامل بوظائفه وواجهاته وفق الخطة الأصلية، وليس نسخة مصغرة كتسليم مستقل. يستمر التطوير والقبول الميداني بالتوازي؛ يوقف كل مانع العمل الذي يعتمد عليه فقط. راجع [سجل القرارات](decisions_ledger.md) و[الموانع](open_blockers.md) و[أدلة القبول](acceptance_tests.md).
 
@@ -8,7 +8,7 @@
 
 **أساس قبول C10-03 على `main`** هو [#196](https://github.com/nahda-construction/AlNahda-ERP/pull/196) عند `ade5b10c656b35d9c578da6cccbef36d59906641` · [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49071815346). [دليل الإعادة](evidence/c10-03-identity.md) · [سجل القبول والتوقيت](acceptance_tests.md#c10-03) · [مطابقة الشمول](https://github.com/nahda-construction/AlNahda-ERP/pull/196#issuecomment-7666726676). قبول مختبري فقط. تبقى الأنواع الهندسية والمكتبية وربطها في C08-03. لا اعتماد لفحص عام أو سياسة استرداد أو تشغيل خارجي، ولا إقفال GAP-27 أو SEC أو C04-03.
 
-**C04-03 مسندة ومفتوحة.** ثبتت أهلية الحزمة كاملة بالتحكيم عند 05:45:29 UTC في 13 ديسمبر 2026، ودُمج تنفيذها المختبري عبر [#198](https://github.com/nahda-construction/AlNahda-ERP/pull/198) عند `6b6a83a60af14c5fdffbd45fd7e2d302e8892d91` الساعة 06:01:06 UTC. تحتسب [حصيلة إقفال الهوية](execution_roadmap.md) إسنادها فقط. لا إقفال للبوابة أو إذن نشر خارجي، وتبقى [موانع التشغيل](open_blockers.md) نافذة.
+**قبول عزل بوابة المالك C04-03 في المختبر.** دُمج [#198](https://github.com/nahda-construction/AlNahda-ERP/pull/198) عند `6b6a83a60af14c5fdffbd45fd7e2d302e8892d91`. [فحوص الدفع](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49074497296) · [دليل الإعادة](evidence/c04-03-owner-isolation.md) · [القبول المستقل](acceptance_tests.md#c04-03). ثبت عزل مشروعين ومالكين في القائمة والبحث والتفصيل والتنزيل والتصدير، وإبطال الحق مع بقاء التاريخ. تظل البوابة الخارجية محجوبة. تسري [حصيلة الخارطة](execution_roadmap.md) بعد نجاح دفع توثيق #197 ودفع توثيق C04-03. اقتصر بدء C11-02 عند 06:09:00 UTC في 13 ديسمبر 2026 على فحص الأهلية ولا يُحسب إسناد تنفيذ.
 
 **شاهد التكامل الداخلي السابق** [#194](https://github.com/nahda-construction/AlNahda-ERP/pull/194) عند `e27e3f79421cdc731f7fe4956010842e32cdc295` مع [دفع main ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49069361292). اكتمل قبول واجهة #15 الداخلية في المختبر بلا تعديل للتطبيق. راجع [عقد القبول](reference/c10-04-integration-g3.md) و[دليل الإعادة](evidence/c10-04-integration.md) و[سجل القبول والتوقيت](acceptance_tests.md#c10-04). تبقى [ضوابط التشغيل الخارجي](open_blockers.md) مفتوحة.
 
