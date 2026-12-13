@@ -1,0 +1,53 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>مطالبات المالك</title>
+<style>
+body{font:17px/1.6 sans-serif;margin:3%;color:#183445;background:#f5f8fa}
+table{background:white;border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+td,th{padding:.45em;border-bottom:1px solid #c7d3da;text-align:right}td{direction:ltr}
+th,button{background:#145553;color:white}button,input,select{padding:.6em;font:inherit}
+form,details{margin:1em 0}summary,button{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+<h1>مطالبة المالك · إصدار داخلي تجريبي</h1>
+{% if signin %}
+<form method="post">{% csrf_token %}<label>المستخدم <input name="username"></label>
+<label>كلمة المرور <input name="password" type="password"></label><button>دخول</button></form>
+{% else %}
+<nav><a href="/DEMO-A/">مشروع أ</a> · <a href="/DEMO-B/">مشروع ب</a> ·
+<a href="?archive=1">سجل النسخ المحفوظة</a> · <a href="/{{ code }}/">العمل الحالي</a></nav>
+<h2>{{ code }} · جنيه مصري</h2>
+<p>لا نشر أو تحصيل أو أثر محاسبي. المبالغ المثبتة تخص تخصيص المطالبة فقط.</p>
+{% if archive %}<strong>التاريخ المثبت وقت الإجراء</strong>{% else %}
+<p>قطع {{ pin.cut }} · إيصال {{ pin.receipt }} · مالك {{ pin.binding.owner }}</p>
+<table><tr><th>الأصل</th><th>صافي الحق</th><th>المخصّص</th><th>المتاح</th></tr>
+{% for r in balances %}<tr id="balance-{{ r.ref }}"><td>{{ r.ref }}</td><td>{{ r.net }}</td><td>{{ r.previous }}</td><td>{{ r.available }}</td></tr>{% endfor %}</table>
+{% if packet %}<p id="prior">الإصدار السابق {{ packet.issue.claim }} / {{ packet.issue.version }} بقيمة {{ packet.issue.amount }} يوم {{ packet.issue.day }} · تعرّض {{ packet.shown.day }} · {{ packet.notice.by }} · {{ packet.notice.text }}</p>{% endif %}
+{% endif %}
+{% for e in events %}
+<section id="event-{{ e.data.slot }}-{{ e.data.phase }}">
+<h3>{{ e.label }} · {{ e.data.slot }} · {{ e.data.actor }}</h3>
+<p>{{ e.logged|date:"c" }} · إيصال {{ e.receipt }}</p>
+{% with d=e.data.body %}
+{% if d.history %}<p>الأصل {{ d.history.issue.claim }} / 1 · {{ d.history.issue.amount }} · {{ d.history.issue.day }} · {{ d.history.notice.ref }}</p>{% endif %}
+{% if d.lines %}
+<p>النسخة {{ d.claim }}/{{ d.version }} · دورة {{ d.period }} · {{ d.reason }}</p>
+<p class="summary">السابق {{ d.previous }} · الحالي {{ d.amount }} · التراكمي {{ d.total }}</p>
+<table><tr><th>الأصل</th><th>المكوّن</th><th>الفئة</th><th>وعاء الأتعاب</th><th>الأتعاب</th><th>السابق</th><th>الحالي</th><th>التراكمي</th></tr>
+{% for line in d.lines %}<tr class="line-{{ line.origin }}"><td>{{ line.origin }}</td><td>{{ line.component }}</td><td>{{ line.evidence.category|default:line.evidence.kind }}</td><td>{{ line.share.basis }}</td><td>{{ line.share.fee }}</td><td>{{ line.previous }}</td><td>{{ line.amount }}</td><td>{{ line.total }}</td></tr>{% endfor %}</table>
+{% else %}
+<p>{{ d.history.notice.text }} · {{ d.status }} · {{ d.responsible }} · {{ d.date }} · {{ d.reply }}</p>
+{% endif %}
+<details><summary>تفاصيل المصدر والإصدار والختم</summary><pre dir="ltr">{{ e.seal }}
+{{ d }}</pre></details>
+{% endwith %}</section>
+{% endfor %}
+{% for c in commands %}
+<form method="post" id="cmd-{{ c.slot }}-{{ c.phase }}">{% csrf_token %}
+<input type="hidden" name="key" value="{{ c.key }}"><input type="hidden" name="token" value="{{ c.token }}">
+<input type="hidden" name="slot" value="{{ c.slot }}"><input type="hidden" name="phase" value="{{ c.phase }}">
+{% if c.phase == "draft" %}{% if c.slot == "correction" %}
+<label>سبب التصحيح <input name="reason" required></label>
+{% else %}<label>من I1 <input name="I1" required></label> <label>من I2 اختياري <input name="I2"></label>{% endif %}
+{% elif c.phase == "reply" %}<label>نص الرد <input name="reply" required></label>{% endif %}
+<button>{{ c.label }} · {{ c.slot }}</button></form>
+{% endfor %}
+<form method="post" action="/logout/">{% csrf_token %}<button>خروج</button></form>
+{% endif %}</html>
