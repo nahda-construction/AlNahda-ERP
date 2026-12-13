@@ -37,15 +37,19 @@ def require(ok):
 
 def calculate(data):
     seen = set()
+    proofs = set()
     weights = defaultdict(lambda: defaultdict(int))
     gross = defaultdict(Decimal)
     days = defaultdict(int)
     for row in data['individual'] + data['group']:
         worker = row['worker']
         person = data['staff'][worker]
-        require(person['relation'] != 'مقاول' and row['attested'])
+        require(person['relation'] != 'مقاول' and row.get('attested'))
+        require(row.get('evidence') and row['evidence'] not in proofs)
+        proofs.add(row['evidence'])
         rate = data['rules'].get(worker)
-        require(rate and rate['approved'] and rate['start'] <= row['day'] <= rate['end'])
+        require(rate and rate.get('version') and rate.get('amount') is not None)
+        require(rate['approved'] and rate['start'] <= row['day'] <= rate['end'])
         key = worker, row['day'], row['shift']
         require(key not in seen)
         seen.add(key)
@@ -110,7 +114,7 @@ def fingerprint(batch,data):
 
 def events(db,batch):
     return db.execute("""SELECT action,actor,receipt::text,proof FROM step
-        WHERE batch=%s ORDER BY at_time""",(batch,)).fetchall()
+        WHERE batch=%s ORDER BY array_position(%s::text[],action)""", (batch,list(FLOW))).fetchall()
 
 
 def balances(db,batch):

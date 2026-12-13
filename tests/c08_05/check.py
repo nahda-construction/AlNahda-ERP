@@ -54,6 +54,12 @@ def run(admin,db,pool):
         send(db,batch,'single')
         refuse(Conflict,send,db,batch,'group')
         assert state(admin,batch)==(1,1,0,0,0,0)
+    for key in ('attested','evidence','amount','version'):
+        missing = evidence('DEC')
+        subject = missing['individual'][0] if key in ('attested','evidence') else missing['rules']['H']
+        del subject[key]
+        refuse(Conflict,calculate,missing)
+    print('PASS missing source, attestation, base rate and version')
     changed = evidence('DEC')
     changed['individual'][0]['accepted'] = 2
     refuse(Conflict,calculate,changed)
@@ -86,7 +92,7 @@ def run(admin,db,pool):
     refuse(Conflict,act,db,'WAIT','manager',cmd)
     print('PASS locked withdrawal, scope, duties, stale preview and altered rate')
     admin.execute("""ALTER TABLE distribution ADD CONSTRAINT late_failure
-        CHECK (batch<>'FAIL' OR person<>'P')""")
+        CHECK (batch<>'FAIL' OR person<>'P' OR target<>'PB/01')""")
     refuse(CheckViolation,send,db,'FAIL','approve')
     assert state(admin,'FAIL')==(5,24,1,0,0,0)
     admin.execute("ALTER TABLE distribution DROP CONSTRAINT late_failure")
