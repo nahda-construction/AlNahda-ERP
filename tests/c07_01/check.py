@@ -61,6 +61,9 @@ def proof(db,code):
         reject("I3",kind="receipt")
         print("CTR04/05/06/15 approved, owner-paid, agency, active vs cancelled, duplicate, issue and variance")
         return
+    for zone in ("east","west"):
+        assert [rows[zone+suffix]["fee"] for suffix in ("-1","-2")]==["320.00","0.00"]
+    print("CTR04 fixed fees: east 320+0 and west 320+0 for one component in February")
     assert groups=={"GROUP":"77000.00"}
     assert rows["OLD"]["revision"]!=rows["NEW"]["revision"]
     assert len({docs["Q"+str(i)]["item"] for i in range(3)})==3

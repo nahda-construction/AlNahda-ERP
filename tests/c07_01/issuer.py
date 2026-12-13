@@ -57,6 +57,11 @@ def publish(identity, revisions, items):
         rule("FIX","fixed",unpaid=True,fee="320",cycle="2026-02")
         invoice("F1","FIX","1400")
         invoice("F2","FIX","600")
+        # Two independent activations of one pricing component, each with two bills.
+        for zone in ("east","west"):
+            rule("DUAL","fixed",zone,unpaid=True,fee="320",cycle="2026-02")
+            invoice(zone+"-1","DUAL","100",zone)
+            invoice(zone+"-2","DUAL","200",zone)
         for zone,category,rate in (("east","material","10"),("west","labor","6"),("east","freight",None)):
             # The category schedule belongs to the scope, not each invoice.
             if zone=="east" and category=="material":

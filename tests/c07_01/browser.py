@@ -72,6 +72,7 @@ def journey(browser,admin):
     assert click(p)==a
     p.goto("/DEMO-B/")
     for key,expected in {
+        "DUAL":[1240,0,0,1240,0],
         "OTHER":[11200,0,0,11200,0],"FIX":[2320,0,0,2320,0],"BAND":[2160,0,0,2160,0],
         "UNIT":[60000,35000,0,25000,0],"SECOND":[1000,0,0,1000,0],
         "LUMP":[250000,100000,0,150000,0],"DES":[40000,0,0,40000,0],
@@ -98,7 +99,7 @@ def journey(browser,admin):
         assert race.result()==b!=a
     assert click(p)==b
     before = counts(admin)
-    assert before==(2,24,5),before
+    assert before==(2,28,5),before
     admin.execute("DELETE FROM mandate WHERE actor='recorder'")
     assert p.reload().status==403
     with refused(Denied):

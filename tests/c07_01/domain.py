@@ -90,7 +90,7 @@ def cost(f,rule,links,cycles):
         require(party=="company" and t.get("unpaid") is True)
         recovery = basis
     if method=="fixed":
-        cycle = f["component"],t["cycle"]
+        cycle = (*scope(f),method,t["cycle"])
         require(f["day"][:7]==t["cycle"])
         fee = money(0) if cycle in cycles else number(t["fee"],2)
         cycles.add(cycle)
