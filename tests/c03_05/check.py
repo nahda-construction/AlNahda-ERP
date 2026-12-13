@@ -52,8 +52,13 @@ def wait(admin, minimum=1):
     for _ in range(500):
         admin.execute("SELECT pg_stat_clear_snapshot()")
         if admin.execute("""
-            SELECT count(*) FROM pg_stat_activity WHERE usename='valuation_web'
-                          AND pg_backend_pid()=ANY(pg_blocking_pids(pid))
+            WITH RECURSIVE blocked(pid) AS (
+                SELECT pg_backend_pid()
+                UNION
+                SELECT a.pid FROM pg_stat_activity a JOIN blocked b
+                  ON b.pid=ANY(pg_blocking_pids(a.pid)) WHERE a.usename='valuation_web'
+            )
+            SELECT count(*) FROM blocked WHERE pid<>pg_backend_pid()
         """).fetchone()[0]>=minimum:
             return
         time.sleep(.01)
@@ -141,6 +146,26 @@ def atomic(admin):
     print("PASS CC12 forced late failure: steps/versions/receipts 2/0/2 → 2/0/2 → 3/1/3")
 
 
+def separation(admin):
+    data = ready("OTHER")
+    admin.execute("UPDATE mandate SET duty='manager' WHERE actor='finance' AND project='T'")
+    try:
+        state = view("OTHER","finance")
+        assert state["role"]=="approve" and not state["eligible"]
+        with refused():
+            send("OTHER",dict(data,token=state["token"]),"finance")
+        assert counts(admin,"OTHER")== (2,0,2)
+        assert send("OTHER",data)==view("OTHER")["history"][0]["receipt"]
+    finally:
+        admin.execute("UPDATE mandate SET duty='review' WHERE actor='finance' AND project='T'")
+    with admin.transaction(force_rollback=True):
+        admin.execute("UPDATE packet SET party='DIFFERENT' WHERE project='T' AND code='MAIN'")
+        # Same transaction sees the temporary change, rolled back before the next case.
+        with refused(Denied):
+            snapshot(admin,"T","MAIN","director")
+    print("PASS CC03/09 reject same reviewer after role change, independent approval, party mismatch")
+
+
 def races(admin,pool):
     data = ready("RACE")
     rival = form("RACE","second")
@@ -191,4 +216,5 @@ if __name__=="__main__":
     with connect() as admin, ThreadPoolExecutor(max_workers=2) as pool:
         evidence(admin)
         atomic(admin)
+        separation(admin)
         races(admin,pool)

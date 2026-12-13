@@ -51,10 +51,13 @@ def snapshot(db,project,code,actor):
     scope = f"{project}/SUB/{code}"
     src,closed = None,False
     if code=="MAIN":
-        seal,raw,closed = db.execute("""
+        packet = db.execute("""
             SELECT seal,evidence,closed FROM packet WHERE project=%s AND code='MAIN'
             AND party='SUB' FOR UPDATE
         """,(project,)).fetchone()
+        if not packet:
+            raise Denied
+        seal,raw,closed = packet
         src = decode(raw)
         require(seal==digest(src))
     gate = db.execute("SELECT open_day,valid FROM gate WHERE scope=%s FOR UPDATE",(scope,)).fetchone()
@@ -89,11 +92,13 @@ def snapshot(db,project,code,actor):
     errors = blockers(doc,gate[0] and not closed)
     details = dict(doc=doc,result=result,errors=errors,source_seal=seal,payment_seal=checksum)
     stamp = digest([scope,parent,details])
-    done = dict(db.execute("""
-        SELECT action,receipt FROM step WHERE scope=%s AND parent=%s AND stamp=%s
-    """,(scope,parent,stamp)).fetchall())
+    steps = db.execute("""
+        SELECT action,receipt,actor FROM step WHERE scope=%s AND parent=%s AND stamp=%s
+    """,(scope,parent,stamp)).fetchall()
+    done = {action:receipt for action,receipt,_ in steps}
+    participants = {who for _,_,who in steps}
     next_role = "draft" if not done else None if errors else "review" if "review" not in done else "approve"
-    state.update(details=details,parent=parent,stamp=stamp,done=done,eligible=next_role==role,
+    state.update(details=details,parent=parent,stamp=stamp,done=done,eligible=next_role==role and actor not in participants,
                  token=digest([actor,role,stamp,done]))
     return state
 
