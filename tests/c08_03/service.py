@@ -107,7 +107,7 @@ def snapshot(db, project, actor):
             offer("maker", "close", inquiry, "rfi")
     gates = {item: all((current, k, "issue") in seen for k in required)
              for item, required in REQUIRED.items()}
-    return dict(project=project, actor=actor, version=len(history), current=current, field=field,
+    return dict(active=active, project=project, actor=actor, version=len(history), current=current, field=field,
                 ready=gates["W1"], optional=not REQUIRED["W2"], history=[] if field else history, forms=forms, files=files)
 
 
@@ -160,6 +160,13 @@ def act(db, project, actor, form, files):
     if previous:
         if previous[0] != fingerprint:
             raise Conflict
+        # A receipt is history, not a transferable distribution right. The
+        # project, accounts and memberships are still locked by snapshot().
+        recipient = {"distribute": "field", "ask": "reviewer", "answer": "maker"}.get(action)
+        if recipient and recipient not in state["active"]:
+            raise Denied
+        if action == "distribute" and rev != state["current"]:
+            raise Denied
         return str(previous[1])
     if form["version"] != str(state["version"]):
         raise Conflict

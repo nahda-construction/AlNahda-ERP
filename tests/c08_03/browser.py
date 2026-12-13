@@ -154,6 +154,21 @@ def check_plan(data, values):
     assert int(data["الإنجاز"]) == int(values["progress"]) and data["البند"] == "W1"
 
 
+def replay_distribution(db, issuer, rev, expected):
+    events = read_history(db)
+    row, = [e for e in events if e[1:3] == ("distribute", rev)]
+    visit(issuer)
+    csrf = issuer.locator("input[name=csrfmiddlewaretoken]").first.input_value()
+    response = issuer.request.post("/P/", max_redirects=0, form={
+        "action": "distribute", "rev": rev, "doc": "drawing",
+        "token": str(row[5]), "version": str(row[0]-1), "csrfmiddlewaretoken": csrf,
+    })
+    assert response.status == expected
+    assert response.headers.get("x-receipt") == (str(row[6]) if expected == 302 else None)
+    assert read_history(db) == events
+    print("PASS distribution replay", rev, expected, "history unchanged")
+
+
 def draw(db, pages, originals, rev):
     maker, reviewer, field = pages["maker"], pages["reviewer"], pages["field"]
     previous = "—" if rev == "A" else "A"
@@ -170,6 +185,7 @@ def draw(db, pages, originals, rev):
     decision = step(db, pages, "issuer", "issue", rev)
     if rev == "B":
         assert decision["سحب التداول"] == "D01/A"
+        replay_distribution(db, pages["issuer"], "A", 403)
     check_status(maker, rev)
     visit(field)
     expect(field.locator("#files a")).to_have_count(0)
@@ -178,6 +194,7 @@ def draw(db, pages, originals, rev):
         file_denied(field, "A")
     distribution = step(db, pages, "issuer", "distribute", rev)
     assert distribution["المستلم"] == "field"
+    replay_distribution(db, pages["issuer"], rev, 302)
     download(field, originals, rev)
     expect(field.locator("#files a")).to_have_count(2)
     expect(field.locator("#history")).to_have_count(0)
@@ -246,6 +263,7 @@ def verify_archive(db, pages, originals):
     print("PASS RFI question and answer links still return A after B")
     field = pages["field"]
     assert db.execute("UPDATE draw_access SET enabled=false WHERE actor='field' AND project='P'").rowcount == 1
+    replay_distribution(db, pages["issuer"], "B", 403)
     file_denied(field, "B")
     assert field.goto("/P/").status == 403
     assert read_history(db) == draw_events and stored_files(db) == current_files
