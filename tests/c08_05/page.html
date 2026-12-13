@@ -1,0 +1,50 @@
+<!doctype html><html dir="rtl" lang="ar"><meta charset="utf-8">
+<title>العمالة وكشف الأجور | المختبر</title>
+<style>
+body{font:17px/1.7 system-ui;background:#eef4f4;color:#153336;margin:2rem auto;width:min(94%,1100px)}
+main,article,section{background:white;border-radius:12px;padding:1em;margin:1em 0}
+nav,header,.grid{display:flex;gap:1em;flex-wrap:wrap;align-items:center}
+header{justify-content:space-between}a{color:#075d58}button{background:#075d58;color:white;cursor:pointer;border:none}
+button,input{font:inherit;padding:.4em 1em;border-radius:.4em}small{color:#884000}
+article{border-top:4px solid #168176;flex:1 1 285px;margin:0}section{position:sticky;top:0;background:#153336;color:white}
+table{width:100%;text-align:right}td{border-top:1px solid #deebeb}code{overflow-wrap:anywhere}
+</style>
+<h1>العمالة وكشف الأجور · مختبر اصطناعي</h1>
+{% if signin %}
+<main><form method="post">{% csrf_token %}
+<label>الحساب <input name="username" required></label>
+<label>كلمة المرور <input type="password" name="password" required></label>
+<button>دخول</button></form></main>
+{% else %}
+<header><b>ديسمبر 2026 · {{ batch }} · جنيه مصري</b>
+<form method="post" action="/logout/">{% csrf_token %}{{ actor }} <button>خروج</button></form></header>
+<section>
+{% if key %}{% if allowed %}
+<form method="post">{% csrf_token %}
+<input type="hidden" name="action" value="{{ key }}"><input type="hidden" name="digest" value="{{ digest }}">
+<button id="{{ key }}">{{ button }}</button></form>
+{% else %}الخطوة التالية · {{ button }}{% endif %}
+{% else %}اكتملت المحاكاة دون قيد أو دفع حقيقي{% endif %}
+</section>
+<main><h2>دليل الفريق وسجل المشروعات</h2>
+<table><tr><th>الرمز</th><th>الاسم</th><th>العلاقة</th><th>التخصص</th><th>المشروعات</th></tr>
+{% for code,person in staff.items %}<tr><td>{{ code }}</td><td>{{ person.name }}</td><td>{{ person.relation }}</td>
+<td>{{ person.job }}</td><td>{{ person.history|join:" · " }}</td></tr>{% endfor %}</table></main>
+{% if lines %}
+<main id="statement"><h2>كشف {% if approved %}معتمد{% else %}للمراجعة{% endif %}</h2>
+إجمالي تكلفة العمل <b id="gross">{{ gross }}</b> · صافي المستحق <b id="net">{{ net }}</b>
+<p>السلفة مستقلة عن التكلفة · ADMIN وقت إداري غير مباشر</p>
+<div class="grid">{% for line in lines %}
+<article id="worker-{{ line.worker }}"><b>{{ line.worker }} · {{ line.method }} · {{ line.rule.amount }}</b>
+<p>{{ line.rule.version }} · {{ line.rule.start }} – {{ line.rule.end }}</p>
+سعر الإضافي {{ line.rule.extra }} · خصم {{ line.rule.deduction }} · تسوية من المستحق {{ line.offset }}
+<p>التكلفة <b class="cost">{{ line.gross }}</b> · الصافي <b class="due">{{ line.net }}</b> · رصيد السلفة <b class="balance">{{ line.balance }}</b></p>
+{% for target,weight,amount in line.allocation %}<div>{{ target }} · وزن {{ weight }} · تكلفة {{ amount }}</div>{% endfor %}
+</article>{% endfor %}</div></main>{% endif %}
+<main><h2>الحضور والإنتاج المؤيد</h2>
+<table><tr><th>الدليل</th><th>التاريخ</th><th>الوردية</th><th>ساعات</th><th>إضافي</th><th>إنتاج مقبول</th><th>الوقت أو الإنتاج</th></tr>
+{% for row in attendance %}<tr class="work"><td>{{ row.evidence }}</td><td>{{ row.day }}</td><td>{{ row.shift }} {% if row.absent %}غياب{% endif %}</td><td>{{ row.hours }}</td><td>{{ row.overtime }}</td><td>{{ row.accepted }}</td>
+<td>{% for target,weight in row.split.items %}{{ target }} × {{ weight }} {% endfor %}</td></tr>{% endfor %}</table>
+<h2>سجل المصدر والإيصالات</h2><code>{{ digest }}</code>
+{% for title,who,receipt in history %}<p>{{ title }} · {{ who }} · <code>{{ receipt }}</code></p>{% endfor %}</main>
+{% endif %}</html>
