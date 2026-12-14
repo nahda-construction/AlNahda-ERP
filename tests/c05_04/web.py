@@ -14,6 +14,7 @@ from django.views.decorators.http import require_http_methods
 from psycopg.types.json import set_json_loads
 from tests.c07_03 import service as fin
 from . import service as s, exports
+from apps.printing import worker
 
 user_logged_in.disconnect(dispatch_uid="update_last_login")
 
@@ -44,6 +45,20 @@ def dashboard(request, key=None, action=None, index=None):
     db = connection.connection
     set_json_loads(json.loads, db)
     try:
+        if action == "pdf" and request.method == "GET":
+            with worker._print_slot():
+                with db.transaction():
+                    body = s.archive(db, actor, s.grants(db, actor), key, 2)
+                data = exports.pdf(body, key)
+                with db.transaction():
+                    s.archive(db, actor, s.grants(db, actor), key, 2)
+                    return HttpResponse(
+                        data, content_type="application/pdf",
+                        headers={
+                            "Content-Disposition": f'attachment; filename="dashboard-{key[:12]}.pdf"',
+                            "X-Snapshot": key,
+                        },
+                    )
         with db.transaction():
             g = s.grants(db, actor)
             if request.method == "POST":
@@ -89,16 +104,10 @@ def dashboard(request, key=None, action=None, index=None):
                         ),
                     )
                 if action:
-                    s.require(action in ("xlsx", "pdf"))
-                    binary = exports.excel if action == "xlsx" else exports.pdf
-                    mime = (
-                        "application/pdf"
-                        if action == "pdf"
-                        else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                    )
+                    s.require(action == "xlsx")
                     return HttpResponse(
-                        binary(body, key),
-                        content_type=mime,
+                        exports.excel(body, key),
+                        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         headers={
                             "Content-Disposition": f'attachment; filename="dashboard-{key[:12]}.{action}"',
                             "X-Snapshot": key,
@@ -131,6 +140,10 @@ def dashboard(request, key=None, action=None, index=None):
                     ],
                 ),
             )
+    except worker.PrintBusy:
+        return HttpResponse("الطباعة مشغولة", status=429, headers={"Retry-After": worker.RETRY_AFTER})
+    except worker.RenderFailed:
+        return HttpResponse("تعذرت الطباعة", status=503)
     except (s.Denied, fin.ct.Denied):
         return HttpResponse("غير مخوّل", status=403)
     except (ValueError, KeyError, fin.Conflict, fin.ct.Conflict):

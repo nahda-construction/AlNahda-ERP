@@ -2,7 +2,8 @@ from io import BytesIO
 from html import escape
 import os
 import xlsxwriter
-from playwright.sync_api import sync_playwright
+import subprocess
+from apps.printing import worker
 
 
 def table(body, key):
@@ -33,26 +34,33 @@ def pdf(body, key):
         "<tr>" + "".join("<td>" + escape(x) + "</td>" for x in row) + "</tr>"
         for row in table(body, key)
     )
-    with (
-        sync_playwright() as pw,
-        pw.chromium.launch(
-            executable_path=os.environ["FLOW_CHROMIUM"],
-            args=["--no-proxy-server"],
-            env={k: os.environ[k] for k in ("HOME", "PATH", "LANG") if k in os.environ},
-        ) as browser,
-    ):
-        page = browser.new_page()
-        page.set_content(
-            """<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">
-        <style>body{font:13px sans-serif}table{width:100%;border-collapse:collapse}td{padding:5px;border-bottom:1px solid #adc6bf}
+    markup = (
+        """<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">
+        <link rel="stylesheet" href="https://assets.erp.invalid/print.css">
+        <style>@page{size:A4 landscape;margin:12mm}
+        body{font:13px sans-serif}table{width:100%;border-collapse:collapse}td{padding:5px;border-bottom:1px solid #adc6bf}
         tr{break-inside:avoid}td:last-child{direction:ltr;font:10px monospace}td:nth-child(3){direction:ltr}
         tr:nth-child(even){background:#ebf3f3}</style><h1>لوحة الإدارة • مختبر داخلي</h1><table>"""
-            + rows
-            + "</table></html>"
-        )
-        return page.pdf(
-            format="A4",
-            landscape=True,
-            print_background=True,
-            margin=dict(top="12mm", bottom="12mm", left="12mm", right="12mm"),
-        )
+        + rows
+        + "</table></html>"
+    ).encode()
+    # The sync web worker already owns the shared slot before reading the report.
+    worker._adopt_orphaned_children()
+    with subprocess.Popen(
+        worker.RENDER_COMMAND,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+        env={k: os.environ[k] for k in ("HOME", "PATH", "LANG") if k in os.environ},
+    ) as child:
+        try:
+            data = worker._read_render(child, markup)
+        finally:
+            try:
+                worker._finish_render(child)
+            except Exception:
+                os._exit(1)  # Never return a worker with uncollected print children.
+        if child.returncode or not data.startswith(b"%PDF-") or len(data) > worker.MAX_PDF_BYTES:
+            raise worker.RenderFailed
+        return data

@@ -74,6 +74,27 @@ def spreadsheet(raw):
         ]
 
 
+def print_contention(page, db, url):
+    from urllib.request import Request, urlopen
+
+    cookie = "; ".join(c["name"] + "=" + c["value"] for c in page.context.cookies())
+    target = url + "pdf/"
+
+    def first_request():
+        with urlopen(Request(target, headers={"Cookie": cookie}), timeout=25) as r:
+            assert r.status == 200 and r.read().startswith(b"%PDF-")
+
+    with ThreadPoolExecutor(1) as pool:
+        with db.transaction():
+            db.execute("SELECT pg_advisory_xact_lock(603,1)")
+            first = pool.submit(first_request)
+            waiters(db, 1)
+            busy = page.request.get(target, timeout=5000)
+            assert busy.status == 429 and busy.headers["retry-after"] == "5"
+        first.result()
+    print("PASS PDF admission before grants: 429 / 5, first request successful")
+
+
 def files(page):
     url = page.url
     key = url.split("/")[-2]
@@ -208,6 +229,7 @@ def audit(browser, db):
         },
     )
     old = freeze(page)
+    print_contention(page, db, old)
     before = files(page)
     reviewer = sign_in(browser, "checker")
     assert reviewer.goto(old).status == 403
