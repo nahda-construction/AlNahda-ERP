@@ -1,0 +1,33 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>تحويل عرض العميل</title>
+<style>body{max-width:1050px;margin:2em auto;font:17px/1.8 sans-serif;background:#eff5f7;color:#133142}section,form{background:white;padding:1em;margin:1em;border-radius:12px}input,button,select{font:inherit;padding:.3em}button{color:white;background:#10655e}td,th{padding:.4em}a{color:#145580}small{overflow-wrap:anywhere}</style>
+{% if signin %}<form method="post">{% csrf_token %}الموظف <input name="username"> كلمة المرور <input type="password" name="password"><button>دخول</button></form>{% else %}
+<h1>{{ q.title }} · {{ q.id }}</h1>
+<a href="/A/">أ</a> · <a href="/B/">ب</a> · <a href="source/">سند العميل والمرفقات</a>
+<section>{{ q.opportunity }} · {{ q.method }} · {{ q.payment }} · {{ q.fee }} · {{ q.days }} يومًا
+<p>{{ q.scope }} باستثناء {{ q.excluded }}</p>
+{% for row in q.lines %}<div>{{ row.id }} · {{ row.quantity }} {{ row.unit }} · {{ row.price }} {{ q.currency }} · {{ row.node }}</div>{% endfor %}
+المعاينة على الفرصة فقط {{ source.survey.amount }}<br>
+{% for proof in source.proof %}{{ proof.event }} {{ proof.at }} · {% endfor %}
+</section>
+<section><h2>جاهزية التفعيل</h2>
+{% for label,doc in source.ready.items %}{{ label }} · {{ doc.id }}<br>{% endfor %}
+{% if missing %}نقص {{ missing|join:", " }}{% endif %}
+{% if events.except %} استثناء موثق {{ events.except.data.result.reason }}{% endif %}
+{% if events.activate %}مشروع مفعّل{% elif events.convert %}ملف معلّق{% else %}بانتظار التحويل{% endif %}
+</section>
+<form method="post">{% csrf_token %}
+<input type="hidden" name="seal" value="{{ seal }}"><input type="hidden" name="version" value="{{ version }}">
+<input type="hidden" name="key" value="{{ key }}"><input type="hidden" name="cut" value="{{ cut }}">
+{% if duty == 'convert' %}
+<input type="hidden" name="reason">{% if not events.convert %}<button name="action" value="convert">تحويل إلى ملف تجهيز</button>{% endif %}
+{% else %}
+{% if events.convert and missing and not events.except %}
+<label>سبب استثناء المستند <input name="reason" maxlength="240"></label><button name="action" value="except">اعتماد الاستثناء</button>
+{% else %}<input type="hidden" name="reason">
+{% if events.convert and not events.activate %}<button name="action" value="activate">تفعيل المشروع واعتماد العقد</button>{% endif %}
+{% if events.activate and not events.amend %}<button name="action" value="amend">اعتماد الملحق {{ source.annex.id }} من {{ source.annex.from_date }} بسعر {{ source.annex.price }}</button>{% endif %}
+{% endif %}{% endif %}</form>
+{% for action,e in events.items %}<section><a href="{{action}}/">{{ action }} · {{ e.receipt }}</a>
+{% if e.data.result.revision %}<p>العقد {{ e.data.result.contract }} · إصدار {{ e.data.result.version }} من {{ e.data.result.start }}</p>
+{% for code,line in e.data.result.lines.items %}<div>{{ code }} · {{ line.unit_price }}{{ line.stage_amount }} · {{ line.node }}</div>{% endfor %}{% endif %}
+</section>{% endfor %}{% endif %}</html>
