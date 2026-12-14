@@ -1,5 +1,15 @@
 # التتبع — مرجع حي
 
+## C09-02 — تحويل العرض المعتمد وتفعيل المشروع
+
+| المرجع | الدليل المختبري | حد التغطية |
+| --- | --- | --- |
+| SRS-117 · UAT-REC-13 | مصدر اختبار مستقل بإصدار واعتماد مدير وقبول للنسخة نفسها، ملف تجهيز واحد وأصل محفوظ من دون إعادة إدخال. | لا إثبات دورة CRM أو اتصال أو توقيع خارجي. |
+| SRS-119 | عقد بإصدار ومقايسة كمية ومقطوعية مرتبطة وبقاء السابق بعد ملحق نافذ. | لا تسوية أو احتساب أثر مالي. |
+| SRS-120 | اكتمال قائمة الجاهزية قبل إنشاء المشروع، استثناء تصريح فقط بسبب موثق، سحب الإذن والتراجع. | شهادات الجاهزية اصطناعية مستقلة؛ لا تشغيل المنتج. |
+
+[#248](https://github.com/nahda-construction/AlNahda-ERP/pull/248) · [عقد G3](reference/c09-02-conversion-g3.md) · [دليل الإعادة](evidence/c09-02-conversion.md) · [القبولان المستقلان ومراجعة الفرق](https://github.com/nahda-construction/AlNahda-ERP/pull/248#issuecomment-7696093300) · [دفع main المطابق](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49270344074).
+
 ## C01-13 — B2 واعتماد فاتورة المورد
 
 B2‑01–18 وG2 2A §6 و#36 وPST‑002/003/004 وPST‑020/021/024–026 ضمن البيانات الاصطناعية المأذونة: اعتماد النسخة المراجعة والمؤهلة مع حفظ هوية فاتورة B1 الأصلية. في المختبر، سُوّيت استلامات بمبلغ ١٢٬٠٠٠ من المحضرين نفسيهما مرة واحدة؛ وفي العينة الجزئية سُوِّي ٤٬٨٠٠ ثم ٧٬٢٠٠ بلا تكرار. ثبت أثر خدمة مؤهلة بقيمة ٥٠٠ وفصل الوكالة والالتزام والخزينة، وحجب نقص الأهلية والفروق وإعادة المحاولة بلا أثر مكرر. بقيت PST‑004 وPST‑026 محجوبتين دون قاعدة مؤيدة. لا ترحيل حي أو سداد أو تفعيل FIN أو تشغيل أو إقفال GAP. [#241](https://github.com/nahda-construction/AlNahda-ERP/pull/241) · [عقد G3](reference/c01-13-invoice-conversion-g3.md) · [دليل الإعادة](evidence/c01-13-invoice-conversion.md) · [القبولان المستقلان ومراجعة الفرق](https://github.com/nahda-construction/AlNahda-ERP/pull/241#issuecomment-7688558003) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49219309624) · [القبول](acceptance_tests.md#c01-13). لا تعميم لشاهد المختبر على FIN أو صلاحية تشغيل.
@@ -51,6 +61,14 @@ SRS‑027/175/187–190 وINV‑D01–05 وBR‑026 وUAT‑INV‑02/14. ثبت 
 ## C02-05 — الجرد والتسوية الرقابية
 
 SRS‑027/190 وBR‑026 وUAT‑INV‑16. محضر جرد مؤرخ؛ لا تعديل عند العد؛ حركة واحدة مرتبطة بعد اعتماد المدير، من ٥٠/٥٠٠٠ إلى ٤٨/٤٨٠٠. هوية القطعة المعينة وتكلفتها من سندها، وحجب التسوية عند غياب السند أو غلق الفترة. لا تحميل مسؤولية أو قيد أو إقفال GAP‑15/FIN. [#217](https://github.com/nahda-construction/AlNahda-ERP/pull/217) · [عقد G3](reference/c02-05-stocktake-g3.md) · [دليل المختبر](evidence/c02-05-stocktake.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49115683617) · [القبول](acceptance_tests.md#c02-05).
+
+## C05-01 — إصدارات الميزانية والقوالب وربط المقايسة
+
+SRS‑001–005 و009/011/012، وCTR‑D02 وUAT‑REC‑01 وAUD‑UAT‑01. [#243](https://github.com/nahda-construction/AlNahda-ERP/pull/243) · [دفع الميزانية المطابق](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49246614953) · [#247](https://github.com/nahda-construction/AlNahda-ERP/pull/247) · [عقد G3](reference/c05-01-template-mapping-g3.md) · [دليل المختبر](evidence/c05-01-template-mapping.md) · [القبولان المستقلان ومراجعة الفرق](https://github.com/nahda-construction/AlNahda-ERP/pull/247#issuecomment-7695375264) · [دفع main المطابق](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49264827923) · [القبول](acceptance_tests.md#c05-01). ست هويات WorkNode مستقلة في مشروعين مع ثبات أصل V1 بعد تخصيص المشروع واعتماد V2. ربطت المقايسة بالكميات والحصص: ٦٬٧٥٠ + ٤٬٠٠٠ + ٢٬٢٥٠ = ١٣٬٠٠٠ دون ازدواج. قرأ المختبر إصدارات الميزانية الأصلية والنافذة بأوامر #243 واحتفظ بالسابق عند إعادة الربط. التكييف مختبري وليس واجهة تشغيل أو ترحيلًا ماليًا. لا إقفال FIN أو قبول مكتب أو تغيير #25.
+
+## C08-02 — الإنجاز واليوميات والتكلفة في المختبر
+
+SRS‑008/070–073/076–079/107 وشق UAT‑OTH‑01 وUAT‑SCOPE‑01 وAUD‑UAT‑06؛ EP‑01–20 يربط مصدر الجدول والتكلفة ويتيح الاعتماد الداخلي فقط. [#246](https://github.com/nahda-construction/AlNahda-ERP/pull/246) · [عقد G3](reference/c08-02-progress-g3.md) · [دليل المختبر](evidence/c08-02-progress.md) · [القبولان ومراجعة الفرق](https://github.com/nahda-construction/AlNahda-ERP/pull/246#issuecomment-7694657299) · [دفع main المطابق](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49260090115) · [القبول](acceptance_tests.md#c08-02). GAP‑23 وGAP‑14 مفتوحتان تشغيليًا.
 
 ## C08-01 — المسار الحرج والتقويم في المختبر
 
