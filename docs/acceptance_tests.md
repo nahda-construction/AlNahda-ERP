@@ -1,5 +1,9 @@
 # نتائج القبول ومراجع الاختبار
 
+## C05-02
+
+[#244](https://github.com/nahda-construction/AlNahda-ERP/pull/244) · [عقد G3](reference/c05-02-cost-budget-g3.md) · [دليل المختبر](evidence/c05-02-cost-budget.md) · [القبولان المستقلان ومراجعة الفرق](https://github.com/nahda-construction/AlNahda-ERP/pull/244#issuecomment-7693972151) · [دفع main المطابق](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49255609807). وثّق القبولان على الرأس `db7efa48aa77eef077e77f244e0503e5b11a45ad`، في بيئتين مستقلتين PostgreSQL 18.7 وChromium 156، آخرهما 09:32:35 UTC. في المختبر، التكلفة الفعلية ٤٨٬٠٠٠ والتوقع المتبقي ٣٦٬٠٠٠ (منه ١٨٬٠٠٠ التزامًا محسوبًا مرة واحدة)، فالإجمالي المتوقع ٨٤٬٠٠٠، ورُفض ١٠٢٬٠٠٠. ثبّتت رحلة الشاشة إجماليات التصفية لأسمنت مصروف فعليًا في مشروعين والتتبّع للأصل والعزل عند سحب الحق. تحققت مصادر العمالة والمعدات والإسناد كلٌ على أساسه دون عدّ الوقود والمشغل ثانيةً. بقيت نسخ المقارنة السابقة ثابتة. لا تشغيل أو أثر مالي حي أو إقفال GAP-14.
+
 ## C01-13
 
 [#241](https://github.com/nahda-construction/AlNahda-ERP/pull/241) · [عقد G3](reference/c01-13-invoice-conversion-g3.md) · [دليل الإعادة](evidence/c01-13-invoice-conversion.md) · [القبولان المستقلان ومراجعة الفرق](https://github.com/nahda-construction/AlNahda-ERP/pull/241#issuecomment-7688558003) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49219309624).
