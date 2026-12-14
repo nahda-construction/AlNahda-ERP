@@ -230,8 +230,10 @@ def coverage(page, db, first):
         for f in records.values()
         if f["company"] == "wage"
     )
-    foreign = page.locator("#facts-stock tr[data-scope=DEMO-B] a").first.get_attribute(
-        "href"
+    foreign = (
+        page.locator("#facts-stock tr[data-scope=DEMO-B]", has_text="SUP-1")
+        .locator("a")
+        .get_attribute("href")
     )
     page.check("[value=DEMO-A]")
     search()
@@ -252,8 +254,15 @@ def coverage(page, db, first):
     page.select_option("[name=by_item]", "B-ITEM")
     search()
     result("stock", "400")
-    page.click("#facts-stock a")
-    assert page.url.endswith(foreign)
+    assert page.locator("#facts-stock a").get_attribute("href") == foreign
+    with page.expect_response(lambda r: r.url.endswith(foreign)) as response:
+        page.click("#facts-stock a")
+    fact = response.value.json()
+    assert (
+        fact["project"] == "DEMO-B"
+        and fact["source"]["item"] == "B-ITEM"
+        and fact["amount"] == 40000
+    )
     page.goto("/1/?by_vendor=SUP-2")
     result("stock", "600")
     page.goto("/1/?start=2026-11-12&end=2026-11-12")
