@@ -1,0 +1,24 @@
+<!doctype html><html dir="rtl" lang="ar"><meta charset="utf-8"><title>لوحة الإدارة</title>
+<style>body{font:17px/1.6 sans-serif;background:#edf3f1;color:#143741;margin:24px auto;max-width:1120px;padding:0 20px}
+section,table{background:white;padding:20px;border-radius:12px;margin:16px 0}table{width:100%;border-collapse:collapse}
+td,th{padding:10px 18px;text-align:right;border-bottom:1px solid #e2ebe7}th,button{background:#115957;color:white}
+label{display:inline-grid;gap:3px;margin:6px}input,select,button,a{font:inherit;padding:6px 10px;border-radius:6px}
+input,select{width:170px;border:1px solid #abc4c1}button{cursor:pointer;border:none}a{color:#125758}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}tr:hover{background:#e7f3ee}bdi{font-variant-numeric:tabular-nums}</style>
+<h1>لوحة الإدارة • مختبر داخلي</h1>
+{% if signin %}<form method="post">{% csrf_token %}<label>المستخدم<input name="username"></label><label>كلمة المرور<input name="password" type="password"></label><button>دخول</button></form>
+{% elif origin %}<a href="/report/{{ key }}/">اللقطة</a><section><pre dir="ltr">{{ origin }}</pre></section>
+{% else %}<section>
+{% if not key %}<form method="get"><label>المشروع<select name="project"><option value="">كل المصرح</option>{% for p in projects %}<option {% if q.project == p %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>
+<label>من<input type="date" name="start" value="{{ q.start }}"></label><label>حتى القطع<input type="date" name="cut" value="{{ q.cut }}"></label>
+<label>حقل أيام التأخر<select name="age"><option value="show">إظهار</option><option value="hide" {% if q.age == "hide" %}selected{% endif %}>إخفاء</option></select></label><label>القالب<select name="template"><option value="full">المؤشرات المأذونة</option><option value="operations" {% if q.template == "operations" %}selected{% endif %}>تشغيلي</option></select></label>
+<br>{% for k,label,value in fields %}<label>{{ label }}<input name="{{ k }}" value="{{ value }}"></label>{% endfor %}<button id="filter">تطبيق</button></form>
+<p>الفترة والحقول التفصيلية لتحليل الصرف. الأرصدة تراكمية عند القطع. عند اختيار بُعد تفصيلي تظهر نتائج الصرف وحدها.</p>
+{% if body.items %}<form method="post" id="save">{% csrf_token %}{% for k,v in q.items %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<input type="hidden" name="preview" value="{{ preview }}"><button>تثبيت نسخة داخلية وفتح الأصول</button></form>{% endif %}
+{% else %}<a href="/">العودة</a>{% if reviewer %}<form method="post" id="review">{% csrf_token %}<button name="cycle" value="week">مراجعة أسبوعية</button><button name="cycle" value="month">مراجعة شهرية</button></form>{% else %}<a href="xlsx/">Excel</a><a href="pdf/">PDF</a>{% endif %} {% for k,v in reviews %}مراجعة داخلية {{ v }} {% endfor %}<p>النسخة {{ key }}</p>
+{% for k,v in q.items %}{{ k }} {{ v }} · {% endfor %}{% endif %}
+<p>قطع {{ q.cut }} • المبالغ بالجنيه • كل محيط مستقل • {{ request.user.username }}</p></section>
+<table><thead><tr><th>المشروع</th><th>المؤشر</th><th>القيمة</th>{% if key %}<th>الأصل</th>{% endif %}</tr></thead><tbody>
+{% for r in body.items %}<tr><td>{{ r.project }}</td><td>{{ r.label }}</td><td><bdi>{{ r.value }}</bdi></td>{% if key %}<td><a href="origin/{{ r.key }}/">فتح السند</a></td>{% endif %}</tr>
+{% empty %}<tr><td colspan="3">غير متاح لهذه التصفية</td></tr>{% endfor %}
+</tbody></table>{% endif %}</html>
