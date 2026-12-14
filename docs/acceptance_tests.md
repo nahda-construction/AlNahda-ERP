@@ -1,5 +1,9 @@
 # نتائج القبول ومراجع الاختبار
 
+## C07-02
+
+[#231](https://github.com/nahda-construction/AlNahda-ERP/pull/231) · [عقد G3](reference/c07-02-claims-g3.md) · [دليل المختبر](evidence/c07-02-claims.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49181940479). [القبولان المستقلان ومراجعة الفرق](https://github.com/nahda-construction/AlNahda-ERP/pull/231#issuecomment-7682933609) على الرأس `732be75b851a3eaadab0da9cfa5595c10d580324` بعد تصحيح استقلال إغلاق الاعتراض. اعتماد ٤٧٠٠ و٦٠٠ من أصلين مع رفض ٥٠٠٠ والمطالبة المنافسة، وإصدار داخلي بمفتاح لا يتكرر. تصحيح من ١٠٬٠٠٠ إلى ٨٬٠٠٠ بفرق واحد دون إنشاء إتاحة جديدة أو تعديل الحق. المجيب لا يغلق اعتراضه حتى لو اكتسب صلاحية المراجع. ثبت الأرشيف والعزل والتراجع الذري. قبول مختبري فقط؛ لا نشر خارجي أو فاتورة ضريبية أو حق دفع أو أثر مالي حي، ولا إقفال C07‑03 أو FIN/GAP‑16.
+
 ## C07-01
 
 [#229](https://github.com/nahda-construction/AlNahda-ERP/pull/229) · [عقد G3](reference/c07-01-entitlement-g3.md) · [دليل المختبر](evidence/c07-01-entitlement.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49179827497). [القبولان المستقلان ومراجعة الفرق](https://github.com/nahda-construction/AlNahda-ERP/pull/229#issuecomment-7682624796) على `7347237bc50b8a5fe8ecd66efeb3aae44f842bde` في قاعدتي PostgreSQL 18.7، آخر قبول 23:30:34 UTC، [مراجعة Codex](https://github.com/nahda-construction/AlNahda-ERP/pull/229#issuecomment-7682573317)، [فحوص PR ٤/٤](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49179076228). أعيد القبول بعد إثبات استخدام النطاق القديم وعزل الأتعاب الثابتة لكل نطاق. سجل استحقاق تعاقدي اصطناعي بالهوية والنسخة النافذة وبصمات أصل مستقلة: أنواع العقود والملحقات ودفعة مقدمة منفصلة، السابق والمتاح والتصحيح دون ازدواج. أثبت ١١٬٧٠٠ مع سابق ٧٬٠٠٠ ومتاح ٤٬٧٠٠، و٨٨٬٠٠٠ متاحة لنطاق جديد بعد حفظ ٣٠٠٬٠٠٠ سابقة، وأتعاب ثابتة مرة لكل نطاق. مختبر فقط؛ لا مطالبة/نشر أو ترحيل أو تفعيل GAP‑16 أو FIN أو إقفال C07‑02/03.
