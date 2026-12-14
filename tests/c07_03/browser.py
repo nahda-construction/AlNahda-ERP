@@ -1,6 +1,9 @@
 """End-to-end disposable acceptance; issuer and observers never run in the HTTP worker."""
 
 import os
+from copy import deepcopy
+from psycopg.types.json import Jsonb
+from .service import digest
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 import psycopg
@@ -113,6 +116,30 @@ def controls(db, page):
     )
 
 
+def reject_overlap(page, db):
+    # Competing issuer packet has a valid digest but overlaps the approved AR slice.
+    original = db.execute("SELECT doc FROM evidence WHERE ref='deposit'").fetchone()[0]
+    wrong = deepcopy(original)
+    f = wrong["facts"]
+    f["schedule"]["shares"]["cash-2"] = ["deposit", 19000, 22000]
+    f["stamp"] = digest(f["schedule"])
+    db.execute(
+        "UPDATE evidence SET doc=%s,stamp=%s WHERE ref='deposit'",
+        (Jsonb(wrong), digest(wrong)),
+    )
+    page.reload()
+    expect(page.locator("#row-deposit")).to_contain_text("تداخل أو تجاوز حصة المقدم")
+    with refused():
+        submit(dict(ref="deposit", key=uuid4().hex, token="stale", channel="document"))
+    assert "deposit" not in history(db, B)
+    db.execute(
+        "UPDATE evidence SET doc=%s,stamp=%s WHERE ref='deposit'",
+        (Jsonb(original), digest(original)),
+    )
+    page.reload()
+    print("Rejected overlapping advance allocation 19000..22000")
+
+
 def journey(browser, db):
     with db.transaction():
         initial = [source(db, p)[0] for p in (A, B)]
@@ -166,6 +193,8 @@ def journey(browser, db):
         "other",
         "deposit",
     ]:
+        if ref == "deposit":
+            reject_overlap(page, db)
         click(page, "cmd-" + ref)
     h = history(db, B)
     for ref, total in [

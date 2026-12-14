@@ -71,7 +71,21 @@ def publish(db, p, root, rows, docs):
         if kind == "release":
             facts.update(last_condition="cleared", certificate="REL-1")
         if kind == "advance":
-            facts.update(last_condition="cleared", tranche="first")
+            facts.update(last_condition="cleared")
+        if kind in ("advance", "deposit"):
+            schedule = dict(
+                issuer="contract-office",
+                version=1,
+                day="2026-03-15",
+                pin=root["pin"],
+                source=digest(line),
+                origin=origin,
+                shares={
+                    "due-1": ["advance", 0, 20000],
+                    "cash-2": ["deposit", 20000, 23000],
+                },
+            )
+            facts.update(schedule=schedule, stamp=digest(schedule))
         if kind == "earn":
             facts.update(performance="service-delivered-8")
         if "link" in facts:
@@ -238,6 +252,7 @@ def publish(db, p, root, rows, docs):
         "advance",
         "04-01",
         amount=20000,
+        tranche="due-1",
         due="2026-04-15",
         forecast="2026-12-20",
     )
@@ -259,6 +274,7 @@ def publish(db, p, root, rows, docs):
         "deposit",
         "12-20",
         amount=3000,
+        tranche="cash-2",
         proof="signed-receipt-3",
     )
     sign(

@@ -67,6 +67,41 @@ def history(db, p):
     return events
 
 
+def tranche(cert, row, events):
+    """A signed partition controls both channels, even if deposit arrives first."""
+    f = cert["facts"]
+    plan = f["schedule"]
+    require(
+        f["stamp"] == digest(plan)
+        and plan["issuer"] == "contract-office"
+        and plan["version"] == 1
+        and plan["origin"] == row["source"]
+        and plan["source"] == digest(row)
+        and plan["pin"] == cert["root"]["pin"]
+        and plan["day"] <= cert["day"]
+    )
+    shares = plan["shares"]
+    end = 0
+    for _, lo, hi in sorted(shares.values(), key=lambda part: part[1]):
+        require(end <= lo < hi <= money(row["advance"]), "تداخل أو تجاوز حصة المقدم")
+        end = hi
+    require(f["tranche"] in shares)
+    kind, lo, hi = shares[f["tranche"]]
+    require(kind == cert["kind"] and hi - lo == f["amount"], "الحصة لا تخص هذا السند")
+    for ref, event in events.items():
+        old = event["cert"]
+        if (
+            ref != cert["ref"]
+            and old["origin"] == cert["origin"]
+            and old["kind"] in ("advance", "deposit")
+        ):
+            require(
+                old["facts"]["stamp"] == f["stamp"]
+                and old["facts"]["tranche"] != f["tranche"],
+                "تكرار حصة المقدم",
+            )
+
+
 def delta(cert, row, docs, events, paid):
     """Return changes, never an account or instruction."""
     facts = cert["facts"]
@@ -149,6 +184,7 @@ def delta(cert, row, docs, events, paid):
         )
         return dict(liability=str(-value), revenue=str(value))
     require(kind in ("advance", "deposit") and value <= money(row["advance"]))
+    tranche(cert, row, events)
     if kind == "deposit":
         require(facts["proof"])
         return dict(liability=str(value), received=str(value))
@@ -341,7 +377,9 @@ def act(db, p, actor, form):
                 root["pin"]["binding"],
                 docs[cert["origin"]]["origin"],
                 docs[cert["origin"]]["offset"],
-                cert["kind"],
+                ("prepayment", cert["facts"]["tranche"])
+                if cert["kind"] in ("advance", "deposit")
+                else cert["kind"],
             ]
         )
         require(
