@@ -1,0 +1,72 @@
+{% load l10n %}{% localize off %}
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>الإقفال</title>
+<style>
+body{font:16px/1.65 Arial,sans-serif;margin:auto;max-width:1060px;padding:20px;background:#f2f6f7;color:#173348}
+article,section{margin:15px auto;padding:18px;border-radius:12px;background:white;border:1px solid #cddce2;overflow:auto}
+h1,h2,h3{margin:4px 0}nav{display:flex;gap:14px;flex-wrap:wrap}a{color:#00655d}
+input,button{font:inherit;border:1px solid #a7bbc3;border-radius:6px;padding:5px 12px}
+button{background:#00655d;color:white;cursor:pointer}td,th{text-align:right;border-bottom:1px solid #e2ebef;padding:7px}
+table{width:100%;border-collapse:collapse}strong{color:#00655d}aside{color:#972f17}
+code,bdi{overflow-wrap:anywhere}article:target{border-color:#00655d}
+</style>
+<h1>المحاسبة · الإقفال والقوائم</h1>
+<p>مختبر رقابي بالقرش المصري · شواهد اصطناعية فقط، لا تحويل أو قبض فعلي</p>
+{% if signin %}
+<section><form method="post">{% csrf_token %}
+<label>المستخدم <input name="username" required></label>
+<label>كلمة المرور <input type="password" name="password" required></label>
+<button>دخول</button></form></section>
+{% else %}
+{% if limited %}
+<h2>تكلفة المشروع DEMO-A</h2>
+{% for item in project %}<article>{{ item.day }} · {{ item.center }} · {{ item.amount }} · {{ item.key }}</article>{% endfor %}
+{% else %}
+<nav>{% for i in months %}<a href="/?period={{ i }}">{% if i == 13 %}السنة{% else %}{{ i }}{% endif %}</a>{% endfor %}</nav>
+<section><h2>{{ body.start }} حتى ما قبل {{ body.end }} · {% if closed %}مغلق{% else %}للمراجعة{% endif %}</h2>
+<code id="seal">{{ token }}</code>
+<h3>ميزان المراجعة بالقرش · مدين ثم دائن</h3>
+<table id="trial"><tr><th>الحساب</th><th colspan="2">أول المدة</th><th colspan="2">الحركة</th><th colspan="2">آخر المدة</th></tr>
+{% for k,v in body.trial.items %}<tr><th>{{ k }}</th>{% for n in v %}<td>{{ n }}</td>{% endfor %}</tr>{% endfor %}
+<tr id="totals"><th>المجموع</th>{% for n in body.totals %}<td>{{ n }}</td>{% endfor %}</tr></table>
+<h3>المركز المالي والنتيجة والتدفق</h3>
+<p id="position">أصول {{ body.assets }} · التزامات {{ body.liabilities }} · حقوق {{ body.equity }}</p>
+<p id="performance">النتيجة {{ body.income }} · أول النقد {{ body.cash_open }} · التدفق {{ body.flow }}</p>
+<p id="centers">{{ body.centers }}</p></section>
+<section><h3>سجل المصدر والمساعد · الشواهد الرقابية منفصلة</h3>
+<code>{{ refs }} · {{ body.source }}</code>
+{% for item in body.lines %}<article>{{ item.ref }} · {{ item.account }} · {{ item.amount }} · مستند {{ item.document }} · ترحيل {{ item.day }} · <code>{{ item.key }} {{ item.receipt }} {{ item.fingerprint }}</code></article>{% endfor %}
+<code>{{ body.supplier }}</code>
+<details><summary>مطابقات القطع والشواهد الصفرية</summary>
+<code>{{ body.confirmed }} {{ body.inactive }}</code></details></section>
+<section><h3>التصنيف اليدوي الموثق · لا حساب ضريبي</h3>
+<form id="decision" method="post">{% csrf_token %}
+{% for k,v in body.manual.items %}<p>{{ k }} · {{ v.document }} · {{ v.version }} · {{ v.classified }} · {{ v.reviewer }} · {{ v.value|default_if_none:"NA" }}
+{% if duty == 'review' and not closed %}
+<label>السند <input required name="{{ k }}_ref"></label>
+<label>الإصدار <input required name="{{ k }}_version" value="{{ v.version }}"></label>
+<label>التصنيف <input type="date" required name="{{ k }}_at" value="{{ v.classified }}"></label>
+<label>القيمة أو NA <input required name="{{ k }}"></label>{% endif %}</p>{% endfor %}
+{% if not closed %}
+<input type="hidden" name="period" value="{{ period }}"><input type="hidden" name="token" value="{{ token }}">
+<input type="hidden" name="op" value="{{ duty }}">
+<label>سبب القرار <input name="reason" required maxlength="180"></label>
+<button>{% if duty == 'review' %}تسجيل المراجعة{% else %}اعتماد وإقفال{% endif %}</button>
+{% endif %}</form></section>
+<section id="history"><h3>سجل القرارات والقطع</h3>
+{% for i,step,r,t,c,u,reason in events %}<p>{{ i }} · {{ step }} · {{ u }} · {{ reason }} · {{ t|date:"c" }} · {{ r }} · {{ c|default:"—" }}</p>{% endfor %}</section>
+{% if original %}
+<section id="reverse"><h3>العكس الكامل في ٢ يناير ٢٠٢٧ · {{ original }}</h3>
+{% if correction %}<p>رصيد المورد {{ balance }}</p><code>{{ correction }}</code>
+{% elif duty == 'review' and not intent or duty == 'close' and intent %}
+<form method="post">{% csrf_token %}
+<input type="hidden" name="token" value="{{ original }}">
+<input type="hidden" name="intent" value="{{ intent.journal_id }}">
+<input type="hidden" name="op" value="{% if intent %}reverse{% else %}prepare{% endif %}">
+<label>السند والسبب <input name="reason" required value="{{ intent.reason }}" {% if intent %}readonly{% endif %}></label>
+<button>{% if intent %}اعتماد العكس{% else %}إعداد العكس{% endif %}</button></form>
+{% else %}بانتظار الدور المقابل{% endif %}</section>{% endif %}
+{% endif %}{% endif %}
+</html>{% endlocalize %}
