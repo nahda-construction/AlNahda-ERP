@@ -1,0 +1,59 @@
+{% load l10n %}{% localize off %}
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>القبض والسداد</title>
+<style>
+body{font:16px/1.65 Arial,sans-serif;margin:auto;max-width:1060px;padding:20px;background:#f2f6f7;color:#173348}
+article,section{margin:15px auto;padding:18px;border-radius:12px;background:white;border:1px solid #cddce2;overflow:auto}
+h1,h2,h3{margin:4px 0}nav{display:flex;gap:14px;flex-wrap:wrap}a{color:#00655d}
+input,button{font:inherit;border:1px solid #a7bbc3;border-radius:6px;padding:5px 12px}
+button{background:#00655d;color:white;cursor:pointer}td,th{text-align:right;border-bottom:1px solid #e2ebef;padding:7px}
+table{width:100%;border-collapse:collapse}strong{color:#00655d}aside{color:#972f17}
+code,bdi{overflow-wrap:anywhere}article:target{border-color:#00655d}
+</style>
+<h1>الخزينة · مراجعة وتسوية</h1>
+<p>مختبر رقابي بالجنيه المصري · شواهد اصطناعية فقط، لا تحويل أو قبض فعلي</p>
+{% if signin %}
+<section><form method="post">{% csrf_token %}
+<label>المستخدم <input name="username" required></label>
+<label>كلمة المرور <input type="password" name="password" required></label>
+<button>دخول</button></form></section>
+{% else %}
+<form action="/logout/" method="post">{% csrf_token %}{{ actor }} <button>خروج</button></form>
+<section><h2>المحقق والمعلق بالجنيه</h2>
+<table><tr><th>الحساب</th><th>المحقق</th><th>شيك معلق صادر</th><th>تسهيل مؤيد</th><th>المتاح</th></tr>
+{% for row in balances %}<tr id="balance-{{ row.ref }}"><th>{{ row.ref }}</th><td>{{ row.realized }}</td>
+<td>{{ row.held }}</td><td>{{ row.facility }}</td><td>{{ row.available }}</td></tr>{% endfor %}</table>
+{% for a in advances %}<p id="fund-{{ a.code }}">{{ a.code }} · {{ a.party }} · أصل {{ a.amount }} · مسوّى {{ a.used }} · الباقي {{ a.left }}</p>{% endfor %}
+{% if funds %}<details id="prior"><summary>تسويات سابقة مستقلة · قراءة فقط دون حركة جديدة</summary>
+{% for ref,kind,party,amount,details,left in funds %}<p>{{ ref }} · {{ kind }} · {{ party }} · تمويل {{ amount }} · الباقي {{ left }}</p>
+{% for doc,value,receipt in details %}<p>{{ doc }} {{ value }} <code>{{ receipt }}</code></p>{% endfor %}{% endfor %}</details>{% endif %}</section>
+<nav><a href="/">كل الأصول</a>{% for c in cards %}<a href="#doc-{{ c.doc.id }}">{{ c.doc.id }}</a>{% endfor %}</nav>
+{% for c in cards %}
+<article id="doc-{{ c.doc.id }}">
+<h2>{{ c.doc.id }} · {% if c.doc.kind == 'apply' %}تخصيص مقدم سابق{% elif c.doc.kind == 'transfer' %}تحويل داخلي{% elif c.doc.direction == 'IN' %}قبض{% else %}صرف{% endif %} · {{ c.doc.amount }}</h2>
+<p>{{ c.doc.kind }} · الطرف {{ c.doc.party }} · {{ c.doc.account }} {{ c.doc.target|default:"" }} · الشركة {{ c.doc.company }} · المشروع {{ c.doc.project }} · التاريخ {{ c.doc.day }} · القطع {{ c.doc.cut }}</p>
+{% if c.doc.instrument %}<p>شيك {{ c.doc.instrument }} · تسجيل {{ c.doc.issue }} · استحقاق {{ c.doc.maturity }} · لا نقد محقق قبل تأكيد البنك</p>{% endif %}
+{% for s in c.debt %}
+<details class="origin"><summary>{{ s.ref }} · الأصل {{ s.amount }} · الباقي {{ s.left }} · منه معلق {{ s.held }}</summary>
+{{ s.term.contract }} · الإصدار {{ s.term.version }} · مستحق {{ s.term.due }} · تبكير {{ s.term.early|yesno:"مسموح,محظور" }}
+<p>شاهد الأصل {{ s.prior.receipt|default:s.ref }} <code>{{ s.term.source }}</code></p></details>
+{% endfor %}
+{% for phase,event in c.log.items %}
+<p>{{ phase }} · {{ event.actor }} · {{ event.snapshot.reason }} · {{ event.at|date:"c" }} · إيصال <code>{{ event.receipt }}</code></p>
+{% if phase == 'prepare' %}<p>الحصص المقترحة {{ event.snapshot.allocation }} · غير مخصص للمراجعة {{ event.snapshot.residue }}</p>{% endif %}
+{% if phase == 'issue' and not c.log.resolve %}<strong>شيك قيد التسوية</strong>{% endif %}
+{% if phase == 'execute' or phase == 'resolve' %}<strong>{{ event.snapshot.proof.status }} · {{ event.snapshot.proof.reference }}</strong>{% endif %}
+{% if phase == 'match' %}<strong>تم الربط دون حركة ثانية</strong>{% endif %}
+{% endfor %}
+{% if c.error %}<aside>معلّق · {{ c.error }}</aside>{% endif %}
+{% for f in c.forms %}<form method="post" data-stage="{{ f.stage }}" data-choice="{{ f.choice }}">{% csrf_token %}
+<input type="hidden" name="stage" value="{{ f.stage }}"><input type="hidden" name="code" value="{{ c.doc.id }}">
+<input type="hidden" name="key" value="{{ f.key }}"><input type="hidden" name="token" value="{{ f.token }}">
+<input type="hidden" name="choice" value="{{ f.choice }}">
+{% if c.debt %}<p>{% if f.choice == 'oldest' %}الأقدم المؤهل{% else %}اختيار مراجع يبدأ بـ {{ f.choice }}{% endif %} · {{ f.allocation }}</p>{% endif %}
+<label>سبب القرار <input name="reason" maxlength="180" required></label>
+<button>{% if f.stage == 'prepare' %}تسجيل وإحالة{% elif f.stage == 'review' %}مراجعة المستند والحصص{% elif f.stage == 'approve' %}اعتماد الصرف{% elif f.stage == 'issue' %}تسجيل الشيك{% elif f.stage == 'mature' %}حلول الأجل{% elif f.stage == 'resolve' %}إثبات مصير الشيك{% elif f.stage == 'match' %}ربط للمطابقة{% else %}تثبيت الواقعة المؤيدة{% endif %}</button>
+</form>{% endfor %}</article>{% endfor %}
+{% endif %}</html>{% endlocalize %}
