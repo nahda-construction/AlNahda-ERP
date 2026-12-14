@@ -52,6 +52,10 @@ SRS‑027/175/187–190 وINV‑D01–05 وBR‑026 وUAT‑INV‑02/14. ثبت 
 
 SRS‑027/190 وBR‑026 وUAT‑INV‑16. محضر جرد مؤرخ؛ لا تعديل عند العد؛ حركة واحدة مرتبطة بعد اعتماد المدير، من ٥٠/٥٠٠٠ إلى ٤٨/٤٨٠٠. هوية القطعة المعينة وتكلفتها من سندها، وحجب التسوية عند غياب السند أو غلق الفترة. لا تحميل مسؤولية أو قيد أو إقفال GAP‑15/FIN. [#217](https://github.com/nahda-construction/AlNahda-ERP/pull/217) · [عقد G3](reference/c02-05-stocktake-g3.md) · [دليل المختبر](evidence/c02-05-stocktake.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49115683617) · [القبول](acceptance_tests.md#c02-05).
 
+## C08-02 — الإنجاز واليوميات والتكلفة في المختبر
+
+SRS‑008/070–073/076–079/107 وشق UAT‑OTH‑01 وUAT‑SCOPE‑01 وAUD‑UAT‑06؛ EP‑01–20 يربط مصدر الجدول والتكلفة ويتيح الاعتماد الداخلي فقط. [#246](https://github.com/nahda-construction/AlNahda-ERP/pull/246) · [عقد G3](reference/c08-02-progress-g3.md) · [دليل المختبر](evidence/c08-02-progress.md) · [القبولان ومراجعة الفرق](https://github.com/nahda-construction/AlNahda-ERP/pull/246#issuecomment-7694657299) · [دفع main المطابق](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49260090115) · [القبول](acceptance_tests.md#c08-02). GAP‑23 وGAP‑14 مفتوحتان تشغيليًا.
+
 ## C08-01 — المسار الحرج والتقويم في المختبر
 
 SRS-066–069 و074/075/078؛ الشق الزمني من UAT-OTH-01 وUAT-SCOPE-01 وAUD-UAT-06. ربط تقويم عمل وفواصل وتبعيات وخط أساس ومراجعة لاحقة دون محو التاريخ، وسجل مخاطر وتأخير ومصادر توريد وموارد. [#215](https://github.com/nahda-construction/AlNahda-ERP/pull/215) · [عقد G3](reference/c08-01-cpm-g3.md) · [دليل المختبر](evidence/c08-01-cpm.md) · [دفع main المطابق قبل الإقفال](https://github.com/nahda-construction/AlNahda-ERP/actions/runs/49107752385) · [القبول](acceptance_tests.md#c08-01). لا استنتاج لإقفال C08-02 أو GAP‑23 أو EVM.
