@@ -3,7 +3,7 @@
 from tests.c08_02.domain import seal
 
 
-def projects():
+def projects(overhead="separate"):
     result = {}
     for p in ("R", "S"):
         first = p == "R"
@@ -47,6 +47,11 @@ def projects():
             recognition="approved",
             rule="terms",
         )
+        mode = overhead if first else "none"
+        origin = p + "/HQ-next"
+        amount = 0 if mode == "none" else 2000
+        included = amount if mode == "included" else 0
+        direct = 6000 if first else 4000
         issue(
             "estimate",
             "control",
@@ -54,7 +59,9 @@ def projects():
             approved=True,
             remaining=20,
             commitment=8000 if first else 2000,
-            uncommitted=6000 if first else 4000,
+            direct=direct,
+            uncommitted=direct + included,
+            overhead_slice=dict(source=origin, amount=included) if included else None,
             includes_commitment=True,
         )
         issue(
@@ -71,7 +78,7 @@ def projects():
         issue(
             "general",
             "director",
-            18,
+            31,
             source="HQ-12",
             prepared="cost-controller",
             approved="director",
@@ -79,7 +86,20 @@ def projects():
             weight=4 if first else 5,
             denominator=9,
             allocation_basis="ساعات الدعم المعتمدة",
-            coverage="through-completion",
+            coverage="through-cut",
+            through=binding["cut"],
+        )
+        issue(
+            "future_general",
+            "director",
+            31,
+            source=origin,
+            approved="director",
+            after=binding["cut"],
+            through="completion",
+            estimate=docs["estimate"]["stamp"],
+            coverage=mode,
+            amount=amount if mode != "unknown" else None,
         )
         issue(
             "owner",

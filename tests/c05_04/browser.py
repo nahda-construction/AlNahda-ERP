@@ -12,7 +12,8 @@ from playwright.sync_api import sync_playwright
 from tests.c07_01.check import waiters, refused
 from .setup import fin, register
 from .issuer import projects, revised
-from .analysis import profit, validate
+from .analysis import FIELDS, portfolio, profit, validate
+from tests.c08_02.domain import seal
 from .service import read
 
 
@@ -151,7 +152,9 @@ def audit(browser, db):
             "الهامش قبل العام": 50000,
             "نصيب العام": 4000,
             "الهامش بعد العام": 46000,
-            "صافي الإتمام المتوقع": 52000,
+            "العام بعد القطع حتى الإتمام": 2000,
+            "تكلفة الشركة المتبقية شاملة الالتزام": 16000,
+            "صافي الإتمام المتوقع": 50000,
             "التكلفة الاقتصادية": 34000,
             "دفع المالك المباشر": 5000,
             "أهلية المطالبة": 3500,
@@ -260,12 +263,13 @@ def audit(browser, db):
     page.click("#save button")
     assert "غير متاح" in page.inner_text("body")
     search(page)
-    verify(page, "R", {"الهامش بعد العام": 45000, "صافي الإتمام المتوقع": 51000})
+    verify(page, "R", {"الهامش بعد العام": 45000, "صافي الإتمام المتوقع": 49000})
     new = freeze(page)
     assert new != old
     search(page)
     assert freeze(page) == new
     assert page.goto(old).status == 200
+    verify(page, "R", {"الهامش بعد العام": 46000, "صافي الإتمام المتوقع": 50000})
     assert before == files(page)
     restricted = sign_in(browser, "recorder")
     assert all(row[0] == "R" for row in values(restricted))
@@ -318,7 +322,56 @@ def audit(browser, db):
     print("PASS correction, current authorization after lock and restricted origins")
 
 
+def overhead_cases():
+    forecast = "صافي الإتمام المتوقع"
+    margin = "الهامش بعد العام"
+    total = "تكلفة الشركة المتبقية شاملة الالتزام"
+    q = dict.fromkeys(FIELDS, "") | dict(start="2026-01-01", cut="2026-12-31")
+    for mode, cost, expected in [
+        ("separate", 16000, 50000),
+        ("included", 16000, 50000),
+        ("none", 14000, 52000),
+        ("unknown", None, None),
+    ]:
+        packet = projects(mode)["R"]
+        report = {}
+        portfolio("R", packet, q, True, lambda k, v, docs: report.update({k: (v, docs)}))
+        assert report[margin][0] == 46000 and report[total][0] == cost
+        value, proof = report[forecast]
+        assert value == expected
+        assert proof["future_general"]["facts"]["estimate"] == proof["estimate"]["stamp"]
+        print("HQ", mode, report[margin][0], cost, value)
+    packet = projects()["R"]
+    del packet["docs"]["future_general"]
+    result = profit(validate("R", packet), 3000)
+    assert result[forecast] is None and result[margin] == 46000
+    for field, value in [
+        ("coverage", "unknown"), ("amount", 0), ("after", "2026-12-30"),
+        ("estimate", "old"), ("source", "S/HQ-next"), ("approved", None),
+    ]:
+        packet = projects()["R"]
+        doc = packet["docs"]["future_general"]
+        doc["facts"][field] = value
+        del doc["stamp"]
+        doc["stamp"] = seal(doc)
+        result = profit(validate("R", packet), 3000)
+        assert result[forecast] is None and result[margin] == 46000
+    for field, value in [("amount", 1000), ("source", "HQ-12")]:
+        f = validate("R", projects("included")["R"])
+        f["estimate"]["overhead_slice"][field] = value
+        assert profit(f, 3000)[forecast] is None
+    f = validate("R", projects()["R"])
+    f["estimate"]["overhead_slice"] = dict(source="R/HQ-next", amount=2000)
+    assert profit(f, 3000)[forecast] is None
+    f = validate("R", projects()["R"])
+    f["general"]["coverage"] = "through-completion"
+    result = profit(f, 3000)
+    assert result[margin] is None and result[forecast] is None
+    assert result["الهامش قبل العام"] == 50000
+
+
 if __name__ == "__main__" and fin.VALUATION_SETUP and __debug__:
+    overhead_cases()
     source = projects()["R"]
     f = validate("R", source)
     f["estimate"]["approved"] = False
@@ -328,6 +381,7 @@ if __name__ == "__main__" and fin.VALUATION_SETUP and __debug__:
     f = validate("R", projects()["R"])
     f["cost"]["unresolved"] = True
     assert profit(f, 3000)["الهامش بعد العام"] is None
+    f = validate("R", projects()["R"])
     del f["estimate"]["commitment"]
     assert profit(f, 3000)["صافي الإتمام المتوقع"] is None
     with (

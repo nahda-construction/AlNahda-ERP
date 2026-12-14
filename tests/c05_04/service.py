@@ -130,7 +130,10 @@ def build(db, actor, args, g):
             )
             and a["weight"] + b["weight"] == a["denominator"]
         )
-        add("إجمالي العام الموزع", a["pool"], pools)
+        known = all(
+            r["value"] != "غير متاح" for r in items if r["label"] == "نصيب العام"
+        )
+        add("إجمالي العام الموزع", a["pool"] if known else None, pools)
         for label in (
             "مستحق المورد",
             "رصيد المقاول",

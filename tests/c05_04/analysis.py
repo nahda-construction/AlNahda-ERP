@@ -41,12 +41,55 @@ def validate(p, packet):
     }
     for issuer, refs in groups.items():
         require(all(docs[k]["issuer"] == issuer for k in refs.split()))
-    return {k: d["facts"] for k, d in docs.items()}
+    facts = {k: d["facts"] for k, d in docs.items()}
+    actual = facts["general"]
+    if not (
+        actual.get("coverage") == "through-cut"
+        and actual.get("through") == b["cut"]
+        and actual.get("approved") == docs["general"]["issuer"]
+    ):
+        facts["general"] = dict(actual, coverage=None)
+    future = docs.get("future_general")
+    if future:
+        h = future["facts"]
+        if not (
+            future["issuer"] == h.get("approved") == "director"
+            and h.get("estimate") == docs["estimate"]["stamp"]
+            and h.get("after") == b["cut"]
+            and h.get("through") == "completion"
+            and h.get("source") == p + "/HQ-next"
+            and h["source"] != actual["source"]
+        ):
+            facts.pop("future_general")
+    return facts
 
 
 def ratio(n, d):
     require(0 <= n <= d and d > 0)
     return str((D(n) * 100 / d).quantize(D(".01"))) + "%"
+
+
+def remaining_cost(x, h):
+    """The forecast slice can occur only inside uncommitted cost or alongside it."""
+    mode, amount = h.get("coverage"), h.get("amount")
+    if type(amount) is not int or amount < 0 or not h.get("source"):
+        return None
+    if mode not in ("included", "separate", "none") or (
+        (amount == 0) != (mode == "none")
+    ):
+        return None
+    if not all(
+        type(x.get(k)) is int and x[k] >= 0
+        for k in ("commitment", "direct", "uncommitted")
+    ):
+        return None
+    included = mode == "included"
+    expected = dict(source=h["source"], amount=amount) if included else None
+    if "overhead_slice" not in x or x["overhead_slice"] != expected:
+        return None
+    if x["uncommitted"] != x["direct"] + (amount if included else 0):
+        return None
+    return x["commitment"] + x["uncommitted"] + (0 if included else amount)
 
 
 def profit(f, materials):
@@ -61,14 +104,15 @@ def profit(f, materials):
     require(
         0 < g["weight"] <= g["denominator"]
         and g["allocation_basis"]
-        and g["coverage"] == "through-completion"
     )
     require(0 <= c["unassigned"] <= c["shared"] and g["source"] and g["pool"] >= 0)
     charge = D(g["pool"]) * g["weight"] / g["denominator"]
+    if g.get("coverage") != "through-cut":
+        charge = None
     earned = e["accepted"] * t["rate"]
     expense = c["wages"] + c["plant"] + c["shared"] + materials
     before = earned - expense
-    after = before - charge
+    after = before - charge if charge is not None else None
     complete = (
         x.get("approved")
         and x.get("includes_commitment")
@@ -76,7 +120,8 @@ def profit(f, materials):
         and all(x.get(k) is not None for k in ("uncommitted", "commitment"))
     )
     future = x["remaining"] * t["rate"] if complete else None
-    remaining = x["uncommitted"] + x["commitment"] if complete else None
+    h = f.get("future_general", {})
+    remaining = remaining_cost(x, h) if complete else None
     supported = c.get("unresolved") is False
     return {
         "الإيراد المكتسب": earned,
@@ -89,9 +134,10 @@ def profit(f, materials):
         "نصيب العام": charge,
         "الهامش بعد العام": after if supported else None,
         "المقابل المتبقي": future,
+        "العام بعد القطع حتى الإتمام": h["amount"] if remaining is not None else None,
         "تكلفة الشركة المتبقية شاملة الالتزام": remaining,
         "صافي الإتمام المتوقع": after + future - remaining
-        if supported and complete
+        if supported and after is not None and remaining is not None
         else None,
     }
 
@@ -268,7 +314,10 @@ def portfolio(p, packet, q, financial, add):
         emit("سبب التصحيح", docs["cost"]["correction"]["reason"], "cost")
     computed = profit(f, used * rate)
     for label, v in computed.items():
-        emit(label, v, "terms earned estimate cost general pool supply use0 use1 use2")
+        keys = "terms earned estimate cost general pool supply use0 use1 use2"
+        if "future_general" in docs:
+            keys += " future_general"
+        emit(label, v, keys)
     expense = computed["تكلفة الشركة"]
     if expense > f["rules"]["cost_ceiling"]:
         emit(
