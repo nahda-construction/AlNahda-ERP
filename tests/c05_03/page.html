@@ -1,0 +1,51 @@
+{% load l10n %}{% localize off %}
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تسويات التكلفة</title>
+<style>
+body{font:16px/1.65 Arial,sans-serif;margin:auto;max-width:1060px;padding:20px;background:#f2f6f7;color:#173348}
+article,section{margin:15px auto;padding:18px;border-radius:12px;background:white;border:1px solid #cddce2;overflow:auto}
+h1,h2,h3{margin:4px 0}nav{display:flex;gap:14px;flex-wrap:wrap}a{color:#00655d}
+input,button{font:inherit;border:1px solid #a7bbc3;border-radius:6px;padding:5px 12px}
+button{background:#00655d;color:white;cursor:pointer}td,th{text-align:right;border-bottom:1px solid #e2ebef;padding:7px}
+table{width:100%;border-collapse:collapse}strong{color:#00655d}aside{color:#972f17}
+code,bdi{overflow-wrap:anywhere}article:target{border-color:#00655d}
+</style>
+<h1>التكلفة · مقارنة القطع</h1>
+<p>مختبر رقابي بالقرش المصري · شواهد اصطناعية فقط، لا تحويل أو قبض فعلي</p>
+{% if signin %}
+<section><form method="post">{% csrf_token %}
+<label>المستخدم <input name="username" required></label>
+<label>كلمة المرور <input type="password" name="password" required></label>
+<button>دخول</button></form></section>
+{% else %}
+<form action="/logout/" method="post">{% csrf_token %}{{ actor }} <button>خروج</button></form>
+{% if shared %}<section id="shared"><h2>المصروف المشترك · حصص المصدر</h2>
+{% for key,row in shared.items %}<p>{{ key }} · {{ row.origin }} · {{ row.receipt }} · {{ row.amount }} · {{ row.shares }}</p>{% endfor %}
+<p>POOL رصيد غير موزع، لا يضاف إلى المشروع</p></section>{% endif %}
+{% for item in items %}
+<article id="{{ item.src.code }}"><h2>{{ item.src.code }} · {{ item.src.document }}</h2>
+<p>{{ item.src.party }} · {{ item.src.owner }} · {{ item.src.date }} · {{ item.src.agreement }} · {{ item.src.projects }}</p>
+<p>الأصل {{ item.src.proof }} · إيصال {{ item.src.receipt }} · قطع {{ item.src.cut }} {{ item.src.at }}</p>
+<a href="/history/{{ item.src.code }}/original/">فتح الأصل المختوم</a>
+{% if item.src.right %}<p>شهادة سابقة دون تعديل {{ item.src.right }}</p>{% endif %}
+{% if item.phase == 'waiting' %}بانتظار اعتماد التوزيع{% else %}
+<table>
+<tr><th>الأصل المعتمد</th><td>{{ item.original.balance }}</td></tr>
+<tr><th>قبل التعديل</th><td>{{ item.report.before }}</td></tr>
+<tr><th>الجديد · {% if item.phase == 'done' %}معتمد{% else %}مقترح{% endif %}</th><td>{{ item.report.after }}</td></tr>
+<tr><th>فروق الوجهات</th><td>{{ item.report.changes }}</td></tr>
+<tr><th>فرق قيمة الأصل</th><td class="delta">{{ item.report.value }}</td></tr>
+<tr><th>الصافي</th><td class="net">{{ item.report.net }}</td></tr>
+</table>
+{% for label,event in item.prior.items %}<p><a href="/history/{{ item.src.code }}/{{ label }}/">{{ label }} · {{ event.receipt }}</a> · {{ event.actor }} · {{ event.at }} · {{ event.reason }}</p>{% endfor %}
+{% if item.key %}
+<form method="post">{% csrf_token %}
+<input type="hidden" name="code" value="{{ item.src.code }}"><input type="hidden" name="phase" value="{{ item.phase }}">
+<input type="hidden" name="key" value="{{ item.key }}"><input type="hidden" name="token" value="{{ item.token }}">
+<input type="hidden" name="party" value="{{ item.src.party }}">
+<label>مبرر الإجراء <input name="reason" maxlength="160" required></label>
+<button>{% if item.phase == "prepare" %}إعداد وتقديم{% elif item.phase == "permit" %}تصريح نوفمبر البديل{% else %}اعتماد النسخة{% endif %}</button>
+</form>{% endif %}{% endif %}</article>
+{% endfor %}{% endif %}</html>{% endlocalize %}
