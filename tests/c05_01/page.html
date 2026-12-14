@@ -1,0 +1,32 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>المقايسة والتنفيذ</title>
+<style>body{max-width:1050px;margin:2em auto;font:17px/1.8 sans-serif;background:#eff5f7;color:#133142}section,form{background:white;padding:1em;margin:1em;border-radius:12px}input,button,select{font:inherit;padding:.3em}button{color:white;background:#10655e}td,th{padding:.4em}a{color:#145580}small{overflow-wrap:anywhere}</style>
+{% if signin %}<form method="post">{% csrf_token %}الموظف <input name="username"> كلمة المرور <input type="password" name="password"><button>دخول</button></form>{% else %}
+<h1>المقايسة والتنفيذ · {{code}}</h1>
+{% if duty == 'copy' %}<a href="/A/">مشروع A</a> · <a href="/B/">مشروع B</a>{% endif %}
+<section><h2>المكتبة القياسية</h2>
+{% for v,actor,at,item,title,unit in library %}<div>V{{v}} · {{title}} · {{unit}} · {% if actor %}معتمد{% else %}مسودة{% endif %}</div>{% endfor %}
+<h3>النطاق {{parent}}</h3>
+{% for row in copies %}<div class="leaf">{{code}}{{row.0}} · {{row.2}} · {{row.3}} · أصل V{{row.4}} {{row.5}} · {{row.1}}</div>{% endfor %}</section>
+{% if budget %}<section id="economy"><h2>الميزانية الاقتصادية · {{budget.total}} جنيه</h2>
+الأصل {{budget.original}} · النافذ {{budget.version.id}} · <small>{{budget.version.fingerprint}}</small>
+{% for line in budget.items %}<div class="cost">{{line.work_node_id}} · {{line.method}} · {{line.amount}} · {{line.estimate.source_ref}}{% for r in line.resources %} {{r.estimate.source_ref}}{% endfor %}</div>{% endfor %}</section>{% endif %}
+{% if maps and not latest %}<p id="past">تغير إصدار الميزانية. الربط السابق محفوظ في السجل فقط.</p>{% endif %}
+{% if latest %}<section id="active"><h2>قيمة المقايسة الموزعة {{latest.data.allocation.total}} جنيه</h2>
+{% for id,value,parts,lines in breakdown %}<div class="distribution">{{id}} · {{value}}
+{% for part in parts %}<span>{{part.line}} · {{part.allocated}} {{part.unit}} · {{part.value}} جنيه</span>{% endfor %}
+<small>أسطر الميزانية المرتبطة {{lines|join:"، "}}</small></div>{% endfor %}
+الخدمة مستقلة بلا بند تنفيذ · لا جمع مع الميزانية</section>{% endif %}
+<form method="post">{% csrf_token %}<input type="hidden" name="key" value="{{key}}"><input type="hidden" name="version" value="{{token}}">
+{% if duty == "copy" %}
+{% if not copies %}<select name="template"><option>1</option><option>2</option></select><button name="action" value="copy">نسخ القالب</button>
+{% elif not events.rename and not budget %}<input type="hidden" name="template" value="{{copies.0.4}}"><input name="label" maxlength="160"><button name="action" value="rename">تخصيص أول بند</button>{% endif %}
+{% elif not events.publish %}<input type="hidden" name="template" value="2"><button name="action" value="publish">اعتماد V2</button>
+{% elif budget and not events.map3 %}
+<h2>توزيع سند المقايسة · {{source.revision}}</h2><input type="hidden" name="source" value="{{seal}}">
+{% for k,l in source.lines.items %}<p>{{k}} · إصدار {{l.version}} · {{l.limit}} {{l.unit}} {{l.unit_price}} {{l.stage_amount}}
+<input type="hidden" name="{{k}}" value="{{l.unit}}">
+{% for x in copies %}<input type="hidden" name="{{k}}node{{x.0}}" value="{{x.1}}"><label>{{code}}{{x.0}} <input type="number" min="0" max="100" name="{{k}}{{x.0}}" value="0"></label>{% endfor %}</p>{% endfor %}
+{% if not events.draft %}<button name="action" value="draft">حفظ ناقص دون نفاذ</button>{% endif %}
+<button name="action" value="{{next_map}}">تثبيت نسخة الربط</button>{% endif %}</form>
+<section><h2>سجل النسخ المختومة</h2>{% for k,e in events.items %}<div><a href="/{{code}}/{{k}}/">{{k}} · {{e.receipt}}</a> {{e.data.cut}} {% if k == 'draft' %}غير نافذ · المتبقي {{e.data.allocation.remaining}}{% endif %}</div>{% endfor %}</section>
+{% endif %}</html>
