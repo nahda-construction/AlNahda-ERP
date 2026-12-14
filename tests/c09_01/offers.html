@@ -1,0 +1,20 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">
+<title>العروض | فرصة تشطيبات</title>
+<style>
+body{background:#f2f6f5;color:#163339;font:17px/1.6 sans-serif;margin:2rem auto;width:min(92%,960px)}
+section,details,form{background:white;border:1px solid #ccdad8;border-radius:10px;padding:1em;margin:.6em 0}
+label{display:block}input,button{font:inherit;border:1px solid #749597;border-radius:6px;padding:.4em;margin:.4em}
+button{background:#115657;color:white;cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;text-align:right}summary{cursor:pointer}small{color:#255e62}
+</style>
+<small>مختبر العروض • لا إرسال فعلي</small>
+{% if signin %}<form method="post">{% csrf_token %}<label>الحساب<input name="username"></label><label>الرمز<input name="password" type="password"></label><button>دخول</button></form>
+{% else %}
+<h1>فرصة تشطيبات • LEAD-A</h1>
+<section>{{actor}} | {% if accepted %}قُبل الإصدار الثاني{% else %}الخطوة التالية · {{step.1}}{% endif %}
+{% if not rep %}<p>تكاليف ما قبل العقد تخص الفرصة وحدها. معالجة الفوز أو الخسارة محالة للمراجعة.</p>{% endif %}</section>
+{% for event in timeline %}<details {% if forloop.last or rep %}open{% endif %}><summary>{{event.label}} · {{event.date}} · {{event.actor}}</summary>{% for name,value in event.fields %}<div>{{name}} · {{value}}</div>{% endfor %}{% if event.quote %}<strong>محارة {{event.quote.lines.0.quantity}} م² × {{event.quote.lines.0.price}} + دهان مقطوع {{event.quote.lines.1.price}} = {{event.quote.total}} ج.م</strong><div>{{event.quote.scope}} • {{event.quote.days}} يومًا • مستبعد {{event.quote.excluded}} • {{event.quote.fee}}</div>{% elif event.total %}<strong>إجمالي الخدمات {{event.total}} ج.م</strong>{% endif %}<pre>{{event.result}}</pre></details>{% endfor %}
+{% if can %}<form method="post">{% csrf_token %}
+<input type="hidden" name="cut" value="{{cut}}"><input type="hidden" name="version" value="{{version}}">
+<input type="hidden" name="action" value="{{action}}">
+{% for name,label in step.3.items %}<label>{{label}}<input required name="{{name}}" maxlength="160"></label>{% endfor %}
+<button>{{step.1}}</button></form>{% endif %}{% endif %}</html>
