@@ -3,9 +3,42 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
+from .models import BudgetCoverage, BudgetLine, BudgetReference, BudgetResource
+
 
 class InvalidBudgetInput(ValueError):
-    pass
+    def __init__(self, message, *, field_errors=None):
+        super().__init__(message)
+        self.field_errors = field_errors
+
+
+def _text_limits(model, **labels):
+    return tuple((key, model._meta.get_field(key).max_length, label) for key, label in labels.items())
+
+
+_LINE_TEXT = _text_limits(
+    BudgetLine, bucket_kind="نوع وعاء السطر", method="طريقة السطر", component_key="مفتاح مكوّن السطر",
+)
+_RESOURCE_TEXT = _text_limits(BudgetResource, description="وصف المورد", method="طريقة المورد")
+_COVERAGE_TEXT = _text_limits(
+    BudgetCoverage, component_key="مفتاح مكوّن التغطية", share_key="مفتاح الحصة",
+    category="فئة التغطية", contribution="نوع المساهمة", plan_ref="مرجع الخطة", material_key="مفتاح الخامة",
+)
+_REFERENCE_TEXT = _text_limits(BudgetReference, code="رمز المرجع", meaning="معنى المرجع")
+
+
+def _check_text_fields(row, limits, path):
+    if not isinstance(row, dict):
+        raise InvalidBudgetInput("expected an object")
+    for key, limit, label in limits:
+        value = row.get(key)
+        if value is None:
+            continue
+        if not isinstance(value, str):
+            raise InvalidBudgetInput(f"{key}: expected text")
+        if len(value) > limit:
+            message = f"الحد الأقصى لحقل {label} هو {limit} حرفًا."
+            raise InvalidBudgetInput(message, field_errors={f"{path}.{key}": [message]})
 
 
 _DECIMAL_TEXT = re.compile(r"\+?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)\Z")
@@ -123,7 +156,7 @@ def _normalize(value, field="", depth=0):
     raise InvalidBudgetInput(f"{field}: unsupported input type")
 
 
-def _normalize_line(line):
+def _normalize_line(line, path="line"):
     if not isinstance(line, dict):
         raise InvalidBudgetInput("line: expected an object")
     # The one-resource form is converted to the same stored resource shape as
@@ -143,13 +176,22 @@ def _normalize_line(line):
         resources = line["resources"]
         if not isinstance(resources, list) or len(resources) > 100:
             raise InvalidBudgetInput("resources: expected at most 100 resources per line")
+    # Check the stored shape, including the description inherited by the shorthand.
+    _check_text_fields(line, _LINE_TEXT, path)
+    for index, resource in enumerate(line.get("resources", [])):
+        _check_text_fields(resource, _RESOURCE_TEXT, f"{path}.resources[{index}]")
+    coverage = line.get("coverage", [])
+    if not isinstance(coverage, list):
+        raise InvalidBudgetInput("coverage: expected an array")
+    for index, entry in enumerate(coverage):
+        _check_text_fields(entry, _COVERAGE_TEXT, f"{path}.coverage[{index}]")
     return line
 
 
 def _normalize_lines(lines):
     if not isinstance(lines, list) or len(lines) > 2_000:
         raise InvalidBudgetInput("lines: expected at most 2,000 lines")
-    lines = [_normalize_line(line) for line in lines]
+    lines = [_normalize_line(line, f"lines[{i}]") for i, line in enumerate(lines)]
     if sum(len(line.get("resources", [])) for line in lines) > 20_000:
         raise InvalidBudgetInput("lines: expected at most 20,000 resources per version")
     return lines
@@ -219,4 +261,6 @@ def normalize_budget_command(operation, payload):
 def normalize_budget_reference(payload):
     if not isinstance(payload, dict):
         raise InvalidBudgetInput("invalid budget reference data")
-    return _normalize(payload)
+    data = _normalize(payload)
+    _check_text_fields(data, _REFERENCE_TEXT, "reference")
+    return data

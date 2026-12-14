@@ -7,7 +7,7 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import Http404, JsonResponse
 from django.http.request import split_domain_port
-from ninja import Header, Router, Schema
+from ninja import Body, Header, Router, Schema
 from pydantic import ConfigDict
 
 from apps.internal_api.access import EmployeeSessionAuth, error_response
@@ -47,7 +47,7 @@ def _response(view):
             if exc.status == 503:
                 return _temporary_response()
             if exc.status == 400:
-                return error_response(422)
+                return error_response(422, field_errors=exc.field_errors)
             if exc.status in {401, 403, 404, 409, 422}:
                 return error_response(exc.status)
             raise
@@ -162,5 +162,5 @@ def command(request, project_id: UUID, payload: CommandInput, idempotency_key: s
 
 @router.post("/references/{kind}/", url_name="budget-reference-command")
 @_response
-def reference_command(request, kind: str, payload: dict[str, Any]):
+def reference_command(request, kind: str, payload: Body[dict[str, Any]]):
     return execute_budget_reference_command(request.auth, kind, payload)

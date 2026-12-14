@@ -15,10 +15,11 @@ from .policies import BudgetPermission, budget_membership, budget_view_permissio
 
 
 class BudgetCommandError(Exception):
-    def __init__(self, code, message="", *, status=400):
+    def __init__(self, code, message="", *, status=400, field_errors=None):
         super().__init__(message or code)
         self.code = code
         self.status = status
+        self.field_errors = field_errors
 
 
 _ACTIONS = {
@@ -104,7 +105,7 @@ def execute_budget_command(actor, project_id, operation, request_key, payload):
         key = normalize_request_key(request_key)
         data = normalize_budget_command(operation, payload)
     except InvalidBudgetInput as exc:
-        raise BudgetCommandError("BUDGET_INVALID_INPUT", str(exc)) from exc
+        raise BudgetCommandError("BUDGET_INVALID_INPUT", str(exc), field_errors=exc.field_errors) from exc
 
     _require_membership(actor, project_id, permission)
     fingerprint = hashlib.sha256(
@@ -161,7 +162,7 @@ def execute_budget_reference_command(actor, kind, payload):
     try:
         data = normalize_budget_reference(payload)
     except InvalidBudgetInput as exc:
-        raise BudgetCommandError("BUDGET_INVALID_INPUT", str(exc)) from exc
+        raise BudgetCommandError("BUDGET_INVALID_INPUT", str(exc), field_errors=exc.field_errors) from exc
     try:
         with transaction.atomic(), connection.cursor() as cursor:
             cursor.execute("SELECT set_config('lock_timeout', '2s', TRUE)")
