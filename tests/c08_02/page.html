@@ -1,0 +1,46 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>متابعة التنفيذ</title>
+<style>
+body{font:17px/1.8 sans-serif;color:#14364a;background:#f0f6fa;margin:2em auto;width:min(94%,1100px)}
+section,form{background:white;padding:18px;border-radius:12px;margin:12px 0}
+input,textarea,button,select{font:inherit;padding:6px}label{display:block;margin:.4em}
+button,th{background:#155d62;color:white}td,th{padding:6px;text-align:right}
+table{width:100%}a{color:#095573}code{overflow-wrap:anywhere}
+</style>
+{% if signin %}<form method="post">{% csrf_token %}الموظف <input name="username">
+كلمة المرور <input type="password" name="password"><button>دخول</button></form>{% else %}
+<h1>التقدم والتكلفة · تقرير استعادي داخلي</h1>
+<section>نطاق P · DEMO-A · {{bundle.map.project}} · {{duty}}
+<p>الأداء من {{bundle.map.from}} إلى {{bundle.map.until}} بتوقيت القاهرة. ختم المعرفة {{bundle.map.known}}</p>
+<p>أداء الخدمة {{bundle.cost.packet.source.date}} · قطع التكلفة {{bundle.cost.packet.cut}} · اعتماد التوقع {{bundle.cost.events.approve.at}}</p>
+<a href="/P/basis/">خريطة الربط وبصمات المصادر</a>
+<p>W1 ↔ CR-A · 100 م². W2 ↔ CR-B · ثلاث مراحل مرجحة. الوزن الخاص {{bundle.map.weights.W1}}% و{{bundle.map.weights.W2}}% مستقل عن أساس القيمة الأصلي.</p>
+{% for k,x in bundle.map.profile.items %} {{k}} · {{x.0}} ({{x.1}}) {% endfor %}
+</section>
+<section><h2>برنامج النشاط</h2>
+<table id="tasks"><tr><th>النشاط</th><th>البند</th><th>بدء الأساس</th><th>نهاية الأساس</th><th>النهاية الحالية</th><th>المعتمد من البند</th></tr>
+{% for k,x,y,n in activities %}<tr><td>{{k}}</td><td>{{x.item}}</td><td>{{x.start}}</td><td>{{x.finish}}</td><td>{{y.finish}}</td><td>{{n|default_if_none:"قيد المراجعة"}}</td></tr>{% endfor %}</table>
+المسار الحرج {{baseline.critical|join:" · "}} · توقف 13 ديسمبر وعطلة 14 ديسمبر
+{% for x in baseline.links %}<div>{{x.activity}} · {{x.kind}} {{x.origin}} / {{x.version}} · {{x.available}} {% if x.risk %}خطر تأخير{% endif %}</div>{% endfor %}
+<p>فرق تاريخ نهاية D عن الأساس {{days}} يومًا. سجل A انتهى {{bundle.time.source.actual.A.finish}}. تعطل B لمدة {{bundle.evidence.delay.hours}} ساعة · {{bundle.evidence.delay.reason}} · {{bundle.evidence.delay.owner}}.</p>
+{% for k,x in docs.items %}<a href="/P/{{k}}/">{{x.ref}} · {{x.activity}} · {{x.day}} · {{x.source}}</a> {% endfor %}
+</section>
+{% if events.log %}<section id="diary">يومية {{events.log.body.diary.day}} · {{bundle.evidence.measurement.ref}} · {{bundle.evidence.acceptance.ref}}
+{% for k,v in events.log.body.diary.items %}<span>{{v}} · </span>{% endfor %}</section>{% endif %}
+{% if metrics %}<section id="score"><h2>قياس تراكمي بالجنيه</h2>
+{% for name,amount in values.items %}<b dir="ltr">{{name|upper}} {{amount}}</b> · {% endfor %}
+<p>مرجح بالميزانية {{metrics.budget_percent}}% مقابل {{metrics.planned_percent}}% مخططًا. الوزن المخصص {{metrics.custom_percent}}% مقابل {{metrics.custom_planned}}%.</p>
+<p>مخطط ومنفذ W1 · {{metrics.planned.W1}}% و{{metrics.actual.W1}}%، W2 · {{metrics.planned.W2}}% و{{metrics.actual.W2}}%.</p>انحراف الجدول SV قيمة نقدية. ساعات التأخير منفصلة. لا إيراد أو نشر.</section>{% endif %}
+{% for k,label,x in reports %}<section class="report">{{label}} · {{x.start}} — {{x.end}} · مقارنة {{x.previous.ref}} · السابق {{x.previous.quantity}} · الزيادة {{x.change}} · مراحل {{x.added|join:"، "}} · {{x.comment}}</section>{% endfor %}
+{% if can %}<form method="post">{% csrf_token %}<input type="hidden" name="stage" value="{{stage}}">
+<input type="hidden" name="key" value="{{key}}"><input type="hidden" name="version" value="{{version}}">
+{% if stage == "log" %}
+<label>اليوم <input name="day" type="date" required></label>
+<label>كمية A بالمتر المربع <input name="quantity" type="number" required></label>
+<label>مرحلة <select name="phase"><option>C1</option><option>C2</option></select></label>
+{% for k,label in notes %}<label>{{label}} <input required name="{{k}}"></label>{% endfor %}
+{% elif stage == "edit" %}{% for k,label,x in reports %}<label>{{label}} <textarea name="{{k}}" required>{{x.comment}}</textarea></label>{% endfor %}
+{% else %}<label>سبب القرار <input name="reason" required></label>{% endif %}
+<button>{{button}}</button></form>{% endif %}
+{% if events.approve %}<a id="feed" href="/P/feed/">التقارير الداخلية المعتمدة ومصادرها</a>{% endif %}
+{% for k,e in events.items %}<div>{{k}} · {{e.actor}} · {{e.at}} · {{e.receipt}}</div>{% endfor %}
+{% endif %}</html>
