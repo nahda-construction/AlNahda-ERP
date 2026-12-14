@@ -14,7 +14,8 @@ from apps.access_control.models import ProjectAccess
 from apps.access_control.policies import EMPLOYEE_GROUP
 from apps.budgets.inputs import InvalidBudgetInput, normalize_budget_command
 from apps.budgets.models import (
-    BudgetApproval, BudgetCoverage, BudgetLine, BudgetResource, BudgetScope, BudgetUnit, BudgetVersion, CostElement,
+    BudgetApproval, BudgetAuditEvent, BudgetCoverage, BudgetLine, BudgetRequest, BudgetResource,
+    BudgetScope, BudgetUnit, BudgetVersion, CostElement,
 )
 from apps.budgets.policies import BudgetPermission
 from apps.budgets.reads import (
@@ -866,6 +867,63 @@ class BudgetInternalHTTPTests(BudgetFixture, TestCase):
         self.setup_budget_fixture()
         self.client = Client(HTTP_HOST="staff.test")
         self.base = f"/api/v1/budgets/{self.project.pk}/"
+
+    def test_edit_requires_matching_coverage_resource_and_position(self):
+        self.client.force_login(self.maker)
+        line = self.resource_line([self.direct_estimate("10.00"), self.direct_estimate("20.00")], cost="MAT")
+        line["id"] = str(uuid4())
+        first, second = (str(uuid4()), str(uuid4()))
+        line["resources"][0]["id"] = first
+        line["resources"][1]["id"] = second
+        share = {
+            "component_key": "QA-MATERIAL", "share_key": "COMPANY", "plan_ref": "QA-PLAN",
+            "category": "MATERIAL", "material_key": "QA-CEMENT", "contribution": "COMPANY_SEPARATE",
+            "quantity": "1.0000", "required_quantity": "1.0000", "unit_id": self.ea,
+        }
+        line["coverage"] = [dict(share, resource_id=first, resource_position=1)]
+        draft = self.create_draft([line])
+        key = str(uuid4())
+
+        def snapshot():
+            return [list(model.objects.order_by("pk").values()) for model in (
+                BudgetVersion, BudgetLine, BudgetResource, BudgetCoverage, BudgetAuditEvent, BudgetRequest,
+            )]
+
+        def edit(**reference):
+            data = {
+                "version_id": draft["id"], "expected_revision": draft["revision"],
+                "line": dict(line, coverage=[dict(share, **reference)]),
+            }
+            return self.client.post(
+                self.base + "commands/", {"operation": "EDIT", "data": data},
+                content_type="application/json", HTTP_IDEMPOTENCY_KEY=key,
+            )
+
+        before = snapshot()
+        for reference in (
+            {"resource_position": 3},
+            {"resource_position": 1, "resource_id": str(uuid4())},
+            {"resource_position": 1, "resource_id": second},
+        ):
+            with self.subTest(reference=reference):
+                response = edit(**reference)
+                self.assertEqual(response.status_code, 422)
+                self.assertEqual(response.json()["code"], "validation_error")
+                self.assertEqual(response.json()["field_errors"], {
+                    "coverage": ["مرجع المورد لا يطابق السطر أو موضع المورد المحدد."],
+                })
+                self.assertEqual(snapshot(), before)
+
+        valid = dict(resource_position=2, resource_id=second)
+        saved = edit(**valid)
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(saved.json()["revision"], draft["revision"] + 1)
+        self.assertEqual(str(BudgetCoverage.objects.get(line_id=line["id"]).resource_id), second)
+        self.assertEqual(BudgetAuditEvent.objects.count(), len(before[-2]) + 1)
+        self.assertEqual(BudgetRequest.objects.count(), len(before[-1]) + 1)
+        after = snapshot()
+        self.assertEqual(edit(**valid).json(), saved.json())
+        self.assertEqual(snapshot(), after)
 
     def test_internal_entry_authentication_and_owner_host_hiding(self):
         self.assertEqual(self.client.get(self.base).status_code, 401)

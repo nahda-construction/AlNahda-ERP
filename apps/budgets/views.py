@@ -40,6 +40,10 @@ def _response(view):
         except BudgetReadUnavailable:
             return _temporary_response()
         except BudgetCommandError as exc:
+            if exc.code == "BUDGET_COVERAGE_RESOURCE_MISMATCH":
+                return error_response(422, field_errors={
+                    "coverage": ["مرجع المورد لا يطابق السطر أو موضع المورد المحدد."],
+                })
             if exc.status == 503:
                 return _temporary_response()
             if exc.status == 400:
