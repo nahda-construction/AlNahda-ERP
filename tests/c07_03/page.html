@@ -1,0 +1,29 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">
+<title>سجل الاعتراف التجريبي</title>
+<style>body{font:17px/1.7 sans-serif;background:#f1f5f6;color:#152f3a;max-width:1050px;margin:auto;padding:24px}article,section{background:white;border:1px solid #cad9da;padding:16px;margin:12px 0;border-radius:8px;overflow-wrap:anywhere}h1,h2{margin:0;color:#075752}button,input{font:inherit;padding:5px 14px}button{background:#075752;color:white;border:none;cursor:pointer}strong{color:#903a0c}bdi{font-family:monospace}form{display:inline}p{margin:4px}</style>
+{% if signin %}<form method="post">{% csrf_token %}<label>حساب المختبر <input name="username"></label><label>كلمة المرور <input type="password" name="password"></label><button>دخول</button></form>
+{% else %}
+<h1>سجل الاعتراف • مختبر معزول</h1>
+{{ actor }} | {{ project }} | ج.م | لا ترحيل أو تعليمات دفع {% if actor == "manager" %}<a href="/DEMO-A/">المشروع الأول</a> <a href="/DEMO-B/">المشروع الثاني</a>{% endif %}
+<form method="post" action="/logout/">{% csrf_token %}<button>خروج</button></form>
+<section>المالك {{ root.pin.binding.owner }} • العقد {{ root.pin.binding.contract }}<br>
+سجل الحق {{ root.pin.receipt }} عند {{ root.pin.cut }}<br>
+المطالبة {{ root.claim }} الإصدار {{ root.version }} بمبلغ {{ root.amount }} • {{ root.issue }}<br>لا اعتراف تلقائي من المطالبة أو الفاتورة.</section>
+{% for b in balances %}<section id="{{ b.code }}"><h2>{{ b.code }} • التزام مستقل</h2>
+إيراد {{ b.revenue }} | أصل عقد {{ b.asset }} | ذمة {{ b.ar }} | تحصيل {{ b.cash }} | التزام عقد {{ b.liability }} | فاتورة {{ b.invoice }}
+<p>الأجل {{ b.due|default:"—" }} • {% if b.expected %}عمر المتأخر عند قطع ديسمبر {{ b.age }} يومًا • المتوقع {{ b.ar }} بتاريخ {{ b.expected }}{% else %}لا رصيد غير مشروط متوقع{% endif %}</p></section>{% endfor %}
+{% for c in controls %}<section>خزينة الاختبار • {{ c.doc.id }} • {{ c.doc.amount }}
+{% for s,e in c.log.items %}<p>{{ s }} • {{ e.receipt }}</p>{% endfor %}
+{% for f in c.forms %}<form id="{{ c.doc.id }}-{{ f.stage }}" method="post">{% csrf_token %}
+<input type="hidden" name="scope" value="{{ scope_version }}"><input type="hidden" name="code" value="{{ c.doc.id }}"><input type="hidden" name="reason" value="تحقق إيصال المختبر">
+{% for k,v in f.items %}{% if k != "allocation" %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+<button>{% if f.stage == 'prepare' %}إعداد{% elif f.stage == 'review' %}مراجعة{% elif f.stage == 'execute' %}إثبات التحصيل{% else %}مطابقة{% endif %}</button></form>{% endfor %}</section>{% endfor %}
+{% for c in cards %}<article id="row-{{ c.cert.ref }}"><h2>{{ c.cert.title }}</h2>
+<p>{{ c.cert.origin }} • {{ c.cert.day }} • الشرط {{ c.cert.version }} • {{ c.cert.signer }}</p>
+<details><summary>سند الحق ومصدر الأداء</summary>{{ c.cert.revision }} • {{ c.cert.rule }} • {{ c.cert.source }}<p>قيمة الحق {{ c.line.net }} • الوعاء {{ c.line.basis }} • الأتعاب {{ c.line.fee }}</p>{{ c.cert.facts }}</details>
+{% if c.event %}<p>ثبت • {{ c.event.receipt }} • {{ c.event.actor }} • {{ c.event.delta }}
+<details><summary>تتبع الإيصال</summary>الأصل {{ c.event.parent|default:"—" }} • سند التنفيذ {{ c.event.proof|default:"—" }} • قناة {{ c.event.channel }}</details></p>
+{% elif c.error %}<strong>موقوف • {{ c.error }}</strong>
+{% elif c.token %}{{ c.preview }} <form id="cmd-{{ c.cert.ref }}" method="post">{% csrf_token %}
+<input type="hidden" name="ref" value="{{ c.cert.ref }}"><input type="hidden" name="token" value="{{ c.token }}"><input type="hidden" name="key" value="{{ c.key }}"><input type="hidden" name="channel" value="register"><button>تثبيت الشاهد</button></form>{% endif %}
+</article>{% endfor %}{% endif %}</html>
