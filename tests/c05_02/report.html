@@ -36,6 +36,7 @@ button,th{background:#17574f;color:white}a{color:#05608d;margin-left:15px}
 <input type="hidden" name="prior" value="{{previous}}"><input type="hidden" name="eac" value="{{eac}}">
 <label>سبب القرار <input name="reason" maxlength="200" required></label>
 <button>{% if prepared %}اعتماد التوقع{% else %}إعداد النسخة للمراجعة{% endif %}</button></form>{% endif %}
+{% include "analysis.html" %}
 <form id="filters">تصفية التفاصيل فقط
 {% for field,label,options,chosen in filters %}
 <label>{{label}} <select name="{{field}}">{% if field != 'project' %}<option value="">الكل</option>{% endif %}

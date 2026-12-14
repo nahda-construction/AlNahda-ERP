@@ -36,6 +36,8 @@ local_port() {
     "$ERP_PYTHON" -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'
 }
 
+export NODE_OPTIONS="--require=$PWD/tests/c01_13/local.cjs"
+source tests/c05_02/sources.sh
 suffix=$(openssl rand -hex 6)
 POSTGRES_PORT=5432
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
@@ -62,7 +64,6 @@ export VALUATION_SETUP=1 VALUATION_PASSWORD VALUATION_WEB_PASSWORD VALUATION_URL
 "$ERP_PYTHON" manage.py migrate --check
 "$ERP_PYTHON" -m tests.c05_03.setup
 export PGTZ=UTC TZ=UTC
-export NODE_OPTIONS="--require=$PWD/tests/c01_13/local.cjs"
 "$ERP_PYTHON" -m tests.c05_02.nodes
 (
     export POSTGRES_DB="erp_durable_$suffix" DJANGO_SETTINGS_MODULE=config.settings

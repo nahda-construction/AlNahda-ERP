@@ -45,3 +45,12 @@ END $$;
 REVOKE ALL ON FUNCTION cb_lock(),cb_record(int,text,int,bytea,uuid,uuid,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION cb_lock(),cb_record(int,text,int,bytea,uuid,uuid,text) TO valuation_web;
 GRANT SELECT ON cb_archive,cb_event,cb_request,cb_basis TO valuation_web;
+
+-- Independent source universes. No insert/update privileges for the browser.
+CREATE TABLE cb_fact (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ project uuid NOT NULL REFERENCES projects_project,
+ origin text UNIQUE NOT NULL,
+ body bytea NOT NULL, stamp text UNIQUE NOT NULL CHECK(encode(sha256(body),'hex')=stamp)
+);
+GRANT SELECT ON cb_fact TO valuation_web;

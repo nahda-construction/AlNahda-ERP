@@ -19,6 +19,7 @@ from django.urls import path
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
+from .analysis import analysis, context
 from .service import (
     check,
     digest,
@@ -79,10 +80,12 @@ def lines(s, result):
             yield dict(
                 label=label,
                 node="CR-A",
-                vendor=purchase["supplier"],
+                vendor=""
+                if key == "extra" or (key == "paid" and not result[key])
+                else purchase["supplier"],
                 material=row["code"],
                 amount=money(result[key]),
-                source="order",
+                source=key if key in ("extra", "paid") else "order",
             )
 
 
@@ -106,6 +109,8 @@ def display(request, rev, origin):
     if origin:
         sources = dict(
             past=bytes(past[0]),
+            extra=serial(s["need"]),
+            paid=serial(s["paid"]),
             actual=serial({k: s[k] for k in ("source", "move", "corrected", "actual")}),
             order=serial(
                 {
@@ -148,6 +153,7 @@ def display(request, rev, origin):
         request,
         "report.html",
         dict(
+            **context(request.user, request.GET),
             s=s,
             rev=rev,
             approval=approved,
@@ -180,7 +186,15 @@ def screen(request, rev=None, origin=None):
     try:
         with transaction.atomic():
             if request.method == "GET":
-                return display(request, rev, origin)
+                try:
+                    return display(request, rev, origin)
+                except PermissionDenied:
+                    # Only the bare landing page can fall back to a narrower cost view.
+                    if rev or origin or request.GET:
+                        raise
+                    return render(
+                        request, "analysis.html", context(request.user, request.GET)
+                    )
             check(
                 not origin
                 and not rev
@@ -206,6 +220,8 @@ def screen(request, rev=None, origin=None):
 
 
 urlpatterns = [
+    path("analysis/", analysis),
+    path("analysis/<uuid:ref>/", analysis),
     path("login/", enter),
     path("", screen),
     path("<int:rev>/", screen),

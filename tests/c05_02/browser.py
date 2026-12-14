@@ -137,6 +137,8 @@ def verify(packet):
     assert (r["original_delta"], r["effective_delta"]) == (-600000, -1600000)
     for path, value in [
         (("need", "price"), None),
+        (("need", "link", "supplier"), "other"),
+        (("paid", "link", "supplier"), "other"),
         (("stock", "lots"), {}),
         (("plan", "covers"), []),
         (("cancellations", 0, "qty"), 201),
@@ -178,12 +180,113 @@ def upstream(db):
     ]
 
 
+def coverage(page, db, first):
+    def result(kind, value):
+        expect(page.locator("#sum-" + kind)).to_have_text(value + ".00")
+
+    def search():
+        page.click("#search button")
+        expect(page.locator("#summary")).to_contain_text("84000.00")
+
+    page.goto("/1/")
+    for key in ("extra", "paid"):
+        proof = get(page, 1, key)[1]
+        assert "supplier" not in proof["link"]
+    for label in ("احتياج مستقل", "مدفوع"):
+        expect(
+            page.locator("#rows tr", has_text=label).locator("td").nth(3)
+        ).to_have_text("")
+    for kind, value in (
+        ("stock", "1400"),
+        ("wage", "3850"),
+        ("fleet", "9800"),
+        ("assignment", "4500"),
+    ):
+        result(kind, value)
+    records = {}
+    for link in page.locator("#analysis table a").all():
+        response = page.request.get(link.get_attribute("href"))
+        assert (
+            response.status == 200
+            and digest(response.body()) == response.headers["x-seal"]
+        )
+        fact = response.json()
+        assert fact["origin"] not in records
+        records[fact["origin"]] = fact
+    assert len(records) == 21
+    r = next(f["source"] for f in records.values() if f["company"] == "assignment")
+    assert (r["capacity"], r["executed"], r["remaining"]) == ("80", "35", "45")
+    assert {x["quantity"] for x in r["pairs"]} == {"20", "15"}
+    fleet = {f["source"]["key"]: f for f in records.values() if f["company"] == "fleet"}
+    assert (
+        fleet["A"]["amount"] + fleet["B"]["amount"] == 200000
+        and fleet["H"]["amount"] == 250000
+    )
+    for key, included in (("A", True), ("H", False)):
+        assert fleet[key]["source"]["coverage"] == {"fuel": included, "operator": True}
+    assert "components" not in fleet["B"]["source"]
+    assert all(
+        f["source"]["day"] == "2026-12-31"
+        for f in records.values()
+        if f["company"] == "wage"
+    )
+    foreign = page.locator("#facts-stock tr[data-scope=DEMO-B] a").first.get_attribute(
+        "href"
+    )
+    page.check("[value=DEMO-A]")
+    search()
+    result("stock", "600")
+    result("wage", "2740")
+    result("fleet", "9000")
+    page.check("[value=DEMO-B]")
+    page.select_option("[name=by_standard]", "STD-01")
+    page.select_option("[name=by_material]", "CEMENT")
+    search()
+    result("stock", "800")
+    page.select_option("[name=by_vendor]", "SUP-1")
+    page.fill("[name=start]", "2026-11-10")
+    page.fill("[name=end]", "2026-11-10")
+    search()
+    result("stock", "600")
+    expect(page.locator("#facts-stock a")).to_have_count(2)
+    page.select_option("[name=by_item]", "B-ITEM")
+    search()
+    result("stock", "400")
+    page.click("#facts-stock a")
+    assert page.url.endswith(foreign)
+    page.goto("/1/?by_vendor=SUP-2")
+    result("stock", "600")
+    page.goto("/1/?start=2026-11-12&end=2026-11-12")
+    result("stock", "200")
+    expect(page.locator("#facts-stock")).not_to_contain_text("SUP-")
+    assert get(page, 1, "sealed")[0] == first
+    assert page.request.get("/analysis/?start=2026-12-02&end=2026-12-01").status == 409
+    db.execute("""UPDATE access_control_projectaccess SET active=false,revoked_at=now()
+        WHERE user_id=(SELECT id FROM auth_user WHERE username='manager')
+        AND project_id=(SELECT id FROM projects_project WHERE code='DEMO-B')""")
+    page.goto("/")
+    expect(page.locator("#summary,#shared,#decision")).to_have_count(0)
+    result("stock", "600")
+    result("wage", "2740")
+    result("fleet", "9000")
+    own = page.locator("#facts-fleet a").first.get_attribute("href")
+    projection = page.request.get(own)
+    assert projection.status == 200 and "components" not in projection.json()["source"]
+    assert "DEMO-B" not in page.content() and "B-ITEM" not in page.content()
+    for path in (foreign, "/analysis/?scope=DEMO-B", "/1/source/sealed/"):
+        assert page.request.get(path).status == 403
+    print(
+        "CB15 PASS 21 sources; cement 1400/800/600/400, unknown 200; wages 3850; fleet 9800; assignment 80-35=45; withdrawal"
+    )
+
+
 def journey(browser, db):
     before = upstream(db)
     maker, manager = [login(browser, name) for name in ("operator", "manager")]
     for user in ("outside", "limited"):
         stranger = login(browser, user, False)
         assert stranger.request.get("/1/source/order/").status == 403
+        assert stranger.request.get("/analysis/").status == 403
     assert maker.request.get("/?project=" + uuid4().hex).status == 403
     assert maker.request.get("/1/source/order/?owner=" + uuid4().hex).status == 403
     assert maker.request.get("/?owner=" + uuid4().hex).status == 403
@@ -218,9 +321,9 @@ def journey(browser, db):
         ("vendor", supplier),
         ("material", "FORMAL"),
     ]:
-        manager.select_option("select[name=" + field + "]", value)
+        manager.select_option("#filters select[name=" + field + "]", value)
     manager.click("#filters button")
-    expect(manager.locator("#rows tr")).to_have_count(6)
+    expect(manager.locator("#rows tr")).to_have_count(4)
     expect(manager.locator("#rows")).not_to_contain_text("خدمة مباشرة")
     manager.get_by_text("مقبول غير مستهلك", exact=True).click()
     assert manager.url.endswith("/source/order/")
@@ -241,6 +344,7 @@ def journey(browser, db):
     manager.select_option("#period", "1")
     expect(manager.locator("#summary")).to_contain_text("84000.00")
     assert get(manager, 1, "past")[0] == past and upstream(db) == before
+    coverage(manager, db, first)
     assert counts(db)[0] == 6
     db.execute("update auth_user set is_active=false where username='manager'")
     assert manager.request.get("/1/source/sealed/").status == 403
@@ -249,6 +353,7 @@ def journey(browser, db):
         for sql in (
             "UPDATE cb_event SET body=body",
             "DELETE FROM cb_basis",
+            "DELETE FROM cb_fact",
             "DELETE FROM costing_costeffect",
         ):
             try:

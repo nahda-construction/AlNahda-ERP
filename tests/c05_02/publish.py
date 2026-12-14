@@ -158,6 +158,14 @@ def publish():
     settlement = witness(
         "CUT-PAY-1", invoice=order["invoice"], receipt=order["receipt"], paid=0
     )
+    independent = dict(
+        project=project,
+        node=str(a.pk),
+        currency="EGP",
+        material=row["code"],
+        unit=row["unit"],
+    )
+    settlement["link"] = independent
     shared = expenses()
     assert src["owner"] == "OWNER-A" and b.project.code == "DEMO-A"
     mandate = dict(
@@ -174,6 +182,7 @@ def publish():
         need = witness(
             "EXTRA-" + str(rev), qty=qty, price=120, evidence="QUOTE-" + str(rev)
         )
+        need["link"] = independent
         plan = witness(
             "PLAN-" + str(rev),
             covers=[stock["ref"], row["line"], need["ref"]],
@@ -216,6 +225,9 @@ def publish():
 
 
 publish()
+from .imports import publish_analysis
+
+publish_analysis()
 with transaction.atomic():
     # The earlier role commissioned the original evidence. Strip its writer tools before HTTP.
     query("REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM valuation_web")

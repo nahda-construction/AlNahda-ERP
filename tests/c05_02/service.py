@@ -95,9 +95,17 @@ def compute(s):
         <= at(s["moved"]["cut"])
         <= at(s["corrected"]["approved"])
     )
+    independent = dict(
+        project=s["project"],
+        node=row["node"],
+        currency=s["currency"],
+        material=row["code"],
+        unit=row["unit"],
+    )
     for witness in [cancel, paid, stock, need, plan]:
+        unattributed = witness is need or (witness is paid and paid["paid"] == 0)
         check(
-            witness["link"] == link
+            witness["link"] == (independent if unattributed else link)
             and witness["actor"] == s["manager"]
             and witness["ref"]
             and at(witness["approved"]) <= cutoff
