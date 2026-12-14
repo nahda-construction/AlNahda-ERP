@@ -1,0 +1,22 @@
+{% if not s %}<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>تحليل التكلفة</title>{% endif %}
+<section id="analysis"><h2>تحليل المصادر · جنيه مصري</h2>
+<p>مجاميع البحث منفصلة عن لقطة التوقع. لكل تجربة نطاق مستقل. تاريخ الصرف من مستند الحركة، والأجر في نهاية دورة الكشف، والاستخدام يوم التشغيل، والإسناد عند قرار الفحص.</p>
+<form method="get" id="search">
+<fieldset><legend>المشروعات · اترك الاختيار فارغًا للكل</legend>
+{% for p in options %}<label><input type="checkbox" name="scope" value="{{p}}" {% if p in chosen %}checked{% endif %}>{{p}}</label>{% endfor %}</fieldset>
+{% for k,title,choices,value in controls %}<label>{{title}}
+<select name="by_{{k}}"><option value="">الكل</option>{% for v in choices %}<option {% if value == v %}selected{% endif %}>{{v}}</option>{% endfor %}</select></label>{% endfor %}
+<label>من <input type="date" name="start" value="{{start}}"></label>
+<label>إلى <input type="date" name="end" value="{{end}}"></label>
+<button>تحليل</button></form>
+{% for company,title,items,total,cents in groups %}
+<h3>{{title}} · مجموع البحث <output id="sum-{{company}}">{{total}}.{{cents|stringformat:"02d"}}</output></h3>
+<table id="facts-{{company}}"><tr><th>المشروع</th><th>تاريخ الواقعة</th><th>التصنيف</th><th>البند</th><th>المادة</th><th>المورد المثبت</th><th>القيمة وفتح الأصل</th></tr>
+{% for ref,project,r,whole,fraction in items %}
+<tr data-scope="{{project}}"><td>{{project}}</td><td>{{r.day}}</td><td>{{r.standard}}</td><td>{{r.item}}</td><td>{{r.material}}</td><td>{{r.vendor|default:"—"}}</td>
+<td><a href="/analysis/{{ref}}/">{{whole}}.{{fraction|stringformat:"02d"}}</a>
+{% if r.remaining %} · {{r.capacity}} − {{r.executed}} = {{r.remaining}} {{r.unit}}{% endif %}</td></tr>
+{% endfor %}</table>
+{% empty %}لا مصادر مطابقة{% endfor %}
+</section>
+{% if not s %}</html>{% endif %}

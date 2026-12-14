@@ -1,0 +1,51 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">
+<title>مقارنة التكلفة والميزانية</title>
+<style>
+body{margin:2rem auto;width:min(94%,1100px);background:#f4f7fb;color:#15384a;font:17px/1.7 sans-serif}
+section,form{background:white;padding:16px;margin:12px 0;border-radius:10px}
+table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px solid #cadadf;text-align:right}
+input,select,button{font:inherit;padding:5px;max-width:240px}
+button,th{background:#17574f;color:white}a{color:#05608d;margin-left:15px}
+</style>
+{% if signin %}
+<form method="post">{% csrf_token %}<label>الموظف <input name="username" required></label>
+<label>كلمة المرور <input name="password" type="password" required></label><button>دخول المختبر</button></form>
+{% else %}
+<h1>تكلفة البندين ومقارنة الميزانية · ج.م.</h1>
+<p>تجربة معزولة · {{employee}} · مشروع DEMO-A · قطع تراكمي {{s.cut}}</p>
+<label>الفترة والإصدار <select id="period" onchange="location.href='/'+this.value+'/'">
+{% for n in periods %}<option {% if n == rev %}selected{% endif %}>{{n}}</option>{% endfor %}</select></label>
+<section><strong id="status">{% if approval %}معتمد · {{approval.receipt}} · {{approval.at}} · {{approval.reason}}{% else %}تقدير استرشادي غير نافذ{% endif %}</strong>
+ · مراجعة {{s.plan.cycle}} · <a href="/{{rev}}/source/budget/">نسختا الميزانية</a>
+{% if approval %}<a id="sealed" href="/{{rev}}/source/sealed/">التقرير المختوم بأصوله</a>{% endif %}
+{% if amounts %}
+<table id="compare"><tr><th>الميزانية</th><th>القيمة</th><th>الفعلي ناقص الميزانية</th><th>المتوقع ناقص الميزانية</th></tr>
+<tr><td>الأصلية</td><td>{{amounts.original}}</td><td>{{amounts.original_actual}}</td><td>{{amounts.original_delta}}</td></tr>
+<tr><td>السارية</td><td>{{amounts.effective}}</td><td>{{amounts.effective_actual}}</td><td>{{amounts.effective_delta}}</td></tr></table>
+<p id="summary">فعلي {{amounts.actual}} · التزام {{amounts.open}} ضمن المتبقي {{amounts.etc}} · الإجمالي المتوقع {{amounts.eac}} · مستحق {{amounts.due}} · مدفوع {{amounts.paid}}</p>
+<p>يشمل المتبقي رصيدًا غير مستهلك {{amounts.stock}} واحتياجًا إضافيًا {{amounts.extra}} والتزامًا بعد الإلغاء من {{amounts.before}} إلى {{amounts.open}}. لا يعاد خصم الفاتورة.</p>
+{% else %}<b>التوقع غير متاح لنقص الإثبات</b>{% endif %}
+<a id="past" href="/{{rev}}/source/past/">القطع السابق قبل النقل والتصحيح</a>
+<a href="/{{rev}}/source/actual/">أصل التكلفة والتوزيع</a><a href="/{{rev}}/source/order/">الأمر والمحاضر والتغطية</a>
+</section>
+{% if prepared %}سبب التقدير {{prepared.reason}} · أعده {{prepared.actor}}{% endif %}
+{% if can %}<form method="post" action="/" id="decision">{% csrf_token %}
+<input type="hidden" name="rev" value="{{rev}}"><input type="hidden" name="phase" value="{{phase}}">
+<input type="hidden" name="key" value="{{key}}"><input type="hidden" name="project" value="{{s.project}}">
+<input type="hidden" name="owner" value="{{s.owner}}"><input type="hidden" name="stamp" value="{{stamp}}">
+<input type="hidden" name="prior" value="{{previous}}"><input type="hidden" name="eac" value="{{eac}}">
+<label>سبب القرار <input name="reason" maxlength="200" required></label>
+<button>{% if prepared %}اعتماد التوقع{% else %}إعداد النسخة للمراجعة{% endif %}</button></form>{% endif %}
+{% include "analysis.html" %}
+<form id="filters">تصفية التفاصيل فقط
+{% for field,label,options,chosen in filters %}
+<label>{{label}} <select name="{{field}}">{% if field != 'project' %}<option value="">الكل</option>{% endif %}
+{% for value in options %}<option {% if value == chosen %}selected{% endif %}>{{value}}</option>{% endfor %}</select></label>
+{% endfor %}<button>عرض</button></form>
+<section><table id="rows"><tr><th>البيان</th><th>البند</th><th>المادة</th><th>المورد المثبت</th><th>القيمة</th><th>أصلية / سارية للبند</th></tr>
+{% for r in rows %}<tr><td><a href="/{{rev}}/source/{{r.source}}/">{{r.label}}</a></td><td>{{r.node}}</td><td>{{r.material}}</td><td>{{r.vendor}}</td><td>{{r.amount}}</td><td>{{r.original}} / {{r.effective}}</td></tr>
+{% empty %}<tr><td>لا تفاصيل مطابقة</td></tr>{% endfor %}</table>
+لا يُنسب صرف المتوسط لمورد بمجرد التوريد.</section>
+<section id="shared"><a href="/{{rev}}/source/shared/">مصدر مشترك مستقل خارج مجموع البندين</a>
+{% for code,dest,value in shared %}<div>{{code}} · {{dest}} · {{value}} {% if dest == 'POOL' %}غير موزع{% endif %}</div>{% endfor %}</section>
+{% endif %}</html>
