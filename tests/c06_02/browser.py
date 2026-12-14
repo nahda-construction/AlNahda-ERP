@@ -53,6 +53,23 @@ def journey(browser,db):
         for fund,value in amounts.items():
             expect(page.locator("#fund-"+fund+" .left")).to_have_text(value)
     balances(manager)
+    def open_originals(page,code):
+        hashes=[]
+        card=page.locator("#doc-"+code)
+        files=card.locator("a")
+        assert files.count()==(2 if code in ("ADMIN","DIRECT","SPEND") else 1)
+        for i in range(files.count()):
+            with page.expect_popup() as opened:
+                files.nth(i).click()
+            proof=opened.value
+            expect(proof.locator("body")).to_contain_text("محضر مختبري")
+            raw=proof.request.get(proof.url).body()
+            assert hashlib.sha256(raw).hexdigest() in card.text_content()
+            hashes.append(hashlib.sha256(raw).hexdigest())
+            proof.close()
+        return hashes
+
+    originals={}
     receipts={}
     for code,expected,fund,left in [
         ("ADMIN","1000.00",None,None),("DIRECT","1200.00",None,None),
@@ -68,16 +85,7 @@ def journey(browser,db):
         checker.goto("/")
         card=checker.locator("#doc-"+code)
         expect(card).to_contain_text(expected)
-        files=card.locator("a")
-        assert files.count()==(2 if code in ("ADMIN","DIRECT","SPEND") else 1)
-        for i in range(files.count()):
-            with checker.expect_popup() as opened:
-                files.nth(i).click()
-            proof=opened.value
-            expect(proof.locator("body")).to_contain_text("محضر مختبري")
-            raw=proof.request.get(proof.url).body()
-            assert hashlib.sha256(raw).hexdigest() in card.text_content()
-            proof.close()
+        originals[code]=open_originals(checker,code)
         submit(checker,code,"تحققت من المستندات والنطاق")
         assert counts(db)[1:3]==before[1:3]
         balances(checker)
@@ -123,6 +131,8 @@ def journey(browser,db):
     balances(restored)
     for code,receipt in receipts.items():
         expect(restored.locator("#doc-"+code)).to_contain_text(receipt)
+        assert open_originals(restored,code)==originals[code]
+    print("CE-18 reopened and matched",sum(map(len,originals.values())),"originals after new login")
     db.execute("UPDATE ce_access SET scopes='{}' WHERE actor='manager'")
     assert restored.request.get("/").status==403 and restored.request.get("/file/SPEND/1/").status==403
     assert counts(db)[:3]==after[:3]
