@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     "apps.costing.apps.CostingConfig",
     "apps.accounting.apps.AccountingConfig",
     "apps.inventory.apps.InventoryConfig",
+    "apps.budgets.apps.BudgetsConfig",
     "apps.purchasing.apps.PurchasingConfig",
     "apps.progress_reports.apps.ProgressReportsConfig",
     "apps.claim_evidence",
